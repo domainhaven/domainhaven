@@ -1,0 +1,19 @@
+# Nur Quelltext gehört in den Build-Kontext
+.git
+.github
+.env
+*.env
+secrets/
+data/
+dist/
+bin/
+examples/
+docs/
+*.md
+!web/**/*.md
+*.out
+coverage.*
+compose.yaml
+Dockerfile
+.dockerignore
+Claude outputs/

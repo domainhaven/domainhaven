@@ -1,0 +1,1106 @@
+# Architecture
+
+This document describes how DomainHaven is built and why. It is written for
+contributors. Parts of it describe the planned design; the
+[milestones](#milestones) show what exists already.
+
+## Goals and non-goals
+
+### Goals
+
+- Bring all domains of one person across several registrars into one
+  overview: expiry dates, lock status, auto-renew and costs.
+- Self-hosted: one container, one data volume, no external database.
+- Fetch domains, lock status, expiry and costs from each registrar and keep
+  them current with a scheduled sync.
+- Small attack surface: Go standard library only, few dependencies, a
+  hardened container.
+- Easy to add registrars through a single adapter interface.
+
+### Non-goals
+
+- Several users or user management. DomainHaven serves one user.
+- Replacing a registrar's own dashboard for day-to-day DNS work.
+
+## Overview
+
+```
+                  +----------------------------------------+
+  Browser ------->| domainhaven serve                      |
+  (UI, API)       |                                        |
+                  |  +----------+        +--------------+  |
+                  |  | httpapi  |------->| store (JSON) |  |
+                  |  +----------+        +--------------+  |
+                  |       |                ^        |      |
+                  |       v                |        v      |
+                  |  +----------+          |  +----------+ |
+                  |  | sync     |----------+  | render   | |
+                  |  | schedule |             +----------+ |
+                  |  +----------+                  |       |
+                  |       |                        v       |
+                  |       v                  /data/pages   |
+                  |  +----------+  +------+                |
+                  |  | registrar|  | rdap |                |
+                  |  +----------+  +------+                |
+                  +-------|-----------|--------------------+
+                          v           v
+                  ( Registrar APIs ) ( RDAP servers, IANA bootstrap,
+                                       public suffix list )
+```
+
+Figure 1: Components inside the single `domainhaven` process. Arrows show
+the direction of calls. All outbound traffic goes to registrar APIs, to RDAP
+servers listed in the IANA bootstrap file, and to the two reference files
+(IANA bootstrap and public suffix list) only.
+
+## Components
+
+DomainHaven is one Go binary, `domainhaven`, with four subcommands:
+
+| Subcommand | Purpose |
+|------------|---------|
+| `serve` | Runs permanently: HTTP server, UI, API and the sync scheduler. This is the container's default command. `serve -no-sync` starts without the scheduler and renders the pages once from `domains.json`, for example for a preview. |
+| `sync` | Runs one sync of all accounts and exits. Useful for testing and for manual runs. |
+| `healthcheck` | Calls `/healthz` of the local server and exits with `0` or `1`. The container health check uses it, since the image has no shell or `curl`. |
+| `version` | Prints version, commit and build date. |
+
+`serve` contains:
+
+- **Scheduler.** Starts a sync when `serve` starts, then at a fixed interval
+  (default every 6 hours) and on request through `POST /api/sync`. Only one
+  sync runs at a time. The interval counts from the end of the last sync, so
+  the time of the next one is known when a sync ends and is logged as
+  `next_run`.
+- **Sync.** Asks every configured registrar account for its domains through
+  the `Reader` interface, merges the result with manually added domains and
+  writes `domains.json`. A sync is idempotent: running it twice with the same
+  registrar data gives the same files, apart from the time stamps.
+- **Renderer.** Turns `domains.json` into Markdown pages after every sync.
+- **HTTP server.** Serves the UI, the generated pages and the JSON API.
+
+### Sync
+
+One sync works through the accounts one after the other, first those from
+`config.json`, then the detected ones (see [Detected accounts](#detected-accounts)):
+
+1. Load the current `domains.json`.
+2. For each account, create its reader through the adapter registry. This
+   resolves the account's secrets afresh, so a rotated secret file takes
+   effect at the next sync. Each account has a time limit of 2 minutes.
+3. Replace the account's registrar records with the fresh list. If the
+   account fails (missing secret, wrong password, timeout, API error), its
+   error is recorded in the account status, and its records from the last
+   successful sync stay in place. A failing account never stops the others.
+4. Fill the fields a registrar left empty from RDAP (see
+   [Filling registrar gaps from RDAP](#filling-registrar-gaps-from-rdap)).
+   Only then are the changes per domain logged, so a filled field does not
+   count as a change.
+5. Look up every manual domain through RDAP, one after the other (see
+   [Manual domains and RDAP](#manual-domains-and-rdap)).
+6. Merge: keep every record that does not come from a registrar adapter,
+   such as manual entries, and attach the fresh RDAP data to the manual
+   ones. Records of accounts that are no longer configured are dropped.
+7. Update the price history (see [Price history](#price-history)), sort
+   the records by name, write `domains.json` atomically, then render the
+   pages.
+
+Steps 2 to 5 run without a lock. Only the merge, the write and the rendering
+run under the lock of `sync.Repo`, against the data as it is at that moment.
+A domain added through the API while a sync runs is therefore kept. Every
+change to `domains.json` goes through `sync.Repo`.
+
+Every sync and every account result is written to the audit log (see
+[Security and hardening](#security-and-hardening)). For the operator, the
+scheduler and the sync also log `sync started`, one `account synced` or
+`account sync failed` line per account with the duration, and
+`sync finished` with the totals and `next_run` (see [Logging](#logging)).
+A failed account carries a `hint`: the adapters put registrar-specific hints
+into their API errors (for example a rejected TOTP code at INWX), and
+`sync.FailureHint` adds the ones every adapter shares (timeout, missing
+secret, network). `domainhaven sync` runs
+the same sync once, prints one line per account and exits with code 1 if an
+account failed.
+
+### INWX adapter
+
+The INWX adapter talks to the DomRobot JSON-RPC API. Each sync opens its own
+session: `account.login`, `account.unlock` with a TOTP code if the account
+uses two-factor authentication, `domain.list` page by page,
+`domain.getPrices` once for the top-level domains of the account, and
+`account.logout`. The client has an allowlist of exactly these methods and
+calls nothing else.
+
+From `domain.list` it reads the ASCII name (`domain-ace`), `status`,
+`exDate`, `crDate`, `transferLock` (lock status) and `renewalMode`
+(`AUTORENEW` is auto-renew on, `AUTODELETE` and `AUTOEXPIRE` are off, other
+values are left unknown). Entries without a valid ASCII name are skipped.
+`domain.getPrices` is called with every suffix of the account's domains
+(`co.uk` and `uk` for `example.co.uk`); each domain gets the prices of its
+longest matching suffix: `renewalPrice`, `createPrice` (registration) and
+`transferPrice`. Amounts are decoded as `json.Number` and kept as decimal
+strings; exponents and entries without a three-letter currency are dropped.
+If the call fails, the domains are kept without prices and a warning is
+logged.
+
+The adapter knows two endpoints: `production` (`api.domrobot.com`, the
+default) and `ote` (`api.ote.domrobot.com`, the INWX test system with its own
+accounts). It reaches only the host of the chosen endpoint. INWX has no
+country-specific hosts: accounts from every INWX website use the same two
+endpoints, see [registrars/inwx.md](registrars/inwx.md).
+
+### IONOS adapter
+
+The IONOS adapter (package `registrar/ionos`) talks to the Domains API of the
+IONOS Developer Portal at `api.hosting.ionos.com` with an API key in the
+`X-API-Key` header. A sync reads `GET /v1/domainitems` page by page
+(`offset`, `limit` 100) and then `GET /v1/domainitems/{domainId}` for each
+domain, because only the details have `expirationDate`, `transferLock` and
+`autoRenew`. The client allows exactly these two `GET` paths and refuses any
+other path or method before a request is sent; the domain ID must be a UUID
+before it becomes part of a path.
+
+The adapter decodes only the fields it maps; contacts and compliance data
+are never kept, stored or logged, and responses are never logged at all.
+`cancelOnExpire: true` means auto-renew off; unknown or unreadable values are
+left empty. IONOS has no prices and no registration date in the API.
+
+The API allows 1200 requests per hour per key. After `429` or `503` the
+client waits for `Retry-After` (at most 5 minutes) or backs off 10, 20 and
+40 seconds, then gives up until the next sync. There is only one endpoint,
+`production`, for every market: the per-country developer portals differ
+only in where the key is created, not in the API host. Field mapping,
+sources and open points are in
+[registrars/ionos.md](registrars/ionos.md).
+
+### OVHcloud adapter
+
+The OVHcloud adapter (package `registrar/ovhcloud`) talks to the OVHcloud
+API (`/1.0`) in the EU (`api.eu.ovhcloud.com`, the default) or Canada
+(`api.ca.ovhcloud.com`) region. Every request is signed with the
+application key, application secret and consumer key:
+`X-Ovh-Signature` is `$1$` plus the SHA-1 hex digest of secret, consumer
+key, method, full URL, body and timestamp, joined by `+`, computed with the
+standard library. A sync first reads `GET /auth/time` (no authentication)
+and signs with the server time, so a wrong container clock does not break
+the signature. It then reads `GET /domain` (a plain list of names) and
+`GET /domain/{serviceName}` for each domain, which has `expirationDate`,
+`transferLockStatus`, `renewalState`, `state` and `suspensionState`.
+
+The client allows exactly these three `GET` paths and refuses any other path
+or method before a request is sent; a domain name must be punycode before it
+becomes part of a path, so every request stays on these paths. Contacts, `whoisOwner` and name servers are never decoded, stored
+or logged. Transitional lock states (`locking`, `unlocking`) and
+`renewalState: unpaid` are left unknown. The API has no prices and no
+registration date in the domain details.
+
+The documentation names no rate limit; after `429` or `503` the client
+backs off like the IONOS client, with a fresh signature per retry. OVHcloud
+has no test system. The recommended consumer key is limited to `GET` on
+`/domain`, `/domain/*`, `/domain/zone` and `/domain/zone/*`; the zone rights
+are reserved for the DNS view idea (see [Ideas](#ideas)). Field
+mapping, sources and open points are in
+[registrars/ovhcloud.md](registrars/ovhcloud.md).
+
+### Manual domains and RDAP
+
+Domains at registrars without an API, such as Hetzner, are entered by hand
+on the *Add domain* page or through `POST /api/domains`. A manual entry has
+the domain name, the account (free text, for example `Hetzner`), an optional
+expiry date, an optional renewal cost with currency, and notes. It is stored
+in `domains.json` with the source `manual` (package `registrar/manual`).
+
+At every sync, and once when a domain is added, DomainHaven asks RDAP about
+each manual domain (package `rdap`):
+
+- The RDAP server comes only from the IANA bootstrap file
+  `https://data.iana.org/rdap/dns.json`, chosen by the longest matching
+  suffix. Only HTTPS servers are used. DomainHaven never calls a URL from
+  user input or from an RDAP response, and the client accepts only the host
+  of that server, redirects included.
+- The bootstrap file is loaded at most once a day and kept in
+  `/data/cache/rdap-dns.json`. If IANA is not reachable, the last copy stays
+  in use; a failed download is retried after five minutes at the earliest.
+- From the answer DomainHaven reads the registrar name, status, name
+  servers, and the registration, expiry and last-changed dates. Answers for
+  another domain than the one asked for are refused. A result is kept in
+  memory for ten minutes, so the look-up and the save on the *Add domain*
+  page cause one request.
+- If the lookup fails, the data of the last successful one stays in place
+  and the reason is shown. Some registries, for example those of `.de` and
+  `.eu`, offer no RDAP; for them the expiry date entered by hand applies.
+- An expiry date from RDAP takes precedence over one entered by hand. The
+  pages say where each date comes from.
+
+`rdap_enabled: false` in `config.json` switches RDAP off.
+
+### Filling registrar gaps from RDAP
+
+Not every registrar API returns every field. IONOS, for example, returns no
+registration date. After the registrar accounts, the sync asks RDAP for
+registrar domains whose `created`, `expires` or `status` is empty (package
+`sync`, `fill.go`), and fills only those fields:
+
+- **Registrar values always win.** A field the registrar returned is never
+  overwritten, not even when RDAP says something else. Lock, auto-renew and
+  cost are never filled.
+- **Provenance per field.** Every filled field is named in the domain's
+  `filled_from` map with its source, for example
+  `"filled_from": {"created": "rdap"}`. A field without an entry comes from
+  the registrar. `rdap_checked_at` is the time of the last lookup for
+  filling, also when it found nothing. The pages mark filled values with a
+  small `rdap` label; its tooltip explains it.
+- **Few lookups.** A registration date never changes: once found, it is
+  carried over from `domains.json` at every sync and never asked again. A
+  filled expiry date or status is refreshed after 24 hours
+  (`sync.DefaultFillTTL`). A field RDAP did not return is asked again after
+  24 hours too. A domain with complete registrar data causes no lookup.
+- **No lookup without RDAP.** Top-level domains without an RDAP service in
+  the IANA bootstrap are skipped without a request, an error or a warning;
+  the skip is logged at `DEBUG`. `.de` and `.eu` are such cases: their
+  registries offer no RDAP, and DENIC publishes no registration date at
+  all, so a missing date of a `.de` domain cannot be filled.
+- **Gentle.** At most four lookups run at the same time, each with a time
+  limit of 15 seconds. Each RDAP server keeps its own rate limiter (one
+  request per 500 ms). If a server answers `429 Too Many Requests`, the
+  client sends it nothing until its `Retry-After` has passed (one minute if
+  missing, one hour at most), and the affected domains are tried again at
+  the next sync. Servers come only from the IANA bootstrap, over HTTPS, as
+  for manual domains.
+
+`rdap_enabled: false` switches this off together with the RDAP lookups for
+manual domains. Values filled earlier are then dropped at the next sync,
+so `domains.json` holds only what the registrars return.
+
+### Domain normalisation
+
+Every name typed into the *Add domain* page is normalised before anything
+else happens (package `domainname`):
+
+1. Unicode names are converted to punycode (IDNA). The Go standard library
+   has no IDNA support and no Unicode normalisation, and DomainHaven uses no
+   other modules. DomainHaven therefore implements punycode (RFC 3492)
+   itself and accepts, besides ASCII, only Latin letters from Latin-1 and
+   Latin Extended-A, such as `ä`, `ö`, `ü`, `ß`, `é`, `ñ`, `ł`. For these,
+   lower-casing and NFC give the same result as IDNA2008 and UTS #46
+   (non-transitional; `ß` stays `ß`). Everything else (other scripts,
+   combining marks, `İ`, `ſ`, emoji) is refused with a hint to enter the
+   punycode form; a punycode label is accepted only if its content follows
+   the same rule. Names under internationalised top-level domains are
+   therefore not supported yet.
+2. The name must be exactly one label below a public suffix of the ICANN
+   section of the [public suffix list](https://publicsuffix.org/). `co.uk`
+   is refused as a public suffix, `www.example.com` as a subdomain (with a
+   hint to enter `example.com`), unknown top-level domains as typos.
+3. The list is loaded from `https://publicsuffix.org/list/public_suffix_list.dat`
+   at most once a week and kept in `/data/cache/public_suffix_list.dat`.
+   Until it has been loaded once, the look-up and the save answer `503`.
+
+The UI shows names in Unicode only where they consist of these Latin
+letters; other punycode names stay in punycode, so that look-alike letters
+from other scripts are not shown.
+
+### Adding a domain
+
+1. **Look up** (`POST /api/domains/lookup`): normalises the name, asks every
+   configured registrar account in parallel whether it manages the domain
+   (its domain list, at most 20 seconds per account), asks RDAP and
+   reports whether the domain is already in `domains.json`. Nothing is
+   saved.
+2. **Save** (`POST /api/domains`): normalises and validates the input,
+   asks RDAP, and adds the domain to `domains.json` under the lock of
+   `sync.Repo`. The pages are rendered again at once. A domain that is
+   already there, from any source, is refused with `409`. The account must
+   not be the id of a registrar account with an API.
+
+### UI
+
+The UI is [markdown-pages.js](https://github.com/dandalpiaz/markdown-pages):
+the server delivers Markdown, and the browser renders and sanitises it. The
+server does not render HTML itself.
+
+The visual direction, the colours, the emphasis rule and the planned views
+are described in [ui-design.md](ui-design.md). The styles are plain CSS in
+`web/assets/css/`: `tokens.css` holds the colour roles for light and dark
+mode, `app.css` the layout, and `fonts.css` the self-hosted Inter and
+JetBrains Mono from `web/assets/fonts/` (SIL Open Font License, see the
+README there). The Content Security Policy allows fonts from the own origin
+only.
+
+The *Add domain* page (`web/pages/add-domain.md`) consists of two `:::form`
+blocks of showdown-forms. The forms have no `action`; the script
+`web/assets/js/add-domain.js` (a plain file, no inline script, no build step)
+listens for their `mdp:form-submit` event, sends the JSON requests and shows
+the answer. It inserts values only as text (`textContent`), never as HTML.
+
+The *Registrars* page has a `// configured accounts` section to add, change
+and remove registrar accounts. The generated page contains only an empty
+element whose `data-dh-accounts` attribute carries the texts of the form as
+JSON, escaped like external data so Showdown does not read it as Markdown;
+the texts live in `render/strings.go` with the other UI strings. The script
+`web/assets/js/registrars.js` fetches `GET /api/accounts` and builds the list
+and the form from the adapter descriptions (`registrar.Spec`): registrar,
+account id, label, endpoint where an adapter has more than one, and one field
+per secret with the suggested variable name, for example
+`DOMAINHAVEN_INWX_MAIN_USER` for the account `inwx-main`
+(`registrar.DefaultRef`, mirrored in the script). Required secrets are
+prefilled; optional ones, such as the INWX TOTP seed, only show the
+suggestion, because a referenced variable that is not set makes the sync of
+that account fail. The list marks every referenced variable as *set* or
+*not set*, the latter in the alarm colour.
+
+### Registrar accounts from the UI
+
+`accounts.Service` validates the form on the server, writes `config.json`
+through `config.UpdateAccounts` and then replaces the accounts in the shared
+`registrar.AccountSet`, after joining them with the detected accounts again
+through `Detection.Merge` (see [Detected accounts](#detected-accounts)). The
+syncer and the domain look-up read that set at every run, so a change takes
+effect without a restart; after saving, the service triggers a sync.
+
+`GET /api/accounts` lists the accounts of that set with their origin. A
+detected account cannot be changed or removed, because it is not in
+`config.json`; the page offers *adopt into config.json* instead, which opens
+the form with its id, adapter, endpoint and variable names and saves it as a
+new account. From then on `Merge` drops the detected set, because
+`config.json` has an account with the same id. The suggested variable names
+(`registrar.DefaultRef`) follow the detection pattern, so an account added on
+the page and the account the detection would build from the same variables
+have the same id. `config.UpdateAccounts` reads the file, changes only
+`accounts`, validates the result and replaces the file atomically (temporary
+file, `fsync`, rename). All other settings stay as they are; the file is
+written back formatted, so hand-made formatting is not kept. An unreadable
+or invalid `config.json` is never overwritten: the form answers with an error
+and the reason goes to the log.
+
+The form takes **names of environment variables only, never secret values**.
+A value would have to be stored somewhere: in `config.json` it would be plain
+text in the data volume and in every backup of it, and encrypting it there
+would need a key that again has to come from the environment. The environment
+of a running container cannot be changed from inside either, so a value typed
+into the form could not take effect the way the other secrets do. The
+request body has no field for a value (unknown fields are refused), and a
+value typed into a variable field fails the check below. Whether a
+referenced variable is set is reported as yes or no only; files behind
+`_FILE` are not read for this. Because the environment is read at start, a
+variable set later needs a restart, which the page says.
+
+Rules for the form, on top of those for `config.json`:
+
+- The account id cannot be changed, because the domains of an account are
+  filed under it; remove the account and add it again instead.
+- Variable names must start with `DOMAINHAVEN_` and must not be one of
+  DomainHaven's own variables (`DOMAINHAVEN_AUTH_USER`,
+  `DOMAINHAVEN_AUTH_PASSWORD`, `DOMAINHAVEN_AUTH`, `DOMAINHAVEN_DATA_DIR`,
+  `DOMAINHAVEN_LISTEN_ADDR`, `DOMAINHAVEN_LOG_LEVEL`,
+  `DOMAINHAVEN_LOG_FORMAT`, also with `_FILE`). Otherwise whoever can use the
+  form could hand, for example, the sign-in password of the UI or another
+  variable of the container to a registrar. Names already in `config.json`
+  for that account stay allowed when the account is changed.
+- An empty required secret gets the suggested name; an empty optional secret
+  is left out.
+- The default endpoint is stored as an empty value.
+
+Every change writes an audit event (`account.add`, `account.update`,
+`account.remove`) with the account id, the adapter and the sync state. The
+form writes the local `config.json`.
+
+Accounts with the adapter `manual` stand for registrars without an API, such
+as Hetzner. They have no secrets, the sync skips them, and the domain
+look-up does not ask them. When a domain is added by hand with such an
+account's id or label as the account, it is stored with the account's label,
+so the spelling stays the same.
+
+### Registrar access
+
+The registrar adapter interface is a `Reader`. It has methods to list
+domains and fetch their details. Each adapter asks for the narrowest API
+credentials its registrar offers that cover these calls.
+
+### Interfaces instead of global state
+
+The code avoids global state. Storage, secrets, authentication, audit and
+sync jobs sit behind small interfaces, for testability and hardening. Each
+component receives its dependencies when it is constructed in
+`cmd/domainhaven/`.
+
+## Package layout
+
+All packages are public (no `internal/`) so they can be used and tested on
+their own.
+
+| Package | Responsibility |
+|---------|----------------|
+| `cmd/domainhaven/` | Entry point, subcommands, wiring of all components |
+| `model/` | Data types: `Domain`, `RegistrarAccount`, `Cost`, `Deadline` |
+| `registrar/` | `Reader` interface, the adapter registry, adapter descriptions (`Spec`) for the account form, and `AccountSet`, the account list that can be replaced at runtime |
+| `registrar/inwx/` | INWX adapter (DomRobot API, optional TOTP) |
+| `registrar/ionos/` | IONOS adapter (Domains API, API key) |
+| `registrar/ovhcloud/` | OVHcloud adapter (OVHcloud API, signed requests) |
+| `registrar/manual/` | Domains entered by hand: validation, RDAP enrichment, look-up and save |
+| `rdap/` | RDAP client; servers come from the IANA bootstrap only |
+| `domainname/` | Punycode, normalisation and the public suffix check |
+| `refdata/` | Reference files with a fixed URL, refreshed rarely and cached in `/data/cache/` |
+| `secret/` | Secret interface and the environment variable backend |
+| `store/` | Storage interface and JSON file implementation with atomic writes |
+| `render/` | JSON to Markdown, with escaping of all external data |
+| `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
+| `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
+| `httpapi/` | Routes, Basic Auth middleware, security headers |
+| `audit/` | Audit emitter interface; default implementation uses `slog` |
+| `web/` | UI assets, embedded into the binary with `go:embed` |
+
+### Vendored UI
+
+markdown-pages.js is vendored into `web/` as a plain copy, together with its
+MIT licence and its own vendored libraries (showdown, DOMPurify,
+showdown-forms). It is not a git submodule.
+
+The reason is `go:embed`: it can only embed files that are part of the
+module (see [package embed](https://pkg.go.dev/embed)). The Go module
+reference documents how module zip files are built from the repository but
+does not mention git submodules, and the Go team declined to support them
+([golang/go#24094](https://github.com/golang/go/issues/24094)). We therefore
+expect that submodule contents are missing when someone fetches the module,
+which would break the embedded UI. This is an inference from those sources,
+not a documented guarantee.
+
+To update the UI, replace the copy in `web/` and record the upstream version
+in the commit message.
+
+## Data model
+
+| Type | Fields |
+|------|--------|
+| `Domain` | name (punycode), account, status, lock, expires, created, auto-renew, cost, prices, source, fetched-at, notes, RDAP data, filled-from (field → source), RDAP checked at |
+| `RDAPInfo` | registrar, status, name servers, registered, expires, last changed, server, checked at, last success, error |
+| `RegistrarAccount` | id, adapter, label, endpoint, secret references, origin (`config` or `detected`; not stored) |
+| `AccountStatus` | id, adapter, label, origin, last attempt, last success, error, number of domains |
+| `Cost` | renewal price, currency |
+| `Price` | kind (`renewal`, `registration`, `transfer`), amount (decimal string), currency, VAT (`included`, `excluded` or unknown) |
+| `PriceSnapshot` | time, event (`added`, `changed`, `renewed`), kind, amount, currency, source (`registrar`, `manual`, `unknown`), account, VAT, new expiry (for `renewed`) |
+| `Deadline` | derived from `Domain.expires`; not stored |
+
+- **Domain names** are stored in punycode (ASCII). The UI may show the
+  Unicode form.
+- **Source** says where a record comes from: a registrar adapter
+  (`registrar`) or manual entry (`manual`). RDAP data of a manual domain is
+  kept apart under `rdap`, so a lookup never overwrites what was entered by
+  hand. The effective expiry date is the one from RDAP if there is one,
+  otherwise the stored one.
+- For a registrar domain, `created` is the registration date, `expires` the
+  expiry date and `status` the status as one string. Values the registrar
+  left empty may be filled from RDAP; `filled_from` names them (see
+  [Filling registrar gaps from RDAP](#filling-registrar-gaps-from-rdap)).
+  Both fields are optional and were added without a new `schema_version`:
+  older files read as "everything from the registrar".
+- For a manual domain, `fetched_at` is the time it was added.
+- **Secret references** name a secret (for example an environment variable).
+  A `RegistrarAccount` never holds secret values.
+- **Prices**: `cost` is the renewal cost entered by hand; `prices` are the
+  current prices an adapter read from the registrar (INWX). The current
+  renewal price is the one entered by hand if there is one, otherwise the
+  registrar's. Amounts are decimal strings with up to four decimals and are
+  summed as integers in 1/10,000, never as floating-point numbers.
+- **Price history** is stored in `domains.json` under `prices`, a map from
+  domain name to its snapshots (see [Price history](#price-history)).
+- **Account status** is stored in `domains.json` under `accounts`, one entry
+  per configured account, after every sync. It is how a failing account shows
+  up in the API and on the pages.
+
+### Price history
+
+`sync.TrackPrices` runs inside every `sync.Repo.Update`, after the change
+and before the write, and compares the new records with those before the
+change (matched by name, account and source):
+
+- `added`: no snapshot of this kind exists yet for the domain name.
+- `renewed`: the effective expiry date moved forward by at least 24 hours,
+  with the same source (an RDAP date replacing a hand-entered one does not
+  count). The snapshot holds the renewal price of the record before the
+  change, or the current one if that was unknown, and the new expiry date.
+  Without a known renewal price nothing is written.
+- `changed`: a price differs from the newest snapshot of the same kind
+  (any event). Only with `price_history` (default `true`).
+
+Only events write snapshots, so a portfolio whose prices do not change adds
+nothing at a sync. The history is keyed by domain name, so it survives a
+transfer between accounts and the removal of a domain. It is capped at 200
+snapshots per domain; the oldest after the first are dropped.
+
+The history lives in `domains.json` rather than a separate `prices.json`:
+it is small, and one file keeps the write atomic under the one lock of
+`sync.Repo`. The shape changed, so `schema_version` is 2. `store` reads
+version 1 and migrates it: the renewal cost of each manual domain becomes
+its `added` snapshot, dated when the domain was entered. Older versions of
+DomainHaven refuse version 2 instead of silently dropping the history.
+
+The registrar interface is unchanged: adapters fill `Domain.prices` in
+`ListDomains`, so a wrapper around a reader needs no new method.
+
+## Data files
+
+Everything lives in the `/data` volume:
+
+| Path | Content |
+|------|---------|
+| `/data/config.json` | Registrar accounts, sync interval and other settings; no secrets |
+| `/data/domains.json` | Source of truth for all domains, with a `schema_version` field |
+| `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account |
+| `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; can be deleted at any time |
+
+Configuration is JSON so that DomainHaven can read it with the standard
+library alone. `domains.json` carries a `schema_version` so that later
+versions can migrate older files. Files in `pages/` are generated and are
+overwritten on every sync; do not edit them.
+
+The renderer writes these pages after every sync:
+
+| Page | URL in the UI | Content |
+|------|---------------|---------|
+| `overview.md` | home page (`.`) | One-sentence summary, sync state per registrar, `// needs attention` (expired, due soon, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed |
+| `domains.md` | `?page=domains` | Table of all domains |
+| `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last |
+| `manual.md` | `?page=manual` | Every manual domain with its input, its RDAP data and the source of its expiry date |
+| `stats.md` | `?page=stats` | Summary, expiries per month, domains per registrar and top-level domain, renewal cost, lock and auto-renew, registration dates, per-domain table; see [Statistics](#statistics) |
+| `registrars.md` | `?page=registrars` | Registrar accounts and their sync state |
+| `account-<id>.md` | `?page=account-<id>` | Status, last error and domains of one account |
+
+The domain tables have a *Source* column: `API` (registrar API), `manual`
+(entered by hand) or `manual, RDAP` (entered by hand and completed from
+RDAP). Domain names are shown in Unicode where
+[normalisation](#domain-normalisation) allows it.
+
+The pages are Markdown with embedded HTML for sections, rows and status
+marks, because Showdown has no Markdown syntax for elements with classes.
+Every value from outside passes through `render.Text`, which turns all ASCII
+punctuation into numeric entities, so data can never form a tag, an
+attribute or Markdown syntax. All UI strings of the generated pages, the
+date format and the plural rules live in `render/strings.go` (British
+English); a translation is a second value of the same type.
+
+Pages of accounts that are no longer configured are removed. Until the first
+sync, embedded placeholders are shown. The *Add domain* page is embedded and
+never generated. The menu in the header (`menu.json`) links to the overview,
+the domains, the stats and the registrars; *add domain* sits on the right of
+the header, and the domains page links to the deadlines and the manual
+domains.
+
+All writes are atomic: the store writes to a temporary file in the same
+directory and renames it over the target.
+
+### Statistics
+
+The stats page (`render/stats.go` for the figures, `render/statspage.go` for
+the page) is computed from `domains.json` at every render. It counts only
+what is known and states how many values are missing; nothing is estimated.
+
+| Section | Source | Notes |
+|---------|--------|-------|
+| Summary | all domains | Number of domains and accounts, expiries in the next 12 months; due-soon (30 days) and expired counts in the alarm colour |
+| Expiries, next 12 months | expiry date (registrar API, RDAP or by hand, as on the other pages) | One column per calendar month from the current month; an extra *expired* column; later and unknown dates are counted below the chart |
+| Domains per registrar | `account` | Accounts of manual domains (for example `Hetzner`) count as registrars |
+| Domains per top-level domain | domain name | The last label, shown in Unicode |
+| Renewal cost per year | `cost`, `prices` | Current renewal price, summed per account and currency in 1/10,000 without floating point; bars compare amounts of the same currency only. INWX and manual domains have prices |
+| Renewals recorded, per year | `prices` history | `renewed` snapshots summed per calendar year and currency; shown only when there is at least one |
+| Lock and auto-renew | `locked`, `auto_renew` | Locked, unlocked (alarm colour) and unknown; auto-renew off is not a finding on its own |
+| Registered, by decade | `created` from the registrar (INWX), filled from RDAP where the registrar has none, or `registered` from RDAP for manual domains | IONOS and OVHcloud return no registration date; `.de` and `.eu` have no RDAP |
+| Per domain | all of the above | Registration date, age in full years, expiry, days left, renewal price now, when added and at the last renewal, oldest first, collapsed |
+
+The charts are HTML lists with inline SVG bars. Sizes are SVG attributes
+inside a `viewBox`; colours come from classes in `app.css`, so no chart
+needs a `style` attribute or a script, and dark mode and phone width follow
+the stylesheet. Every figure is also shown as text next to its bar; the
+month chart is hidden from screen readers and has a table with the same
+numbers under *Show as table*.
+
+## HTTP API
+
+| Method and path | Purpose |
+|-----------------|---------|
+| `GET /api/domains` | List all domains as JSON |
+| `POST /api/domains/lookup` | Live lookup of one domain at its registrar and through RDAP; the result is not saved |
+| `POST /api/domains` | Add a manual domain |
+| `POST /api/sync` | Start a sync now |
+| `GET /api/accounts` | Registrar accounts from `config.json` with the names of their variables and whether each is set, plus the adapters of the form |
+| `POST /api/accounts` | Add a registrar account to `config.json` |
+| `POST /api/accounts/{id}` | Change a registrar account in `config.json` |
+| `POST /api/accounts/{id}/delete` | Remove a registrar account from `config.json` |
+| `GET /healthz` | Health check for the container runtime |
+
+Every route except `GET /healthz` requires authentication (HTTP Basic Auth
+over TLS terminated in front of the container).
+
+`DOMAINHAVEN_AUTH=none` replaces Basic Auth with `httpapi.NoAuth`, which lets
+every request through. It is meant for local development with the port on
+`127.0.0.1`, or for a reverse proxy in front that authenticates and is the
+only way in. Only the authentication step changes: the security headers and
+CSP, `http.CrossOriginProtection`, the JSON and size checks of the `POST`
+routes and `/healthz` behave the same. `serve` logs a warning at every start,
+and the embedded `header.md` gets a note (`render.AuthOffNote`, inserted by
+`web.WithHeaderNote`) so the state is visible on every page. The mode is read
+from the environment only, so whoever can write to the data volume cannot
+switch the sign-in off through `config.json`; unknown values are an error,
+and `none` together with `DOMAINHAVEN_AUTH_USER` or `DOMAINHAVEN_AUTH_PASSWORD`
+(or their `_FILE` variants) refuses to start, because the intent is unclear.
+
+`POST /api/sync` does not wait for the sync. It answers `202` with
+`{"status":"started"}`, or `409` with `{"status":"running"}` while a sync is
+running or already requested. The result appears in `GET /api/domains` under
+`accounts`. Because browsers send Basic Auth credentials with requests from
+other sites too, `POST` requests from a foreign origin are refused with `403`
+(`http.CrossOriginProtection`).
+
+`POST /api/domains/lookup` and `POST /api/domains` take a JSON body with
+`Content-Type: application/json`; anything else is refused with `415`. An
+HTML form of another site cannot send this type, and a script of another site
+would need a CORS preflight, which DomainHaven never allows. The body may be
+at most 8 KiB (`413`), unknown fields and trailing data are refused (`400`).
+
+```json
+POST /api/domains/lookup
+{"domain": "münchen.de"}
+
+POST /api/domains
+{"domain": "münchen.de", "account": "Hetzner", "expires": "2027-03-01",
+ "renewal": "12.50", "currency": "EUR", "notes": "Invoice number in the customer area"}
+```
+
+Only `domain` and `account` are required. The look-up answers `200` with the
+normalised name (`domain`, `unicode`), existing records (`existing`), one
+entry per registrar account (`accounts`: `id`, `label`, `adapter`,
+`managed`, `error`) and the RDAP data (`rdap`). The save answers `201` with
+the stored record. Errors are JSON `{"error": "...", "field": "..."}`: `400`
+for invalid input, `409` if the domain is already there, `503` while the
+public suffix list is not available. Other errors answer `500` without
+details; the details go to the log. Both routes write an audit event
+(`domain.lookup`, `domain.add`).
+
+The account routes follow the same rules: JSON body, at most 8 KiB, unknown
+fields refused, foreign origins refused. `POST /api/accounts/{id}/delete`
+takes an empty JSON object `{}` for that reason.
+
+```json
+POST /api/accounts
+{"id": "inwx-main", "adapter": "inwx", "label": "INWX", "endpoint": "ote",
+ "secrets": {"user": "DOMAINHAVEN_INWX_MAIN_USER", "password": "DOMAINHAVEN_INWX_MAIN_PASSWORD"}}
+```
+
+`GET /api/accounts` answers with `accounts` (each with `id`, `adapter`,
+`label`, `endpoint`, `api` and `secrets`: `name`, `ref`, `required`, `set`),
+`adapters` (the descriptions the form is built from) and `sync` (whether a
+save starts a sync). A save answers `201` (add) or `200` (change, remove)
+with the stored `account` and `sync`: `started`, `running` (the change
+applies from the next sync), `off` (`serve -no-sync`) or `failed`. Errors
+are JSON `{"error": "...", "field": "...", "fields": [{"field": "...",
+"error": "..."}]}`: `400` for invalid input with every invalid field (`id`,
+`adapter`, `label`, `endpoint`, `secrets.<name>`), `404` for an unknown
+account, `409` for an id that is already taken or a `config.json` that
+cannot be read.
+
+## Configuration and secrets
+
+Secrets come from environment variables, never from `config.json` or the
+repository. Each secret also has a `_FILE` variant that names a file to read
+the value from, for container secrets:
+
+```
+DOMAINHAVEN_INWX_MAIN_PASSWORD=...
+DOMAINHAVEN_INWX_MAIN_PASSWORD_FILE=/run/secrets/inwx_main_password
+```
+
+All variables start with `DOMAINHAVEN_`. A secret reference in
+`config.json` is the name of the variable, for example
+`"password": "DOMAINHAVEN_INWX_MAIN_PASSWORD"`.
+
+`config.json` is optional; without it the defaults apply. Unknown keys are an
+error, so typos do not go unnoticed. Environment variables override the file:
+
+| Key | Variable | Default |
+|-----|----------|---------|
+| `listen_addr` | `DOMAINHAVEN_LISTEN_ADDR` | `:8080` |
+| `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `info` |
+| `log_format` | `DOMAINHAVEN_LOG_FORMAT` | `text`; `json` writes one JSON object per line |
+| `sync_interval` | – | `6h` (at least `1m`) |
+| `rdap_enabled` | – | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
+| `price_history` | – | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
+| `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
+| `accounts` | – | none |
+
+The data directory is set with `serve -data-dir`, `DOMAINHAVEN_DATA_DIR` or
+defaults to `/data`. The sign-in for the UI and the API comes from
+`DOMAINHAVEN_AUTH_USER` and `DOMAINHAVEN_AUTH_PASSWORD` (or their `_FILE`
+variants); `serve` refuses to start without them unless `DOMAINHAVEN_AUTH`
+is `none` (see [HTTP API](#http-api); the default is `basic`).
+
+```json
+{
+  "sync_interval": "6h",
+  "accounts": [
+    {
+      "id": "inwx-main",
+      "adapter": "inwx",
+      "label": "INWX",
+      "secrets": {
+        "user": "DOMAINHAVEN_INWX_MAIN_USER",
+        "password": "DOMAINHAVEN_INWX_MAIN_PASSWORD",
+        "totp_secret": "DOMAINHAVEN_INWX_MAIN_TOTP_SECRET"
+      }
+    },
+    {
+      "id": "ionos-main",
+      "adapter": "ionos",
+      "label": "IONOS",
+      "secrets": {
+        "api_key": "DOMAINHAVEN_IONOS_MAIN_API_KEY"
+      }
+    },
+    {
+      "id": "ovhcloud-main",
+      "adapter": "ovhcloud",
+      "label": "OVHcloud",
+      "endpoint": "eu",
+      "secrets": {
+        "application_key": "DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_KEY",
+        "application_secret": "DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_SECRET",
+        "consumer_key": "DOMAINHAVEN_OVHCLOUD_MAIN_CONSUMER_KEY"
+      }
+    }
+  ]
+}
+```
+
+Keys of an account:
+
+| Key | Meaning |
+|-----|---------|
+| `id` | Lowercase letters, digits and dashes; used in file names and links |
+| `adapter` | Registrar adapter: `inwx`, `ionos`, `ovhcloud`, or `manual` for a registrar without an API. An unknown adapter stops `serve` and `sync` at start |
+| `label` | Name shown in the UI; defaults to the id |
+| `endpoint` | Adapter endpoint; for `inwx` either `production` (default) or `ote`; for `ionos` only `production` (default); for `ovhcloud` either `eu` (default) or `ca` |
+| `secrets` | Secret references; for `inwx`: `user` and `password` (required), `totp_secret` (optional, Base32 seed for accounts with two-factor authentication); for `ionos`: `api_key` (required, `prefix.secret`); for `ovhcloud`: `application_key`, `application_secret` and `consumer_key` (all required) |
+
+Unknown secret names are an error. A secret that is referenced but not set
+makes that account fail at sync time, with the variable name in the error.
+
+Accounts can be written by hand or from the *Registrars* page (see
+[Registrar accounts from the UI](#registrar-accounts-from-the-ui)); both end
+up in the same `accounts` list and are the same thing.
+
+### Detected accounts
+
+`config.json` is not needed for registrar accounts. At start, `setup` in
+`cmd/domainhaven` calls `registrar.Registry.Detect` with `os.Environ()`. It
+looks for variables named
+
+```
+DOMAINHAVEN_<ADAPTER>_[<NAME>_]<SECRET>[_FILE]
+DOMAINHAVEN_<ADAPTER>_[<NAME>_]ENDPOINT
+```
+
+and groups them by adapter and name into one account each. Each adapter
+registers its secret names with `Registry.SetCredentials`
+(`registrar.Credentials`: required and optional); the factory checks an
+account against the same lists, so detection and configuration cannot drift
+apart. `<SECRET>` is the secret name in upper case; the longest match wins,
+so `APPLICATION_SECRET` is never split at a shorter name.
+
+| Rule | Behaviour |
+|------|-----------|
+| Account id | adapter, then `<NAME>` in lowercase with `_` as `-`; without `<NAME>` just the adapter (`DOMAINHAVEN_IONOS_API_KEY` → `ionos`) |
+| Set or not | a variable counts if it is not empty; a `_FILE` variable if it is not blank. Files are not read at start |
+| Secrets | every required secret is referenced, also a missing one; optional ones only when set |
+| Incomplete set | stays an account. The start log has `incomplete credentials` with the missing names, and every sync fails with `secret not found: set <VAR> or <VAR>_FILE`, shown on the registrars page |
+| Endpoint | from `..._ENDPOINT`, checked by the adapter like `endpoint` in `config.json`; `_ENDPOINT_FILE` is not used |
+| Ignored | a variable under a known adapter prefix that matches no secret, a set with only an endpoint, or an id longer than 63 characters. Unless `config.json` references it, it is logged as `variable not recognised` |
+| Values | `registrar.Detection` holds names only, never values |
+
+`Detection.Merge(configured)` joins both: first the accounts from
+`config.json`, then the detected ones. A detected set is dropped (logged as
+`detected credentials ignored; config.json takes precedence`) if an account
+in `config.json` has the same id or references one of its variables, because
+then they are the same credentials. Existing setups therefore keep their
+accounts and ids. Code that changes `config.json` at run time calls `Merge`
+again with the new list.
+
+`model.RegistrarAccount.Origin` (`config` or `detected`) is never written to
+`config.json` (`json:"-"`), so writing the accounts back can never pin a
+detected account there. `config.Load` sets `config` on every account from the
+file; `config.Config.Accounts` holds only those. The sync copies the origin
+into `model.AccountStatus.origin`, and the registrars page and the account
+page show it in the column *Origin*. Data from older versions has no origin
+and counts as `config.json`.
+
+Detection runs once at start: the environment of a running process does not
+change, and the values, including the files behind `_FILE`, are read afresh
+at every sync anyway.
+
+There is no probing. The adapter is part of every variable name, so a
+credential set is never ambiguous, and trying a credential against several
+registrars would send it to registrars it does not belong to. Generic names
+without an adapter, such as `DOMAINHAVEN_API_KEY`, are not detected.
+
+The UI is served from the binary. Markdown files in `/data/pages/` override
+or extend the embedded pages under `pages/`; only `.md` files directly in that
+directory are served from the data volume, never scripts or styles.
+
+Secret values are held in a dedicated type that redacts itself when it is
+logged or formatted, so a secret cannot end up in a log line by accident.
+
+An OpenBao secret backend is an idea for a later milestone; the `secret/`
+interface keeps the door open for it.
+
+## Security and hardening
+
+- **Outbound HTTP.** One shared transport with dial, TLS handshake and
+  response timeouts, TLS 1.2 or newer, and a 30-second limit per request.
+  Each registrar account has its own rate limit (at least 500 ms between two
+  requests).
+- **Known hosts only.** Each account's client accepts only HTTPS requests to
+  the known API hosts of its adapter, redirects included. Other hosts are
+  refused before a connection is made.
+- **Allowlisted endpoints.** Each client calls only the endpoints it needs.
+  The IONOS client sends `GET` requests to the domain list and the domain
+  details. The OVHcloud client sends `GET` requests to `/auth/time`,
+  `/domain` and `/domain/{serviceName}`. The INWX client calls the DomRobot
+  methods on its allowlist (`account.login`, `account.unlock`,
+  `account.logout`, `domain.list`, `domain.info`, `domain.getPrices`).
+- **Cross-origin requests.** `POST` requests from foreign origins are
+  refused, so another site cannot start a sync with the browser's stored
+  sign-in.
+- **Audit.** Sync runs and per-account results go to an audit emitter; the
+  default writes `slog` lines with `audit=true`.
+- **RDAP.** RDAP servers come only from the IANA bootstrap file, over HTTPS.
+  DomainHaven never follows a user-supplied RDAP URL or a link in an RDAP
+  answer; only names that passed normalisation go into a request URL.
+- **Reference files.** The IANA bootstrap and the public suffix list have
+  fixed HTTPS URLs, a size limit and a host allowlist of their own.
+- **Domain normalisation.** Input is converted from IDN to punycode and
+  checked against the public suffix list before any lookup. What cannot be
+  converted correctly is refused (see
+  [Domain normalisation](#domain-normalisation)).
+- **JSON only.** The state-changing domain routes accept only
+  `application/json` bodies of at most 8 KiB, in addition to the
+  cross-origin check.
+- **Escaping.** All data from registrars, RDAP and the configuration is
+  escaped before it is written into Markdown: letters, digits and spaces stay,
+  every other ASCII character becomes a numeric HTML entity, and control and
+  formatting characters (such as bidi overrides) are dropped. A value can
+  therefore not create links, images, tables, emphasis or HTML. The browser
+  sanitises the rendered HTML a second time with DOMPurify.
+- **HTTP headers.** A strict Content Security Policy and the usual security
+  headers on every response.
+- **Logging.** Structured logging with `log/slog`; secrets are redacted,
+  and the access log leaves out query strings, headers and bodies (see
+  [Logging](#logging)).
+
+## Logging
+
+All components log through one `*slog.Logger` that `cmd/domainhaven`
+builds from `log_level` and `log_format` and passes down; there is no global
+logger. It writes to stderr only. In the container, Docker collects stdout
+and stderr, so `docker logs` shows everything and the read-only image needs
+no log file. Errors before the configuration is loaded (an invalid
+`config.json`, an unknown log format) are printed as a plain line on stderr,
+since there is no logger yet.
+
+`text` (default) is `slog.TextHandler` with `key=value` pairs; `json` is
+`slog.JSONHandler` with one object per line and the keys `time`, `level`
+and `msg`, for log collectors.
+
+| Event | Level | Message and fields |
+|-------|-------|--------------------|
+| Start | `INFO` | `starting`: `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
+| Detected accounts | `INFO`, `WARN` | `account detected from environment` (`account`, `adapter`, `variables`: names only); `incomplete credentials` (`missing`) and `variable not recognised` (`variable`) at `WARN`; `detected credentials ignored; config.json takes precedence` (`config_account`, `reason`). Logged by `serve` and `sync` |
+| Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
+| Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |
+| Sync errors | `WARN`, `ERROR` | `account sync failed` (`err`, `hint`), `sync failed` when `domains.json` or the pages could not be written, `sync stopped` at shutdown |
+| HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`; `/healthz` only at `DEBUG` |
+| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name |
+| Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
+| Audit | `INFO`, `WARN` | `audit` with `audit=true`, `action`, `outcome` (see [Security and hardening](#security-and-hardening)) |
+| Registrar requests | `DEBUG` | Method or path, status and duration; INWX request parameters with secrets replaced |
+| Effective configuration | `DEBUG` | `effective config` and `effective account config` per account; each secret only as `set via <VAR>`, `set via <VAR>_FILE` or `not set (...)` (same order as `secret.Env`, the file is not read) |
+| Sync per domain | `DEBUG` | `domain synced`: `account`, `domain`, `change` (`added`, `removed`, `changed` with `fields` from `sync.ChangedFields`, `unchanged`) |
+| RDAP | `DEBUG` | `rdap request` (`domain`, `server`, `status`, `duration_ms`), `rdap request failed`, `rdap cache hit`, `rdap no server in bootstrap`; `rdap fill` (`domain`, `account`, `server`, filled `fields`), `rdap fill skipped`, `rdap fill postponed`, `rdap fill found nothing`; `rdap fill failed` and `rdap server rate limit, pausing requests to it` at `WARN`; `reference data from cache` / `reference data downloaded` for the bootstrap file and the public suffix list |
+| Pages | `DEBUG` | `pages rendered`: `pages`, `count`, `domains`, `duration_ms` |
+| HTTP details | `DEBUG` | Extra fields on `http request`: `proto`, `request_bytes`, `user_agent`, `header_names` (names only), `query` (whether a query string was present) |
+
+`DEBUG` never adds values of secrets, headers, cookies or query strings, and
+no registrar or RDAP response bodies. Tests check this for the access log,
+the effective configuration and the sync lines.
+
+The access log is the outermost handler (`httpapi.accessLog`), so it also
+records requests refused by the sign-in (`401`) or the cross-origin check
+(`403`). It logs `r.URL.Path` only: no query string, no headers (so no
+`Authorization`) and no body. `/healthz` is logged at `DEBUG`, because the
+container health check calls it every 30 seconds. `remote` is the TCP peer;
+`X-Forwarded-For` is not trusted and not logged.
+
+The audit lines and the operator lines overlap on purpose: the audit
+emitter is an interface that can be replaced, while the operator lines
+always go to the log.
+
+Rotation is the job of the container runtime. The compose example sets the
+`json-file` driver with `max-size: 10m` and `max-file: 3`.
+
+## Build and container
+
+### Image
+
+The [`Dockerfile`](../Dockerfile) has two stages:
+
+- **Build.** The official Go image (`golang:1.27`, pinned by digest) builds
+  a static binary with `CGO_ENABLED=0`, `-trimpath` and `-ldflags "-s -w"`.
+  Version, commit and build date are set through `-ldflags -X` from the build
+  arguments `VERSION`, `COMMIT` and `DATE` and shown by `domainhaven version`.
+  The build runs on the build platform and cross-compiles for the target
+  platform, so multi-arch images need no emulated compiler.
+- **Run.** `gcr.io/distroless/static-debian13:nonroot`, pinned by digest:
+  no shell, no package manager, only CA certificates and time zone data. The
+  binary is `/usr/local/bin/domainhaven`; the entrypoint is the binary and
+  the default command is `serve`.
+
+Hardening of the running container:
+
+- Runs as UID/GID 65532 (`nonroot`), never as root.
+- Works with a read-only root file system. The only writes go to `/data`
+  (`domains.json`, generated pages, `cache/`), including the temporary files
+  for atomic replacement, so no `tmpfs` is needed.
+- `/data` is a volume. The image creates it owned by 65532 with mode `0750`;
+  an empty named volume takes over that owner on first use.
+- Needs no Linux capabilities: it listens on port 8080 and opens outbound
+  HTTPS connections only. `cap_drop: [ALL]` and `no-new-privileges` are set
+  in the compose example.
+- `HEALTHCHECK` runs `domainhaven healthcheck`. The subcommand reads the same
+  configuration as `serve`, calls `http://127.0.0.1:<port>/healthz` (the
+  loopback address when the server listens on all addresses) without a proxy
+  and with a 3-second timeout, and exits with `0` or `1`.
+
+[`.dockerignore`](../.dockerignore) keeps the build context to the source:
+no `.git`, no `.env` or `secrets/`, no data directory, no examples and no
+documentation apart from the embedded UI pages.
+
+### Compose example
+
+[`compose.yaml`](../compose.yaml) shows one service with the hardening above
+(`read_only`, `cap_drop`, `no-new-privileges`, limits for memory, CPU and
+processes, log rotation), a named volume for `/data`, a dedicated network
+and the port bound to `127.0.0.1`. The sign-in comes from Docker secrets
+(`./secrets/auth_user`, `./secrets/auth_password`) through
+`DOMAINHAVEN_AUTH_USER_FILE` and `DOMAINHAVEN_AUTH_PASSWORD_FILE`; the
+image tag comes from `.env` (see [`.env.example`](../.env.example), which
+holds placeholders only). Neither file contains a secret.
+
+### Continuous integration
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull
+request and on pushes to `main`; it can also be started by hand
+(`workflow_dispatch`):
+
+| Job | Steps |
+|-----|-------|
+| Format, vet, test | `gofmt -l`, `go vet ./...`, `go test -race ./...` |
+| govulncheck | `govulncheck ./...` (pinned version) |
+| Container image | `docker build` with the build cache of GitHub Actions, then a smoke test: start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it |
+| Publish image (commit SHA) | only on `main` (push or manual start), never for pull requests, and only after the three jobs above pass: see below |
+
+The container image job only builds; it pushes nothing. Runs on `main` are
+not cancelled by a newer push, so an image is never left pushed but unsigned.
+
+### Commit images
+
+The publish job builds the image for `linux/amd64` and `linux/arm64` and
+pushes it to `ghcr.io/domainhaven/domainhaven` with two tags for the commit,
+`sha-<first 7 characters>` and the full 40-character SHA, plus `latest`. It
+sets no version tag. `latest` always names the newest image from `main`: only
+this job sets it, and runs on `main` share one concurrency group without
+cancellation, so they finish in push order and `latest` never moves back to
+an older commit. Because cosign signs the digest, the signature, SBOM and
+provenance cover `latest` as well. `latest` is meant for quick tests;
+`compose.yaml` and the examples stay on a `sha-` tag. The binary gets the version
+`0.0.0-sha-<7 characters>` (a SemVer pre-release that sorts below every real
+version), the full commit and the commit date, so `domainhaven version`
+names the exact commit. Like a release, the image carries the OCI labels
+from `docker/metadata-action` (source, revision, created, licence), an SPDX
+SBOM and build provenance (`mode=max`), and its digest is signed keylessly
+with cosign. The certificate identity is the CI workflow on `main`:
+
+```sh
+cosign verify ghcr.io/domainhaven/domainhaven:sha-<7 characters> \
+  --certificate-identity https://github.com/domainhaven/domainhaven/.github/workflows/ci.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+### Release
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) runs only
+when a version tag `v*` is pushed. Setting such a tag is the decision to
+publish an image; no workflow creates tags. The workflow:
+
+1. runs the same checks as CI, `govulncheck` included;
+2. builds the image for `linux/amd64` and `linux/arm64` with Buildx and
+   pushes it to `ghcr.io/domainhaven/domainhaven` with the tags `<version>`
+   and `<major>.<minor>` (for example `0.4.0` and `0.4`), but not `latest`,
+   which stays with the newest commit on `main` (a release tag points at a
+   commit that CI has already published there);
+3. attaches an SPDX SBOM and build provenance (`mode=max`) as BuildKit
+   attestations;
+4. signs the image digest with cosign, keyless: the certificate is issued
+   for the workflow's GitHub OIDC identity, and the signature is recorded in
+   the public Sigstore transparency log. There is no signing key to keep.
+
+Verify a release image:
+
+```sh
+cosign verify ghcr.io/domainhaven/domainhaven:<version> \
+  --certificate-identity-regexp '^https://github.com/domainhaven/domainhaven/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+### Supply chain
+
+- Every third-party action is pinned by its full commit SHA, with the
+  version in a comment. Base images are pinned by digest.
+- Each workflow has the `contents: read` permission by default. Only the
+  release job and the publish job of CI get `packages: write` (push to GHCR)
+  and `id-token: write` (keyless signing). `actions/checkout` does not keep the token.
+- Values from the GitHub context reach shell steps only through environment
+  variables, not by expansion inside the script.
+- [Dependabot](../.github/dependabot.yml) proposes weekly updates for the
+  actions, the base images and Go modules.
+
+## Milestones
+
+1. **Skeleton** (done). Module, config, JSON store, environment secret backend,
+   `serve` with the embedded UI, Basic Auth, CSP and `/healthz`.
+2. **INWX** (done). INWX reader, sync with scheduler, rendering JSON to
+   Markdown.
+3. **Domains without API** (done). Manual entries, RDAP through the IANA
+   bootstrap, live lookup when adding a domain.
+4. **Container and CI** (done). Dockerfile, compose file, `govulncheck`, SBOM,
+   cosign.
+5. **Second registrar** (done). IONOS reader for the Domains API,
+   with paging and rate-limit back-off.
+6. **Third registrar** (done). OVHcloud reader for the OVHcloud API, EU and
+   Canada, with request signing and rate-limit back-off.
+7. **OpenBao (optional).** OpenBao as an alternative secret backend.
+8. **Notifications.** Notifications through ntfy, for example expiry
+   reminders and sync failures.
+
+## Ideas
+
+Recorded, not planned into a milestone yet (28 November 2026). The views are
+sketched in [ui-design.md](ui-design.md#views).
+
+- **More statistics.** Breakdowns by SSL issuer and host, the share of
+  domains with DNSSEC, certificate lifespans and response times. They need
+  the data from the monitoring idea below first.
+- **Timeline.** Registration dates of all domains on a time axis, one lane per
+  registrar. Needs the registration date from the registrar APIs or RDAP.
+- **SSL and DNS monitoring with security hints.** Checks from the
+  instance: a TLS handshake on port 443 (certificate expiry, issuer, TLS
+  version) and public DNS lookups (nameservers, MX, SPF, DMARC, DNSSEC, CAA,
+  dangling CNAMEs). Findings are shown as hints with what to do.
+- **DNS view.** Show the DNS zones of a registrar account, for
+  OVHcloud through `GET /domain/zone` and `GET /domain/zone/*`; the
+  recommended OVHcloud key already has these rights.

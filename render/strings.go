@@ -1,0 +1,409 @@
+package render
+
+import (
+	"fmt"
+	"strings"
+)
+
+// messages enthält alle Texte der erzeugten Seiten. Eine Übersetzung ist
+// ein zweiter Wert dieses Typs; ausgewählt wird über msg. Platzhalter sind
+// fmt-Verben, ihre Reihenfolge steht beim Feld. Die Werte sind HTML: sie
+// dürfen Auszeichnung enthalten, aber nie Daten von außen.
+type messages struct {
+	DateLayout     string // Go-Layout für ein Datum
+	DateTimeLayout string // Go-Layout für Datum und Uhrzeit
+
+	// count wählt Singular oder Plural; n ist schon eingesetzt.
+	Count func(n int, one, other string) string
+
+	Domain, Domains                   string
+	Day, Days                         string
+	RegistrarAccount, RegistrarAccnts string
+	ManualDomain, ManualDomains       string
+
+	Updated string // %s: Datum und Uhrzeit
+	AuthOff string // Hinweis in der Kopfzeile bei DOMAINHAVEN_AUTH=none
+
+	// Übersicht
+	OverviewTitle    string
+	NeedLook         string // %s: Anzahl Domains, z. B. "3 domains"
+	NeedLookSyncOnly string // %s: Anzahl fehlgeschlagener Konten
+	AreFine, IsFine  string // %d: Anzahl; IsFine für genau eine
+	AllFine          string
+	NoDomains        string // %s: Link-Ziel der Seite "Add domain"
+	SectionSyncs     string
+	SectionAttention string
+	SectionGood      string
+	NothingToDo      string
+	NothingGood      string
+	GoodSummary      string // %s: Anzahl Domains, %s: Domain, %s: Datum
+	ShowTable        string // %s: Link-Ziel der Domains-Seite
+	SyncedAt         string // %s: Datum und Uhrzeit
+	SyncFailedAt     string // %s: Datum und Uhrzeit des letzten Erfolgs
+	SyncNever        string
+
+	// Gründe und Hinweise auf der Übersicht
+	TagExpired     string // %s: Anzahl Tage, z. B. "8 days"
+	TagSoon        string // %s: Anzahl Tage
+	TagUnlocked    string
+	TagUnknown     string
+	TagSyncFailed  string
+	HintExpired    string // %s: Datum, %s: Registrar
+	HintSoonOff    string // %s: Registrar
+	HintSoonOn     string
+	HintSoonManual string // %s: Registrar
+	HintUnlocked   string // %s: Registrar
+	HintUnknown    string // %s: Link-Ziel der Seite "Add domain"
+	HintSyncFailed string // %s: Fehlermeldung
+	DaysLeft       string // %s: Anzahl Tage
+
+	// Domains und ihre Unterseiten
+	DomainsTitle    string
+	ViewsLabel      string
+	ViewAll         string
+	ViewByExpiry    string
+	ViewManual      string
+	DomainsLead     string // %s: Anzahl Domains, %s: Anzahl Konten
+	DeadlinesTitle  string
+	DeadlinesLead   string // %d: Tage für "bald"
+	ManualTitle     string
+	ManualLead      string // %s: Link-Ziel der Seite "Add domain"
+	ManualCount     string // %s: Anzahl
+	NoDomainsYet    string
+	NoManualDomains string
+
+	// Registrare und Kontoseiten
+	RegistrarsTitle string
+	RegistrarsLead  string // %s: Anzahl Konten, %s: Link-Ziel manuelle Domains
+	NoAccounts      string
+	SyncFailedFor   string // %s: Kontoname, %s: Link auf die Kontoseite
+	AccountDetails  string
+	AccountFailed   string // %s: Fehlermeldung
+	NoAccountDomain string
+	BackToAccounts  string // %s: Link-Ziel der Registrare
+
+	// Konten in config.json, auf der Seite Registrars
+	SectionConfigured string
+	ConfiguredLead    string
+	AccountsUI        accountsUI
+
+	// Spalten und Zeilen der Tabellen
+	ColDomain, ColAccount, ColAdapter, ColDomains, ColExpires, ColDaysLeft string
+	ColLock, ColAutoRenew, ColStatus, ColRenewal, ColSource                string
+	ColLastAttempt, ColLastSuccess, ColAccountID, ColNotes                 string
+	ColRegistrarRDAP, ColRegisteredRDAP, ColChangedRDAP, ColStatusRDAP     string
+	ColNameserversRDAP, ColRDAPServer, ColRDAPChecked, ColRDAPResult       string
+	ColRDAPLastSuccess, RDAPNotChecked                                     string
+
+	Locked, Unlocked, Yes, No, OK, Failed       string
+	ColOrigin, OriginConfig, OriginDetected     string
+	SourceAPI, SourceManual, SourceManualRDAP   string
+	ExpiryFromRDAP, ExpiryByHand, ExpiryFromAPI string
+	FromRDAP, FromRDAPTitle                     string // Marke an Werten, die nicht vom Registrar stammen
+	Expired                                     string // %s: Anzahl Tage
+	Soon                                        string // %s: Anzahl Tage
+
+	// Statistik
+	MonthLayout, YearLayout, MonthYearLayout string // Go-Layouts für die Monatsspalten
+	Account, Accounts, Year, Years           string
+	StatsTitle                               string
+	StatsSummary                             string // %s: Anzahl Domains, %s: Anzahl Konten
+	StatsInWindow                            string // %d: Anzahl
+	StatsInWindowOne                         string
+	StatsSoonPart                            string // %d: Anzahl, %d: Tage für "bald"
+	StatsExpiredPart                         string // %d: Anzahl
+	SectionExpiries, SectionByAccount        string
+	SectionByTLD, SectionCosts               string
+	SectionProtection, SectionRegistered     string
+	SectionPerDomain                         string
+	ExpiredColumn, ShowAsTable               string
+	ExpiriesLater, ExpiriesUnknown           string // %d: Anzahl
+	ColMonth, ColExpiring                    string
+	ColWithinDays                            string // %d: Tage für "bald"
+	ColRegistered, ColAge                    string
+	ColPriceAdded, ColPriceRenewed           string
+	SectionRenewals                          string
+	RenewalsLead                             string
+	ColRenewals, ColPaid, ColYear            string
+	PriceOn                                  string // %s: Betrag, %s: Datum
+	ExclVAT                                  string // Zusatz an Nettopreisen
+	// CurrencySymbols sind die Zeichen, die en-GB vor einen Betrag setzt;
+	// andere Währungen stehen als Code davor
+	CurrencySymbols                          map[string]string
+	ThousandsSep, DecimalSep                 string
+	NoAccountKey                             string
+	CostsNone                                string // %s: Link-Ziel manuelle Domains
+	CostsKnown                               string // %d: Anzahl, %s: Anzahl Domains, %s: Summen, %s: Link-Ziel manuelle Domains
+	RowLock, RowAutoRenew                    string
+	CountLocked, CountUnlocked, CountUnknown string // %d: Anzahl
+	CountOn, CountOff                        string // %d: Anzahl
+	OfTotal                                  string // %d: Anzahl, %d: Gesamtzahl
+	Decade                                   string // %s: erstes Jahr des Jahrzehnts
+	RegisteredNone                           string
+	RegisteredKnown                          string // %d: Anzahl, %s: Anzahl Domains
+	PerDomainSummary                         string // %s: Anzahl Domains
+}
+
+// enGB ist British English, die Sprache der Oberfläche.
+var enGB = messages{
+	DateLayout:     "2 Jan 2006",
+	DateTimeLayout: "2 Jan 2006, 15:04 UTC",
+	Count: func(n int, one, other string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %s", n, other)
+	},
+	Domain: "domain", Domains: "domains",
+	Day: "day", Days: "days",
+	RegistrarAccount: "registrar account", RegistrarAccnts: "registrar accounts",
+	ManualDomain: "manual domain", ManualDomains: "manual domains",
+
+	Updated: "updated %s",
+	AuthOff: "<span class=\"dh-header-note\" title=\"Sign-in is switched off (DOMAINHAVEN_AUTH=none). Anyone who can reach this address can use DomainHaven.\">authentication is off</span>",
+
+	OverviewTitle:    "Overview",
+	NeedLook:         "%s need a look.",
+	NeedLookSyncOnly: "%s failed to sync.",
+	AreFine:          "%d are fine.",
+	IsFine:           "%d is fine.",
+	AllFine:          "All domains are fine.",
+	NoDomains:        "No domains yet. They appear here after the first successful sync, or <a href=\"?page=%s\">add a domain by hand</a>.",
+	SectionSyncs:     "// registrars",
+	SectionAttention: "// needs attention",
+	SectionGood:      "// all good",
+	NothingToDo:      "Nothing needs a look.",
+	NothingGood:      "No domain is fine right now.",
+	GoodSummary:      "%s, next expiry <span class=\"dh-mono\">%s</span> on %s",
+	ShowTable:        "<a href=\"?page=%s\">All domains as a table</a>",
+	SyncedAt:         "synced %s",
+	SyncFailedAt:     "sync failed, last success %s",
+	SyncNever:        "never",
+
+	TagExpired:     "expired %s ago",
+	TagSoon:        "%s left",
+	TagUnlocked:    "unlocked",
+	TagUnknown:     "no expiry date",
+	TagSyncFailed:  "sync failed",
+	HintExpired:    "Expired on %s. Renew it at %s if you still need it.",
+	HintSoonOff:    "Auto-renew is off. Turn it on at %s or renew by hand.",
+	HintSoonOn:     "Auto-renew is on. Check that the payment method at the registrar is valid.",
+	HintSoonManual: "Renew it at %s.",
+	HintUnlocked:   "The transfer lock is off. Turn it on at %s unless you are moving the domain.",
+	HintUnknown:    "No expiry date is known and RDAP has none. Enter it by hand on the <a href=\"?page=%s\">add domain</a> page.",
+	HintSyncFailed: "%s The data shown is from the last successful sync.",
+	DaysLeft:       "%s left",
+
+	DomainsTitle:    "Domains",
+	ViewsLabel:      "Domain views",
+	ViewAll:         "all",
+	ViewByExpiry:    "by expiry",
+	ViewManual:      "entered by hand",
+	DomainsLead:     "%s from %s. <em>Source</em> says where a row comes from: <em>API</em> is a registrar API, <em>manual</em> an entry by hand, <em>manual, RDAP</em> an entry by hand completed from RDAP. A value marked <span class=\"dh-from\">rdap</span> was missing from the registrar API and comes from RDAP.",
+	DeadlinesTitle:  "Deadlines",
+	DeadlinesLead:   "All domains by expiry date, the earliest first. Domains without a known expiry date come last. Soon means within %d days.",
+	ManualTitle:     "Manual domains",
+	ManualLead:      "Domains entered by hand, for registrars without an API. DomainHaven checks them through RDAP at every sync where the registry offers RDAP; an expiry date from RDAP takes precedence over one entered by hand. <a href=\"?page=%s\">Add a domain</a>.",
+	ManualCount:     "%s.",
+	NoDomainsYet:    "No domains yet. They appear here after the first successful sync.",
+	NoManualDomains: "No manual domains yet.",
+
+	RegistrarsTitle: "Registrars",
+	RegistrarsLead:  "%s with an API. <em>Origin</em> says whether an account is set up in <code>config.json</code> or was <em>detected</em> from its credential variables. Registrars without an API, such as Hetzner, appear as accounts of the domains <a href=\"?page=%s\">entered by hand</a>.",
+	NoAccounts:      "No registrar accounts with an API have been synced yet. Set the credential variables of an account, such as <code>DOMAINHAVEN_INWX_MAIN_USER</code> and <code>DOMAINHAVEN_INWX_MAIN_PASSWORD</code>, or add it under <em>configured accounts</em> below.",
+	SyncFailedFor:   "<strong>Sync failed for %s.</strong> The data shown is from the last successful sync. %s",
+	AccountDetails:  "See the account page for details.",
+	AccountFailed:   "<strong>The last sync failed:</strong> %s The domains below are from the last successful sync.",
+	NoAccountDomain: "No domains for this account.",
+	BackToAccounts:  "<a href=\"?page=%s\">Back to the registrars</a>",
+
+	SectionConfigured: "// configured accounts",
+	ConfiguredLead: "Accounts are stored in <code>config.json</code> in the data directory. DomainHaven stores only the <em>names</em> of the environment variables that hold the credentials, never the credentials themselves. " +
+		"Set the variables, or their <code>_FILE</code> variants, when you start the container. Saving here takes effect without a restart; a variable you set later needs a restart.",
+	AccountsUI: accountsUI{
+		Loading:       "Loading the accounts …",
+		LoadFailed:    "The accounts could not be loaded.",
+		None:          "No accounts in config.json yet.",
+		AddTitle:      "// add account",
+		EditTitle:     "// edit account {id}",
+		Adapter:       "Registrar",
+		ID:            "Account id",
+		IDHint:        "Lowercase letters, digits and dashes, for example inwx-main. It cannot be changed later, because the domains of the account are filed under it.",
+		Label:         "Label",
+		LabelHint:     "Shown in the interface, for example INWX. Optional.",
+		Endpoint:      "Endpoint",
+		EndpointHint:  "For INWX, ote is the test system and needs a separate OTE account. For OVHcloud, eu or ca is the region of the account.",
+		Default:       "{name} (default)",
+		SecretsHint:   "Enter the name of the environment variable, not the secret itself. The suggestions follow the account id.",
+		Optional:      "optional, leave empty if not used",
+		ManualNote:    "No API: DomainHaven does not sync this account. Use its id or label as the account when you add its domains by hand.",
+		ManualLink:    "Add a domain",
+		Save:          "Save account",
+		SaveChanges:   "Save changes",
+		Cancel:        "Cancel",
+		Edit:          "edit",
+		Remove:        "remove",
+		ConfirmRemove: "Remove the account {id} from config.json? Its domains disappear from DomainHaven with the next sync. Nothing changes at the registrar.",
+		Saving:        "Saving …",
+		Removing:      "Removing …",
+		Saved:         "Saved {id} to config.json.",
+		Removed:       "Removed {id} from config.json.",
+		SyncStarted:   "A sync has started; the pages update when it is done.",
+		SyncRunning:   "A sync is already running; the change applies from the next one.",
+		SyncOff:       "Sync is off (serve -no-sync); the change applies at the next sync.",
+		SyncFailed:    "The sync could not be started; the log has the reason.",
+		Set:           "set",
+		NotSet:        "not set",
+		NotSetHint:    "Set {ref} or {ref}_FILE and restart DomainHaven.",
+		NoAPI:         "no API",
+		Detected:      "detected from the environment",
+		Adopt:         "adopt into config.json",
+		AdoptTitle:    "// adopt account {id} into config.json",
+		AdoptHint:     "This account was detected from its credential variables. Saving writes it to config.json, where you can give it a label and change it later.",
+		Unreachable:   "The server could not be reached.",
+		RequestFailed: "Request failed (HTTP {status}).",
+		SecretLabels: map[string]string{
+			"user": "User", "password": "Password", "totp_secret": "TOTP secret", "api_key": "API key",
+			"application_key": "Application key", "application_secret": "Application secret", "consumer_key": "Consumer key",
+		},
+	},
+
+	ColDomain: "Domain", ColAccount: "Account", ColAdapter: "Adapter", ColDomains: "Domains",
+	ColExpires: "Expires", ColDaysLeft: "Days left", ColLock: "Lock", ColAutoRenew: "Auto-renew",
+	ColStatus: "Status", ColRenewal: "Renewal", ColSource: "Source",
+	ColOrigin: "Origin", OriginConfig: "<code>config.json</code>", OriginDetected: "detected",
+	ColLastAttempt: "Last attempt", ColLastSuccess: "Last success", ColAccountID: "Account ID", ColNotes: "Notes",
+	ColRegistrarRDAP: "Registrar (RDAP)", ColRegisteredRDAP: "Registered (RDAP)", ColChangedRDAP: "Last changed (RDAP)",
+	ColStatusRDAP: "Status (RDAP)", ColNameserversRDAP: "Name servers (RDAP)", ColRDAPServer: "RDAP server",
+	ColRDAPChecked: "RDAP checked", ColRDAPResult: "RDAP result", ColRDAPLastSuccess: "Last RDAP success",
+	RDAPNotChecked: "not checked yet",
+
+	Locked: "locked", Unlocked: "unlocked", Yes: "yes", No: "no", OK: "ok", Failed: "failed",
+	SourceAPI: "API", SourceManual: "manual", SourceManualRDAP: "manual, RDAP",
+	ExpiryFromRDAP: " (RDAP)", ExpiryByHand: " (entered by hand)", ExpiryFromAPI: " (registrar API)",
+	FromRDAP: "rdap", FromRDAPTitle: "From RDAP: the registrar did not return this value, so DomainHaven filled it in from the public registry data",
+	Expired: "expired %s ago",
+	Soon:    "%s",
+
+	MonthLayout: "Jan", YearLayout: "2006", MonthYearLayout: "Jan 2006",
+	Account: "account", Accounts: "accounts", Year: "year", Years: "years",
+	StatsTitle:        "Stats",
+	StatsSummary:      "%s in %s.",
+	StatsInWindow:     "%d expire in the next 12 months.",
+	StatsInWindowOne:  "1 expires in the next 12 months.",
+	StatsSoonPart:     "%d within %d days",
+	StatsExpiredPart:  "%d already expired",
+	SectionExpiries:   "// expiries, next 12 months",
+	SectionByAccount:  "// domains per registrar",
+	SectionByTLD:      "// domains per top-level domain",
+	SectionCosts:      "// renewal cost per year",
+	SectionProtection: "// lock and auto-renew",
+	SectionRegistered: "// registered, by decade",
+	SectionPerDomain:  "// per domain",
+	ExpiredColumn:     "expired",
+	ShowAsTable:       "Show as table",
+	ExpiriesLater:     "Later: %d.",
+	ExpiriesUnknown:   "No known expiry date: %d.",
+	ColMonth:          "Month", ColExpiring: "Expiring", ColWithinDays: "Within %d days",
+	ColRegistered: "Registered", ColAge: "Age",
+	ColPriceAdded: "When added", ColPriceRenewed: "Last renewal",
+	SectionRenewals: "// renewals recorded, per year",
+	RenewalsLead:    "Renewals DomainHaven noticed because the expiry date moved forward, with the renewal price that applied. Domains renewed before DomainHaven knew their price are not counted.",
+	ColRenewals:     "Renewals", ColPaid: "Total", ColYear: "Year",
+	PriceOn:         "%s on %s",
+	ExclVAT:         " excl. VAT",
+	CurrencySymbols: map[string]string{"EUR": "€", "GBP": "£", "USD": "US$"},
+	ThousandsSep:    ",", DecimalSep: ".",
+	NoAccountKey:     "no account",
+	CostsNone:        "No renewal cost is known. Of the registrar APIs DomainHaven reads, only INWX returns prices; you can enter a cost for <a href=\"?page=%s\">domains entered by hand</a>.",
+	CostsKnown:       "Known for %d of %s. Total per year: %s. Prices come from the INWX API and from <a href=\"?page=%s\">domains entered by hand</a>; other registrar APIs don't return them.",
+	RowLock:          "Transfer lock",
+	RowAutoRenew:     "Auto-renew",
+	CountLocked:      "%d locked",
+	CountUnlocked:    "%d unlocked",
+	CountUnknown:     "%d unknown",
+	CountOn:          "%d on",
+	CountOff:         "%d off",
+	OfTotal:          "%d of %d",
+	Decade:           "%ss",
+	RegisteredNone:   "No registration date is known. Not every registrar API returns one.",
+	RegisteredKnown:  "Known for %d of %s. Dates come from the registrar API or RDAP; not every registrar returns one.",
+	PerDomainSummary: "%s with registration date, age, expiry and renewal price now, when added and at the last renewal, oldest first",
+}
+
+// accountsUI sind die Texte des Formulars für Konten. registrars.js baut
+// Liste und Formular und bekommt sie als JSON in einem data-Attribut; anders
+// als in messages sind sie Klartext, kein HTML. {id}, {name}, {ref} und
+// {status} setzt das Skript ein.
+type accountsUI struct {
+	Loading       string            `json:"loading"`
+	LoadFailed    string            `json:"loadFailed"`
+	None          string            `json:"none"`
+	AddTitle      string            `json:"addTitle"`
+	EditTitle     string            `json:"editTitle"`
+	Adapter       string            `json:"adapter"`
+	ID            string            `json:"id"`
+	IDHint        string            `json:"idHint"`
+	Label         string            `json:"label"`
+	LabelHint     string            `json:"labelHint"`
+	Endpoint      string            `json:"endpoint"`
+	EndpointHint  string            `json:"endpointHint"`
+	Default       string            `json:"default"`
+	SecretsHint   string            `json:"secretsHint"`
+	Optional      string            `json:"optional"`
+	ManualNote    string            `json:"manualNote"`
+	ManualLink    string            `json:"manualLink"`
+	Save          string            `json:"save"`
+	SaveChanges   string            `json:"saveChanges"`
+	Cancel        string            `json:"cancel"`
+	Edit          string            `json:"edit"`
+	Remove        string            `json:"remove"`
+	ConfirmRemove string            `json:"confirmRemove"`
+	Saving        string            `json:"saving"`
+	Removing      string            `json:"removing"`
+	Saved         string            `json:"saved"`
+	Removed       string            `json:"removed"`
+	SyncStarted   string            `json:"syncStarted"`
+	SyncRunning   string            `json:"syncRunning"`
+	SyncOff       string            `json:"syncOff"`
+	SyncFailed    string            `json:"syncFailed"`
+	Set           string            `json:"set"`
+	NotSet        string            `json:"notSet"`
+	NotSetHint    string            `json:"notSetHint"`
+	NoAPI         string            `json:"noApi"`
+	Detected      string            `json:"detected"`
+	Adopt         string            `json:"adopt"`
+	AdoptTitle    string            `json:"adoptTitle"`
+	AdoptHint     string            `json:"adoptHint"`
+	Unreachable   string            `json:"unreachable"`
+	RequestFailed string            `json:"requestFailed"`
+	SecretLabels  map[string]string `json:"secretLabels"`
+}
+
+// msg ist die Sprache der erzeugten Seiten.
+var msg = enGB
+
+// AuthOffNote ist der Hinweis in der Kopfzeile, wenn die Anmeldung aus ist (HTML).
+func AuthOffNote() string { return msg.AuthOff }
+
+// Money setzt einen Betrag (Dezimalstring wie "1234.50") mit Währung so,
+// wie en-GB ihn schreibt: "€1,234.50", "£12.00", "CHF 12.00". Der Betrag
+// wird nicht gerundet; mehr als zwei Nachkommastellen bleiben stehen.
+func Money(amount, currency string) string {
+	whole, frac, _ := strings.Cut(amount, ".")
+	var grouped strings.Builder
+	for i, r := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			grouped.WriteString(msg.ThousandsSep)
+		}
+		grouped.WriteRune(r)
+	}
+	n := grouped.String()
+	if frac != "" {
+		n += msg.DecimalSep + frac
+	}
+	if sym, ok := msg.CurrencySymbols[currency]; ok {
+		return sym + n
+	}
+	return currency + " " + n
+}

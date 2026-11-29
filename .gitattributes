@@ -1,0 +1,2 @@
+# LF line endings for all text files, regardless of operating system.
+* text=auto eol=lf

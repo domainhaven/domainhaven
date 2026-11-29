@@ -1,0 +1,13 @@
+{
+  "code": 1000,
+  "msg": "Command completed successfully",
+  "resData": {
+    "price": [
+      {"tld": "org", "currency": "EUR", "createPrice": 11.9, "renewalPrice": 12.9, "transferPrice": 0, "updatePrice": 0, "renewalPeriod": 1, "vat": 19},
+      {"tld": "com", "currency": "EUR", "createPrice": 10.71, "renewalPrice": 10.710, "transferPrice": 10.71},
+      {"tld": "example", "currency": "EUR", "renewalPrice": "29.90"},
+      {"tld": "net", "currency": "", "renewalPrice": 13.5},
+      {"tld": "info", "currency": "EUR", "renewalPrice": 1e2}
+    ]
+  }
+}

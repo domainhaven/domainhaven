@@ -1,0 +1,4 @@
+{
+  "sync_interval": "6h",
+  "rdap_enabled": true
+}

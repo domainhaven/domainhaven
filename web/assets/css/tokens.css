@@ -1,0 +1,91 @@
+/* DomainHaven Design-Tokens. Markenfarben aus brand/tokens/colors.json,
+   Rollen nach docs/ui-design.md ("Shell"). Kontraste WCAG 2.x, 28.11.2026. */
+:root {
+  --dh-tiefsee: #0B2A3C;
+  --dh-tiefsee-2: #12384D;
+  --dh-sand: #F6F4EF;
+  --dh-lagune: #0E7C86;
+  --dh-lagune-tief: #0B6E77;
+  --dh-lagune-hell: #4FB8C1;
+  --dh-leuchtfeuer: #E8A33D;
+  --dh-nebel: #5B6B75;
+  --dh-nebel-hell: #9FB0BA;
+  --dh-alarmrot: #B42318;
+
+  /* Rollen, hell */
+  --dh-bg: var(--dh-sand);
+  --dh-surface: #FFFFFF;
+  --dh-surface-2: #FAF9F6;
+  --dh-text: var(--dh-tiefsee);          /* 14.9:1 auf Weiß */
+  --dh-text-muted: var(--dh-nebel);      /* 5.5:1 auf Weiß, 5.0:1 auf Sand */
+  --dh-link: var(--dh-lagune-tief);      /* 6.0:1 auf Weiß */
+  --dh-label: var(--dh-lagune-tief);     /* Abschnittslabels "// ..." */
+  --dh-accent: var(--dh-lagune);         /* Fokusring, Linien */
+  --dh-border: #E3E1DA;
+  --dh-border-strong: #CFCCC2;
+
+  /* Kopf- und Fußleiste: Tiefsee in beiden Modi */
+  --dh-bar: var(--dh-tiefsee);
+  --dh-bar-border: #1D4A5E;
+  --dh-bar-text: var(--dh-sand);         /* 13.5:1 */
+  --dh-bar-muted: var(--dh-nebel-hell);  /* 6.7:1 */
+  --dh-bar-accent: var(--dh-leuchtfeuer); /* nur auf Tiefsee: Cursor, aktive Seite */
+  --dh-bar-link: var(--dh-lagune-hell);  /* 6.4:1 */
+  --dh-bar-alarm: #FF9B91;               /* 7.3:1, nur für Warnungen in der Leiste */
+
+  /* Status: nur was Handlung braucht, bekommt Farbe */
+  --dh-alarm: var(--dh-alarmrot);        /* Text und Linie, 6.6:1 auf Weiß */
+  --dh-soon-fill: var(--dh-leuchtfeuer); /* Fläche unter Tiefsee-Text, 6.9:1 */
+  --dh-soon-text: var(--dh-tiefsee);
+  --dh-soon-line: var(--dh-leuchtfeuer);
+  --dh-tip: var(--dh-lagune-tief);
+
+  /* Schriften: selbst gehostet, sobald die Dateien im Repository liegen;
+     bis dahin greifen die Systemschriften. Keine externen Font-Dienste (CSP). */
+  --dh-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --dh-font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+
+  --dh-radius: 8px;
+  --dh-radius-small: 4px;
+}
+
+/* Rollen, dunkel: Tiefsee wird Grund, Sand Text, Leuchtfeuer darf Text sein */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --dh-bg: var(--dh-tiefsee);
+    --dh-surface: var(--dh-tiefsee-2);
+    --dh-surface-2: #163F55;
+    --dh-text: var(--dh-sand);           /* 11.3:1 auf surface */
+    --dh-text-muted: var(--dh-nebel-hell); /* 5.5:1 auf surface */
+    --dh-link: var(--dh-lagune-hell);    /* 5.3:1 auf surface */
+    --dh-label: var(--dh-lagune-hell);
+    --dh-accent: var(--dh-lagune-hell);
+    --dh-border: #23495E;
+    --dh-border-strong: #2F5A70;
+    --dh-bar: #071E2B;
+    --dh-bar-border: #1D4A5E;
+    --dh-bar-muted: var(--dh-nebel-hell); /* 7.6:1 */
+    --dh-alarm: #FF9B91;                 /* abgeleitet, 6.1:1 auf surface */
+    --dh-soon-line: var(--dh-leuchtfeuer);
+    --dh-tip: var(--dh-lagune-hell);
+  }
+}
+
+:root[data-theme="dark"] {
+  --dh-bg: var(--dh-tiefsee);
+  --dh-surface: var(--dh-tiefsee-2);
+  --dh-surface-2: #163F55;
+  --dh-text: var(--dh-sand);
+  --dh-text-muted: var(--dh-nebel-hell);
+  --dh-link: var(--dh-lagune-hell);
+  --dh-label: var(--dh-lagune-hell);
+  --dh-accent: var(--dh-lagune-hell);
+  --dh-border: #23495E;
+  --dh-border-strong: #2F5A70;
+  --dh-bar: #071E2B;
+  --dh-bar-border: #1D4A5E;
+  --dh-bar-muted: var(--dh-nebel-hell);
+  --dh-alarm: #FF9B91;
+  --dh-soon-line: var(--dh-leuchtfeuer);
+  --dh-tip: var(--dh-lagune-hell);
+}

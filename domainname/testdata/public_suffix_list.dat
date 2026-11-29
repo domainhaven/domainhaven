@@ -1,0 +1,32 @@
+// Kleiner Auszug im Format von https://publicsuffix.org/list/public_suffix_list.dat,
+// nur für Tests. Die Regeln sind so gewählt, dass jede Art vorkommt.
+
+// ===BEGIN ICANN DOMAINS===
+
+// com : https://www.iana.org/domains/root/db/com.html
+com
+
+// de : https://www.iana.org/domains/root/db/de.html
+de
+
+// uk : https://www.iana.org/domains/root/db/uk.html
+uk
+co.uk
+org.uk
+
+// jp : Platzhalter- und Ausnahmeregel
+jp
+*.kawasaki.jp
+!city.kawasaki.jp
+
+// hk : IDN-Endung, in der Liste in Unicode
+hk
+香港
+
+// ===END ICANN DOMAINS===
+// ===BEGIN PRIVATE DOMAINS===
+
+// GitHub Pages: gilt für DomainHaven nicht
+github.io
+
+// ===END PRIVATE DOMAINS===

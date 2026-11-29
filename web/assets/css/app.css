@@ -1,0 +1,916 @@
+/* Stil der Oberfläche nach docs/ui-design.md ("Shell"). Farben, Schriften
+   und Radius kommen nur aus tokens.css (--dh-*). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  background: var(--dh-bg);
+  color: var(--dh-text);
+  font-family: var(--dh-font-sans);
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+main {
+  flex: 1 0 auto;
+}
+
+a {
+  color: var(--dh-link);
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--dh-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.dh-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.dh-mono,
+.dh-domain,
+code {
+  font-family: var(--dh-font-mono);
+  font-size: 0.94em;
+  font-variant-ligatures: none;
+}
+
+.site-header,
+main,
+.site-footer {
+  width: 100%;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+/* Kopfzeile in Tiefsee: Bildmarke, Befehlsname, Navigation, Aktion */
+header {
+  background: var(--dh-bar);
+  border-bottom: 1px solid var(--dh-bar-border);
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: 0 2rem;
+  min-height: 3.25rem;
+  font-family: var(--dh-font-mono);
+  font-size: 0.9rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: none;
+  /* Freiraum um die Bildmarke: mindestens 6 px */
+  padding: 6px 6px 6px 0;
+  color: var(--dh-bar-text);
+  font-weight: 600;
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+.brand img {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.brand-cursor {
+  color: var(--dh-bar-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand-cursor {
+    animation: dh-blink 1.2s steps(1) infinite;
+  }
+}
+
+@keyframes dh-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+}
+
+.skip-link:focus {
+  left: 1rem;
+  top: 0.5rem;
+  z-index: 1;
+  padding: 0.4rem 0.8rem;
+  color: var(--dh-text);
+  background: var(--dh-surface);
+}
+
+/* Hauptmenü aus menu.json; die aktuelle Seite ist in Leuchtfeuer unterstrichen */
+.mdp-menu-main ul {
+  display: flex;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mdp-menu-main a {
+  display: block;
+  padding: 0.95rem 0 0.8rem;
+  color: var(--dh-bar-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.mdp-menu-main a:hover {
+  color: var(--dh-bar-text);
+}
+
+.mdp-menu-main [aria-current="page"] {
+  color: var(--dh-bar-text);
+  border-bottom-color: var(--dh-bar-accent);
+}
+
+.dh-header-action {
+  margin-left: auto;
+  flex: none;
+  color: var(--dh-bar-link);
+  text-decoration: none;
+}
+
+.dh-header-action:hover {
+  text-decoration: underline;
+}
+
+/* Hinweis bei abgeschalteter Anmeldung (DOMAINHAVEN_AUTH=none): braucht Aufmerksamkeit, deshalb Alarm */
+.dh-header-note {
+  flex: none;
+  padding: 0.1rem 0.5rem;
+  color: var(--dh-bar-alarm);
+  border: 1px solid var(--dh-bar-alarm);
+  border-radius: var(--dh-radius-small);
+  white-space: nowrap;
+}
+
+/* Schmale Bildschirme: Marke und Aktion oben, Navigation darunter */
+@media (max-width: 40rem) {
+  .site-header {
+    flex-wrap: wrap;
+  }
+
+  .mdp-menu-main {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .mdp-menu-main a {
+    padding: 0.4rem 0 0.5rem;
+  }
+}
+
+main {
+  padding-top: 1.75rem;
+  padding-bottom: 3rem;
+  /* Breite Tabellen scrollen auf schmalen Bildschirmen statt die Seite zu verbreitern */
+  overflow-x: auto;
+}
+
+/* Befehlszeile am Seitenanfang */
+.dh-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin: 0 0 0.5rem;
+  font-family: var(--dh-font-mono);
+  font-size: 0.95rem;
+}
+
+.dh-prompt {
+  color: var(--dh-label);
+  font-weight: 700;
+}
+
+.dh-command-text {
+  font-weight: 600;
+}
+
+.dh-command-meta {
+  margin-left: auto;
+  color: var(--dh-text-muted);
+  font-size: 0.85rem;
+}
+
+.dh-summary {
+  margin: 0 0 2rem;
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+
+.dh-alarm {
+  color: var(--dh-alarm);
+  font-weight: 600;
+}
+
+.dh-lead {
+  max-width: 52rem;
+  margin: 0 0 1.5rem;
+  color: var(--dh-text-muted);
+}
+
+h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+/* Abschnittslabels im Kommentarstil */
+.dh-label {
+  margin: 2rem 0 0.6rem;
+  color: var(--dh-label);
+  font-family: var(--dh-font-mono);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.dh-domain-heading {
+  font-family: var(--dh-font-mono);
+  font-size: 1.05rem;
+}
+
+.dh-empty {
+  margin: 0;
+  color: var(--dh-text-muted);
+}
+
+.dh-more {
+  margin-top: 1rem;
+  font-family: var(--dh-font-mono);
+  font-size: 0.9rem;
+}
+
+/* Sync-Stand je Registrar */
+.dh-syncs {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.95rem;
+}
+
+.dh-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+
+.dh-sync-name {
+  min-width: 12rem;
+}
+
+.dh-sync-time {
+  color: var(--dh-text-muted);
+}
+
+/* Zeilen der Übersicht: weiß, nur Befunde bekommen eine farbige Kante */
+.dh-rows {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dh-row {
+  padding: 0.7rem 1rem;
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border);
+  border-left: 4px solid var(--dh-border);
+  border-radius: var(--dh-radius-small);
+}
+
+.dh-row-problem {
+  border-left-color: var(--dh-alarm);
+}
+
+.dh-row-soon {
+  border-left-color: var(--dh-soon-line);
+}
+
+.dh-row-tip {
+  border-left-color: var(--dh-tip);
+}
+
+.dh-row-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.75rem;
+}
+
+.dh-row .dh-domain {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.dh-row-meta {
+  margin-left: auto;
+  color: var(--dh-text-muted);
+  font-size: 0.92rem;
+}
+
+.dh-hint {
+  margin: 0.3rem 0 0;
+  color: var(--dh-text-muted);
+  font-size: 0.92rem;
+}
+
+/* Statusmarken: Zeichen und Wort, Farbe nur für Handlungsbedarf */
+.dh-mark {
+  display: inline-block;
+  font-family: var(--dh-font-mono);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dh-mark-problem {
+  color: var(--dh-alarm);
+}
+
+.dh-mark-soon {
+  padding: 0 0.4rem;
+  color: var(--dh-soon-text);
+  background: var(--dh-soon-fill);
+  border-radius: 3px;
+}
+
+.dh-mark-tip {
+  color: var(--dh-tip);
+}
+
+/* Herkunftsmarke an Werten, die nicht vom Registrar stammen: leise, ohne Farbe */
+.dh-from {
+  font-family: var(--dh-font-mono);
+  font-size: 0.75rem;
+  color: var(--dh-text-muted);
+  white-space: nowrap;
+  cursor: help;
+}
+
+/* "// all good": eingeklappt, ohne Hervorhebung */
+.dh-collapsed summary {
+  cursor: pointer;
+  color: var(--dh-text-muted);
+}
+
+.dh-collapsed summary:hover {
+  color: var(--dh-text);
+}
+
+.dh-collapsed[open] summary {
+  margin-bottom: 0.6rem;
+}
+
+.dh-rows-plain .dh-row {
+  padding: 0.45rem 1rem;
+  border-left-width: 1px;
+}
+
+.dh-rows-plain .dh-domain {
+  font-weight: 500;
+}
+
+/* Unterseiten der Domains-Ansicht */
+.dh-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0 0 1.25rem;
+  font-family: var(--dh-font-mono);
+  font-size: 0.9rem;
+  border-bottom: 1px solid var(--dh-border);
+}
+
+.dh-tabs a {
+  padding: 0.4rem 0;
+  color: var(--dh-text-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.dh-tabs a:hover {
+  color: var(--dh-text);
+}
+
+.dh-tabs [aria-current="page"] {
+  color: var(--dh-text);
+  border-bottom-color: var(--dh-label);
+}
+
+/* Tabellen: gerahmt, ruhig, Daten in Monospace */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border);
+  font-size: 0.95rem;
+}
+
+th,
+td {
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--dh-border);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+th {
+  color: var(--dh-text-muted);
+  font-family: var(--dh-font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--dh-surface-2);
+}
+
+tbody tr:hover td {
+  background: var(--dh-surface-2);
+}
+
+td:first-child,
+td a,
+td .dh-mono,
+td .dh-mark {
+  white-space: nowrap;
+}
+
+td .dh-domain {
+  font-weight: 600;
+}
+
+/* Schlüssel-Wert-Tabellen (Kontoseite, manuelle Domains) ohne Kopf */
+thead:has(th:empty:first-child + th:empty:last-child) {
+  display: none;
+}
+
+/* Hinweise, zum Beispiel ein fehlgeschlagener Sync */
+.dh-alert,
+blockquote {
+  margin: 0 0 1.25rem;
+  padding: 0.7rem 1rem;
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border);
+  border-left: 4px solid var(--dh-alarm);
+  border-radius: var(--dh-radius-small);
+}
+
+blockquote p {
+  margin: 0;
+}
+
+/* Formulare aus :::form-Blöcken (Seite "Add domain") */
+main form {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 34rem;
+  padding: 1.1rem 1.25rem;
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border);
+  border-radius: var(--dh-radius-small);
+}
+
+main form label {
+  margin-top: 0.5rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+main form input,
+main form select,
+main form textarea {
+  font: inherit;
+  font-family: var(--dh-font-mono);
+  font-size: 0.95rem;
+  padding: 0.45rem 0.6rem;
+  color: var(--dh-text);
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border-strong);
+  border-radius: var(--dh-radius-small);
+}
+
+main form button {
+  justify-self: start;
+  margin-top: 0.75rem;
+  padding: 0.5rem 1.1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--dh-sand);
+  background: var(--dh-tiefsee);
+  border: 1px solid var(--dh-tiefsee);
+  border-radius: var(--dh-radius-small);
+  cursor: pointer;
+}
+
+main form button:hover {
+  background: var(--dh-tiefsee-2);
+}
+
+main form button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* Ergebnis der Abfrage oder des Speicherns, eingefügt von add-domain.js */
+.dh-result {
+  max-width: 34rem;
+  margin: 0.75rem 0 1.5rem;
+  padding: 0.8rem 1rem;
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border);
+  border-left: 4px solid var(--dh-tip);
+  border-radius: var(--dh-radius-small);
+}
+
+.dh-result:empty {
+  display: none;
+}
+
+.dh-result dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.dh-result dt {
+  font-weight: 600;
+}
+
+.dh-result dd {
+  margin: 0;
+  font-family: var(--dh-font-mono);
+  font-size: 0.94em;
+}
+
+.dh-result-error {
+  border-left-color: var(--dh-alarm);
+}
+
+/* Konten in config.json (Seite "Registrars"), gebaut von registrars.js */
+.dh-accounts {
+  margin-bottom: 1.5rem;
+}
+
+.dh-accounts .dh-rows {
+  max-width: 52rem;
+  margin-bottom: 0.75rem;
+}
+
+.dh-secrets {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.15rem 1rem;
+  margin: 0.45rem 0 0;
+  font-size: 0.92rem;
+}
+
+.dh-secrets dt {
+  color: var(--dh-text-muted);
+}
+
+.dh-secrets dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dh-secret-set {
+  color: var(--dh-text-muted);
+}
+
+.dh-account-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.45rem;
+}
+
+.dh-link-button {
+  padding: 0;
+  font: inherit;
+  font-family: var(--dh-font-mono);
+  font-size: 0.9rem;
+  color: var(--dh-label);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dh-link-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.dh-account-form h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+main form .dh-field-hint,
+.dh-field-hint {
+  margin: 0.1rem 0 0;
+  color: var(--dh-text-muted);
+  font-size: 0.88rem;
+  font-weight: normal;
+}
+
+.dh-field-error {
+  margin: 0;
+  color: var(--dh-alarm);
+  font-size: 0.88rem;
+}
+
+.dh-field-error:empty {
+  display: none;
+}
+
+main form [aria-invalid="true"] {
+  border-color: var(--dh-alarm);
+}
+
+.dh-account-secrets {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.dh-form-buttons {
+  display: flex;
+  gap: 0.75rem;
+}
+
+main form button.dh-button-secondary {
+  color: var(--dh-text);
+  background: transparent;
+  border-color: var(--dh-border-strong);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Statistik: SVG-Balken mit Farben aus Klassen, Werte als Text daneben.
+   Mengen in Lagune, nur Handlungsbedarf in Beacon oder Alarmrot. */
+.dh-fill {
+  fill: var(--dh-label);
+}
+
+.dh-fill-soon {
+  fill: var(--dh-soon-fill);
+}
+
+.dh-fill-problem {
+  fill: var(--dh-alarm);
+}
+
+.dh-fill-muted {
+  fill: var(--dh-text-muted);
+}
+
+.dh-fill-track {
+  fill: var(--dh-border);
+}
+
+.dh-bars {
+  display: grid;
+  gap: 0.55rem;
+  max-width: 52rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.dh-bar-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) minmax(5rem, max-content);
+  align-items: center;
+  gap: 0.2rem 1rem;
+}
+
+.dh-bar-label {
+  overflow-wrap: anywhere;
+}
+
+.dh-bar {
+  display: block;
+  width: 100%;
+  height: 0.95rem;
+}
+
+.dh-bar-value {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dh-bar-note {
+  grid-column: 2 / -1;
+  color: var(--dh-text-muted);
+  font-size: 0.9rem;
+}
+
+.dh-chart-note {
+  max-width: 52rem;
+  margin: 0.4rem 0 1rem;
+  color: var(--dh-text-muted);
+  font-size: 0.92rem;
+}
+
+/* Abläufe je Monat: eine Spalte pro Monat, Text bleibt HTML in voller Größe */
+.dh-months {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  max-width: 52rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-family: var(--dh-font-mono);
+}
+
+.dh-month {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.dh-month-value {
+  min-height: 1.6rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.dh-month-value .dh-mark {
+  padding: 0 0.25rem;
+}
+
+.dh-month-empty .dh-month-value {
+  color: var(--dh-text-muted);
+  font-weight: 400;
+}
+
+.dh-month-bar {
+  display: block;
+  width: 100%;
+  max-width: 2.5rem;
+  height: 8rem;
+  border-bottom: 2px solid var(--dh-border-strong);
+}
+
+.dh-month-label {
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.dh-month-problem .dh-month-label {
+  color: var(--dh-alarm);
+  font-weight: 600;
+}
+
+.dh-month-year {
+  color: var(--dh-text-muted);
+  font-size: 0.75rem;
+}
+
+.dh-chart-table {
+  max-width: 52rem;
+  margin-bottom: 1rem;
+}
+
+th.dh-num,
+td.dh-num {
+  text-align: right;
+}
+
+/* Fußleiste in Tiefsee */
+footer {
+  background: var(--dh-bar);
+  border-top: 1px solid var(--dh-bar-border);
+}
+
+.site-footer {
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+  color: var(--dh-bar-muted);
+  font-family: var(--dh-font-mono);
+  font-size: 0.8rem;
+}
+
+.footer-note {
+  margin: 0;
+}
+
+.dh-key {
+  display: inline-block;
+  margin-right: 0.5rem;
+  padding: 0 0.4rem;
+  color: var(--dh-bar-text);
+  border: 1px solid var(--dh-bar-muted);
+  border-radius: 3px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) main form button {
+    color: var(--dh-tiefsee);
+    background: var(--dh-lagune-hell);
+    border-color: var(--dh-lagune-hell);
+  }
+
+  :root:not([data-theme="light"]) main form button.dh-button-secondary {
+    color: var(--dh-text);
+    background: transparent;
+    border-color: var(--dh-border-strong);
+  }
+}
+
+/* Schmale Bildschirme: Metadaten der Zeilen linksbündig unter dem Namen */
+@media (max-width: 40rem) {
+  .dh-row-meta,
+  .dh-command-meta {
+    margin-left: 0;
+  }
+
+  .dh-command-meta {
+    width: 100%;
+  }
+}
+
+/* Statistik auf Handybreite: Beschriftung und Wert in einer Zeile, der
+   Balken darunter; Monatsspalten werden schmaler, die Schrift nicht. */
+@media (max-width: 40rem) {
+  .dh-bar-row {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  .dh-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .dh-bar-note {
+    grid-column: 1 / -1;
+  }
+
+  .dh-months {
+    gap: 0.15rem;
+  }
+
+  /* "expired" ist länger als ein Monatskürzel */
+  .dh-month-problem {
+    grid-column: span 2;
+  }
+
+  .dh-month-label {
+    font-size: 0.7rem;
+  }
+
+  .dh-month-value {
+    font-size: 0.8rem;
+  }
+
+  .dh-month-year {
+    font-size: 0.65rem;
+  }
+}

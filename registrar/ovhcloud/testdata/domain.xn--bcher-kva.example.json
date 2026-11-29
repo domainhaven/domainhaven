@@ -1,0 +1,11 @@
+{
+  "contactOwner": {"id": "fixture-owner-id"},
+  "domain": "xn--bcher-kva.example",
+  "expirationDate": "2027-01-15T00:00:00Z",
+  "renewalState": "cancellation_requested",
+  "serviceId": 1000002,
+  "state": "outgoing_transfer",
+  "suspensionState": "not_suspended",
+  "transferLockStatus": "unlocked",
+  "whoisOwner": "fixture-owner-id"
+}

@@ -1,0 +1,425 @@
+package render
+
+import (
+	"context"
+	"encoding/json"
+	"html"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/domainhaven/domainhaven/model"
+)
+
+var fixedNow = time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+
+func ptr[T any](v T) *T { return &v }
+
+func sampleDataset() model.Dataset {
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{
+		{Name: "late.example", Account: "inwx-main", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Locked: ptr(true), AutoRenew: ptr(true), Status: "OK", Source: model.SourceRegistrar},
+		{Name: "soon.example", Account: "inwx-main", Expires: ptr(fixedNow.AddDate(0, 0, 10)), Locked: ptr(false), AutoRenew: ptr(false), Status: "OK", Source: model.SourceRegistrar},
+		{Name: "unknown.example", Account: "inwx-main", Source: model.SourceRegistrar},
+		{Name: "gone.example", Account: "inwx-main", Expires: ptr(fixedNow.AddDate(0, 0, -3)), Source: model.SourceRegistrar},
+	}
+	ds.Accounts = []model.AccountStatus{
+		{ID: "inwx-main", Adapter: "inwx", Label: "INWX", LastAttempt: fixedNow, LastSuccess: ptr(fixedNow), Domains: 4},
+		{ID: "inwx-ote", Adapter: "inwx", LastAttempt: fixedNow, Error: "inwx account.login: code 2200: Authentication error"},
+	}
+	return ds
+}
+
+func TestPublishWritesOverviewDeadlinesAndAccountPages(t *testing.T) {
+	// Arrange
+	dir := filepath.Join(t.TempDir(), "pages")
+	r := Renderer{Dir: dir, Now: func() time.Time { return fixedNow }}
+
+	// Act
+	err := r.Publish(context.Background(), sampleDataset())
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"overview.md", "domains.md", "registrars.md", "deadlines.md", "manual.md", "stats.md", "account-inwx-main.md", "account-inwx-ote.md"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestDeadlinesAreSortedByExpiryWithUnknownLast(t *testing.T) {
+	// Act
+	page := string(Pages(sampleDataset(), fixedNow)[PageDeadlines])
+
+	// Assert
+	order := []string{"gone&#46;example", "soon&#46;example", "late&#46;example", "unknown&#46;example"}
+	last := -1
+	for _, name := range order {
+		i := strings.Index(page, name)
+		if i <= last {
+			t.Fatalf("%s at %d, after %d:\n%s", name, i, last, page)
+		}
+		last = i
+	}
+	if !strings.Contains(page, `dh-mark-soon"><span aria-hidden="true">▲</span> 10 days`) || !strings.Contains(page, `dh-mark-problem"><span aria-hidden="true">✕</span> expired 3 days ago`) {
+		t.Errorf("days left not marked:\n%s", page)
+	}
+}
+
+func TestOverviewLinksAccountsAndFlagsFailures(t *testing.T) {
+	// Act
+	page := string(Pages(sampleDataset(), fixedNow)[PageOverview])
+
+	// Assert
+	for _, want := range []string{
+		`<a href="?page=account-inwx-main">INWX</a>`,
+		`<a href="?page=account-inwx-ote">inwx&#45;ote</a>`,
+		"sync failed",
+		`<strong class="dh-alarm">3 domains need a look.</strong> 1 is fine.`,
+		`<a href="?page=domains">`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("overview lacks %q:\n%s", want, page)
+		}
+	}
+}
+
+func TestOverviewOrdersFindingsAndCollapsesTheRest(t *testing.T) {
+	// Act
+	page := string(Pages(sampleDataset(), fixedNow)[PageOverview])
+
+	// Assert
+	order := []string{
+		"// needs attention",
+		"gone&#46;example", "expired 3 days ago",
+		"soon&#46;example", "10 days left", "unlocked", "Auto-renew is off",
+		"unknown&#46;example", "no expiry date",
+		"// all good", "<details", "late&#46;example",
+	}
+	last := -1
+	for _, want := range order {
+		i := strings.Index(page[last+1:], want)
+		if i < 0 {
+			t.Fatalf("%q missing or out of order:\n%s", want, page)
+		}
+		last += 1 + i
+	}
+}
+
+func TestOverviewWithoutFindingsHasNoAlarm(t *testing.T) {
+	// Arrange
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{{Name: "fine.example", Account: "a", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Locked: ptr(true), Source: model.SourceRegistrar}}
+	ds.Accounts = []model.AccountStatus{{ID: "a", Adapter: "inwx", LastSuccess: ptr(fixedNow), Domains: 1}}
+
+	// Act
+	page := string(Pages(ds, fixedNow)[PageOverview])
+
+	// Assert
+	if strings.Contains(page, "dh-alarm") || strings.Contains(page, "dh-row-problem") || !strings.Contains(page, "All domains are fine.") || !strings.Contains(page, "Nothing needs a look.") {
+		t.Errorf("overview:\n%s", page)
+	}
+}
+
+func TestAccountPageShowsErrorAndOwnDomainsOnly(t *testing.T) {
+	// Act
+	pages := Pages(sampleDataset(), fixedNow)
+
+	// Assert
+	ote := string(pages["account-inwx-ote"])
+	if !strings.Contains(ote, "The last sync failed") || !strings.Contains(ote, "code 2200") || strings.Contains(ote, "late&#46;example") {
+		t.Errorf("ote page:\n%s", ote)
+	}
+	if main := string(pages["account-inwx-main"]); !strings.Contains(main, "late&#46;example") {
+		t.Errorf("main page:\n%s", main)
+	}
+}
+
+func TestRegistrarDataCannotInjectMarkdownOrHTML(t *testing.T) {
+	// Arrange
+	evil := []string{
+		"<script>alert(1)</script>",
+		"[click](javascript:alert(1))",
+		"![x](https://tracker.example/p.png)",
+		"a | b | c",
+		"line\n# Heading\n<img src=x onerror=alert(1)>",
+		"**bold** _em_ `code` ~~del~~ :smile:",
+		"\u202Eevil",
+		"&lt;script&gt;",
+	}
+	for _, input := range evil {
+		t.Run(input, func(t *testing.T) {
+			ds := model.NewDataset()
+			ds.Domains = []model.Domain{{Name: "x.example", Account: "a", Status: input, Source: model.SourceRegistrar}}
+			ds.Accounts = []model.AccountStatus{{ID: "a", Adapter: "inwx", Label: input, Error: input}}
+
+			// Act
+			pages := Pages(ds, fixedNow)
+
+			// Assert
+			for name, content := range pages {
+				body := string(content)
+				// Die Seiten enthalten eigenes HTML; verboten ist HTML aus den Daten.
+				for _, forbidden := range []string{"<script", "<img", "onerror=", "](javascript", "![", "\u202E", "**bold", ":smile:", "`", "\n# Heading"} {
+					if strings.Contains(body, forbidden) {
+						t.Errorf("%s contains %q:\n%s", name, forbidden, body)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestTextKeepsLettersAndEncodesTheRest(t *testing.T) {
+	cases := map[string]string{
+		"Müller GmbH":  "Müller GmbH",
+		"a|b":          "a&#124;b",
+		"x.example":    "x&#46;example",
+		"tab\tnewline": "tab newline",
+		"":             "–",
+		"\u0000":       "–",
+	}
+	for in, want := range cases {
+		// Act
+		got := Text(in)
+
+		// Assert
+		if got != want {
+			t.Errorf("Text(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPublishRemovesPagesOfRemovedAccounts(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "account-removed.md")
+	own := filepath.Join(dir, "notes.md")
+	for _, p := range []string{stale, own} {
+		if err := os.WriteFile(p, []byte("# old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := Renderer{Dir: dir, Now: func() time.Time { return fixedNow }}
+
+	// Act
+	err := r.Publish(context.Background(), sampleDataset())
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("stale account page still there: %v", err)
+	}
+	if _, err := os.Stat(own); err != nil {
+		t.Errorf("unrelated page removed: %v", err)
+	}
+}
+
+func TestPagesAreDeterministic(t *testing.T) {
+	// Act
+	first := Pages(sampleDataset(), fixedNow)
+	second := Pages(sampleDataset(), fixedNow)
+
+	// Assert
+	for name := range first {
+		if string(first[name]) != string(second[name]) {
+			t.Errorf("%s differs between runs", name)
+		}
+	}
+}
+
+func manualDataset() model.Dataset {
+	ds := sampleDataset()
+	rdapExpiry := fixedNow.AddDate(0, 0, 20)
+	ds.Domains = append(ds.Domains,
+		model.Domain{Name: "xn--mnchen-3ya.de", Account: "Hetzner", Expires: ptr(fixedNow.AddDate(0, 6, 0)), Source: model.SourceManual,
+			Cost: &model.Cost{Renewal: "9.90", Currency: "EUR"}, Notes: "Billing via Hetzner",
+			RDAP: &model.RDAPInfo{CheckedAt: fixedNow, Error: "the registry of this top-level domain offers no RDAP service"}},
+		model.Domain{Name: "manual.example", Account: "Hetzner", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Source: model.SourceManual,
+			RDAP: &model.RDAPInfo{Registrar: "Example Registrar", Expires: &rdapExpiry, Nameservers: []string{"ns1.example", "ns2.example"},
+				CheckedAt: fixedNow, LastSuccess: ptr(fixedNow), Server: "rdap.example"}},
+	)
+	return ds
+}
+
+func TestManualPageShowsInputRDAPDataAndSources(t *testing.T) {
+	// Act
+	page := string(Pages(manualDataset(), fixedNow)[PageManual])
+
+	// Assert
+	for _, want := range []string{
+		`<h2 class="dh-domain-heading">münchen&#46;de</h2>`,
+		`| Domain | <span class="dh-mono">münchen&#46;de (xn&#45;&#45;mnchen&#45;3ya&#46;de)</span> |`,
+		"(entered by hand)",
+		"offers no RDAP service",
+		"| Registrar (RDAP) | Example Registrar |",
+		`| Expires | <span class="dh-mono">` + fixedNow.AddDate(0, 0, 20).Format("2 Jan 2006") + "</span> (RDAP) |",
+		"ns1&#46;example&#44; ns2&#46;example",
+		"Billing via Hetzner",
+		"2 manual domains",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("manual page lacks %q:\n%s", want, page)
+		}
+	}
+}
+
+func TestTablesMarkTheSourceAndPreferTheRDAPExpiry(t *testing.T) {
+	// Act
+	pages := Pages(manualDataset(), fixedNow)
+	domains, deadlines := string(pages[PageDomains]), string(pages[PageDeadlines])
+
+	// Assert
+	if !strings.Contains(domains, "| manual, RDAP |") || !strings.Contains(domains, "| API |") || !strings.Contains(domains, "| manual |") {
+		t.Errorf("domains page lacks source markers:\n%s", domains)
+	}
+	if !strings.Contains(domains, "▲</span> 20 days") {
+		t.Errorf("RDAP expiry not used for days left:\n%s", domains)
+	}
+	if strings.Index(deadlines, "manual&#46;example") > strings.Index(deadlines, "münchen&#46;de") {
+		t.Errorf("deadlines not sorted by the RDAP expiry:\n%s", deadlines)
+	}
+}
+
+func TestManualDataCannotInjectMarkdownOrHTML(t *testing.T) {
+	// Arrange
+	input := "<img src=x onerror=alert(1)> [x](javascript:alert(1)) | **b**"
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{{Name: "x.example", Account: input, Notes: input, Source: model.SourceManual,
+		RDAP: &model.RDAPInfo{Registrar: input, Status: []string{input}, Server: input, CheckedAt: fixedNow, LastSuccess: ptr(fixedNow), Error: input}}}
+
+	// Act
+	page := string(Pages(ds, fixedNow)[PageManual])
+
+	// Assert
+	for _, forbidden := range []string{"<img", "](javascript", "**b**"} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("manual page contains %q:\n%s", forbidden, page)
+		}
+	}
+}
+
+func TestDisplayNameKeepsLookalikeScriptsInPunycode(t *testing.T) {
+	// Act
+	latin, cyrillic := DisplayName("xn--mnchen-3ya.de"), DisplayName("xn--80ak6aa92e.com")
+
+	// Assert
+	if latin != "münchen.de" || cyrillic != "xn--80ak6aa92e.com" {
+		t.Errorf("latin = %q, cyrillic = %q", latin, cyrillic)
+	}
+}
+
+func TestPublishLogsRenderedPagesAtDebug(t *testing.T) {
+	// Arrange
+	logs := &strings.Builder{}
+	r := Renderer{Dir: filepath.Join(t.TempDir(), "pages"), Now: func() time.Time { return fixedNow },
+		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+
+	// Act
+	err := r.Publish(context.Background(), sampleDataset())
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `msg="pages rendered" pages="[account-inwx-main account-inwx-ote deadlines domains manual overview registrars stats]" count=8 domains=4 duration_ms=`
+	if !strings.Contains(logs.String(), want) {
+		t.Fatalf("log lacks %q:\n%s", want, logs.String())
+	}
+}
+
+func TestRegistrarsPageCarriesTheAccountFormTexts(t *testing.T) {
+	// Arrange
+	ds := model.NewDataset()
+
+	// Act
+	page := string(Pages(ds, fixedNow)[PageRegistrars])
+
+	// Assert
+	if !strings.Contains(page, msg.SectionConfigured) || !strings.Contains(page, msg.NoAccounts) {
+		t.Fatalf("page = %s", page)
+	}
+	const attr = `data-dh-accounts="`
+	start := strings.Index(page, attr)
+	if start < 0 {
+		t.Fatalf("no %s in %s", attr, page)
+	}
+	raw := page[start+len(attr):]
+	raw = raw[:strings.Index(raw, `"`)]
+	// Markdown-Zeichen und spitze Klammern stehen nur als Entitäten im Attribut
+	if strings.ContainsAny(raw, "<>_*`{}'") {
+		t.Errorf("attribute is not fully escaped: %s", raw)
+	}
+	var texts map[string]any
+	if err := json.Unmarshal([]byte(html.UnescapeString(raw)), &texts); err != nil {
+		t.Fatalf("attribute is not JSON: %v", err)
+	}
+	if texts["save"] != msg.AccountsUI.Save || texts["notSetHint"] != msg.AccountsUI.NotSetHint {
+		t.Errorf("texts = %v", texts)
+	}
+}
+
+func TestRegistrarsPageShowsWhereAccountsComeFrom(t *testing.T) {
+	// Arrange
+	ds := model.NewDataset()
+	ds.Accounts = []model.AccountStatus{
+		{ID: "inwx-main", Adapter: "inwx", Origin: model.OriginConfig, LastAttempt: fixedNow},
+		{ID: "ionos", Adapter: "ionos", Origin: model.OriginDetected, LastAttempt: fixedNow, Error: "secret not found"},
+		{ID: "old", Adapter: "inwx", LastAttempt: fixedNow},
+	}
+
+	// Act
+	pages := Pages(ds, fixedNow)
+
+	// Assert
+	list := string(pages[PageRegistrars])
+	for _, want := range []string{"| Origin |", "| <code>config.json</code> |", "| detected |"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("registrars page lacks %q:\n%s", want, list)
+		}
+	}
+	if strings.Count(list, "<code>config.json</code> |") != 2 {
+		t.Errorf("account without origin should count as config.json:\n%s", list)
+	}
+	if detail := string(pages[AccountPage("ionos")]); !strings.Contains(detail, "| Origin | detected |") {
+		t.Errorf("account page lacks the origin:\n%s", detail)
+	}
+}
+
+func TestDomainTableMarksValuesFilledFromRDAPOnly(t *testing.T) {
+	// Arrange
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{
+		{Name: "filled.example", Account: "ionos", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Status: "active", Source: model.SourceRegistrar,
+			FilledFrom: map[string]model.Source{model.FieldExpires: model.SourceRDAP}},
+		{Name: "api.example", Account: "ionos", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Status: "active", Source: model.SourceRegistrar},
+	}
+
+	// Act
+	page := string(Pages(ds, fixedNow)[PageDomains])
+
+	// Assert
+	mark := "<span class=\"dh-from\" title=\"" + msg.FromRDAPTitle + "\">" + msg.FromRDAP + "</span>"
+	var filledRow, apiRow string
+	for line := range strings.Lines(page) {
+		switch {
+		case strings.Contains(line, "filled&#46;example"):
+			filledRow = line
+		case strings.Contains(line, "api&#46;example"):
+			apiRow = line
+		}
+	}
+	if strings.Count(filledRow, mark) != 1 {
+		t.Errorf("filled row should carry one mark:\n%s", filledRow)
+	}
+	if strings.Contains(apiRow, "dh-from") {
+		t.Errorf("registrar row carries a mark:\n%s", apiRow)
+	}
+}

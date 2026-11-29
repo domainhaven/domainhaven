@@ -1,0 +1,26 @@
+# Binaries
+/domainhaven
+/bin/
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+
+# Coverage and profiling
+*.out
+coverage.*
+*.prof
+
+# Secrets never go into git
+.env
+*.env
+!.env.example
+secrets/
+
+# Local development data volume
+/data/
+
+# Files the Claude desktop app drops into the project
+Claude outputs/

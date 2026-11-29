@@ -1,0 +1,316 @@
+// Package config lädt die Einstellungen aus <data>/config.json und den
+// Umgebungsvariablen. Geheimnisse stehen nie in der Konfiguration, nur
+// Referenzen darauf.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/domainhaven/domainhaven/model"
+	"github.com/domainhaven/domainhaven/secret"
+	"github.com/domainhaven/domainhaven/store"
+)
+
+// Namen der Umgebungsvariablen. Alle beginnen mit EnvPrefix.
+const (
+	EnvPrefix     = "DOMAINHAVEN_"
+	EnvDataDir    = EnvPrefix + "DATA_DIR"
+	EnvListenAddr = EnvPrefix + "LISTEN_ADDR"
+	EnvLogLevel   = EnvPrefix + "LOG_LEVEL"
+	EnvLogFormat  = EnvPrefix + "LOG_FORMAT"
+	EnvAuth       = EnvPrefix + "AUTH"
+	// Zugangsdaten der Oberfläche, jeweils auch mit _FILE
+	EnvAuthUser     = EnvPrefix + "AUTH_USER"
+	EnvAuthPassword = EnvPrefix + "AUTH_PASSWORD"
+)
+
+// ReservedEnv sind die Variablen der Instanz selbst. Ein Registrar-Konto aus
+// der Oberfläche darf sie nicht als Secret nennen, sonst ginge etwa das
+// Passwort der Oberfläche an einen Registrar.
+var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvAuthUser, EnvAuthPassword}
+
+// LogFormat bestimmt das Format der Logzeilen.
+type LogFormat string
+
+const (
+	// LogFormatText sind key=value-Zeilen zum Lesen (Default).
+	LogFormatText LogFormat = "text"
+	// LogFormatJSON ist ein JSON-Objekt pro Zeile für Log-Sammler.
+	LogFormatJSON LogFormat = "json"
+)
+
+// AuthMode bestimmt, wie sich Oberfläche und API anmelden.
+type AuthMode string
+
+const (
+	// AuthBasic verlangt HTTP Basic Auth (Default).
+	AuthBasic AuthMode = "basic"
+	// AuthNone schaltet die Anmeldung ab: für die lokale Entwicklung oder
+	// hinter einem Reverse Proxy, der selbst anmeldet.
+	AuthNone AuthMode = "none"
+)
+
+const (
+	DefaultDataDir      = "/data"
+	DefaultListenAddr   = ":8080"
+	DefaultSyncInterval = 6 * time.Hour
+	MinSyncInterval     = time.Minute
+	FileName            = "config.json"
+)
+
+// Config sind die geprüften Einstellungen einer Instanz.
+type Config struct {
+	DataDir      string
+	ListenAddr   string
+	LogLevel     slog.Level
+	LogFormat    LogFormat
+	SyncInterval time.Duration
+	Accounts     []model.RegistrarAccount
+	// RDAPEnabled schaltet RDAP-Abfragen ein (Default): für manuelle Domains
+	// und zum Ergänzen von Feldern, die ein Registrar leer lässt.
+	RDAPEnabled bool
+	// PriceHistory speichert bei jedem Sync geänderte Preise im Verlauf
+	// (Default). Aufnahme und Verlängerung werden immer gespeichert.
+	PriceHistory bool
+	// PricesWithVAT fragt Preise mit Mehrwertsteuer ab, wo die API das
+	// unterscheidet (Default).
+	PricesWithVAT bool
+	Auth          AuthMode
+}
+
+// file ist das Format von config.json. Alle Felder sind optional.
+type file struct {
+	ListenAddr    string                   `json:"listen_addr,omitempty"`
+	LogLevel      string                   `json:"log_level,omitempty"`
+	LogFormat     string                   `json:"log_format,omitempty"`
+	SyncInterval  string                   `json:"sync_interval,omitempty"`
+	Accounts      []model.RegistrarAccount `json:"accounts"`
+	RDAPEnabled   *bool                    `json:"rdap_enabled,omitempty"`
+	PriceHistory  *bool                    `json:"price_history,omitempty"`
+	PricesWithVAT *bool                    `json:"prices_with_vat,omitempty"`
+}
+
+// DataDir bestimmt das Datenverzeichnis: Flag vor Umgebungsvariable vor Default.
+func DataDir(flagValue string, getenv func(string) string) string {
+	if v := strings.TrimSpace(flagValue); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(getenv(EnvDataDir)); v != "" {
+		return v
+	}
+	return DefaultDataDir
+}
+
+// Load liest config.json aus dataDir, wendet Umgebungsvariablen an und prüft
+// das Ergebnis. Fehlt config.json, gelten die Defaults. Alle Fehler werden
+// gemeinsam gemeldet.
+func Load(dataDir string, getenv func(string) string, readFile func(string) ([]byte, error)) (Config, error) {
+	cfg := Config{
+		DataDir:       dataDir,
+		ListenAddr:    DefaultListenAddr,
+		LogLevel:      slog.LevelInfo,
+		LogFormat:     LogFormatText,
+		SyncInterval:  DefaultSyncInterval,
+		RDAPEnabled:   true,
+		PriceHistory:  true,
+		PricesWithVAT: true,
+		Auth:          AuthBasic,
+	}
+
+	var f file
+	data, err := readFile(filepath.Join(dataDir, FileName))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return cfg, fmt.Errorf("read %s: %w", FileName, err)
+	default:
+		dec := json.NewDecoder(bytes.NewReader(data))
+		// Tippfehler in Schlüsseln sollen auffallen statt still ignoriert zu werden
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&f); err != nil {
+			return cfg, fmt.Errorf("parse %s: %w", FileName, err)
+		}
+	}
+
+	var errs []error
+	if v := firstNonEmpty(getenv(EnvListenAddr), f.ListenAddr); v != "" {
+		cfg.ListenAddr = v
+	}
+	if v := firstNonEmpty(getenv(EnvLogLevel), f.LogLevel); v != "" {
+		cfg.LogLevel, err = ParseLevel(v)
+		errs = append(errs, err)
+	}
+	if v := firstNonEmpty(getenv(EnvLogFormat), f.LogFormat); v != "" {
+		cfg.LogFormat, err = ParseLogFormat(v)
+		errs = append(errs, err)
+	}
+	if v := strings.TrimSpace(f.SyncInterval); v != "" {
+		cfg.SyncInterval, err = time.ParseDuration(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("sync_interval: %w", err))
+		}
+	}
+	// Nur aus der Umgebung, nicht aus config.json: wer in das Datenverzeichnis
+	// schreiben kann, soll die Anmeldung nicht abschalten können
+	cfg.Auth, err = ParseAuthMode(getenv(EnvAuth))
+	errs = append(errs, err)
+	cfg.Accounts = f.Accounts
+	for i := range cfg.Accounts {
+		cfg.Accounts[i].Origin = model.OriginConfig
+	}
+	if f.RDAPEnabled != nil {
+		cfg.RDAPEnabled = *f.RDAPEnabled
+	}
+	if f.PriceHistory != nil {
+		cfg.PriceHistory = *f.PriceHistory
+	}
+	if f.PricesWithVAT != nil {
+		cfg.PricesWithVAT = *f.PricesWithVAT
+	}
+
+	errs = append(errs, cfg.Validate())
+	return cfg, errors.Join(errs...)
+}
+
+// ErrFile meldet eine config.json, die sich nicht lesen oder nicht parsen
+// lässt. Sie wird dann nicht überschrieben.
+var ErrFile = errors.New("config file")
+
+// UpdateAccounts liest die Konten aus config.json im Verzeichnis dataDir,
+// gibt sie update und schreibt das Ergebnis zurück. Alle anderen
+// Einstellungen bleiben stehen. Die Datei wird atomar ersetzt; fehlt sie,
+// entsteht sie neu. Ist sie ungültig oder meldet update einen Fehler, bleibt
+// sie unverändert. Secrets sind auch hier nur Namen von Umgebungsvariablen.
+// Der Aufrufer sorgt dafür, dass nicht zwei Änderungen gleichzeitig laufen.
+func UpdateAccounts(dataDir string, readFile func(string) ([]byte, error),
+	update func([]model.RegistrarAccount) ([]model.RegistrarAccount, error)) ([]model.RegistrarAccount, error) {
+	path := filepath.Join(dataDir, FileName)
+	var f file
+	data, err := readFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return nil, fmt.Errorf("%w: read %s: %w", ErrFile, FileName, err)
+	default:
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&f); err != nil {
+			return nil, fmt.Errorf("%w: parse %s: %w", ErrFile, FileName, err)
+		}
+	}
+	accounts, err := update(slices.Clone(f.Accounts))
+	if err != nil {
+		return nil, err
+	}
+	if err := (Config{DataDir: dataDir, ListenAddr: DefaultListenAddr, SyncInterval: DefaultSyncInterval, Accounts: accounts}).Validate(); err != nil {
+		return nil, err
+	}
+	f.Accounts = accounts
+	if f.Accounts == nil {
+		f.Accounts = []model.RegistrarAccount{}
+	}
+	out, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if err := store.WriteFileAtomic(path, append(out, '\n')); err != nil {
+		return nil, fmt.Errorf("write %s: %w", FileName, err)
+	}
+	// Wie bei Load: was in config.json steht, stammt aus config.json
+	for i := range f.Accounts {
+		f.Accounts[i].Origin = model.OriginConfig
+	}
+	return f.Accounts, nil
+}
+
+// Validate prüft die Einstellungen und meldet alle Fehler gemeinsam.
+func (c Config) Validate() error {
+	var errs []error
+	if c.DataDir == "" {
+		errs = append(errs, errors.New("data directory must not be empty"))
+	}
+	if _, port, err := net.SplitHostPort(c.ListenAddr); err != nil || port == "" {
+		errs = append(errs, fmt.Errorf("listen address %q must be host:port or :port", c.ListenAddr))
+	}
+	if c.SyncInterval < MinSyncInterval {
+		errs = append(errs, fmt.Errorf("sync_interval must be at least %s, got %s", MinSyncInterval, c.SyncInterval))
+	}
+	seen := make(map[string]bool, len(c.Accounts))
+	for i, a := range c.Accounts {
+		if !model.ValidAccountID(a.ID) {
+			errs = append(errs, fmt.Errorf("accounts[%d]: id %q must be lowercase letters, digits and dashes", i, a.ID))
+		} else if seen[a.ID] {
+			errs = append(errs, fmt.Errorf("accounts[%d]: duplicate id %q", i, a.ID))
+		}
+		seen[a.ID] = true
+		if strings.TrimSpace(a.Adapter) == "" {
+			errs = append(errs, fmt.Errorf("accounts[%d]: adapter must be set", i))
+		}
+		for name, ref := range a.Secrets {
+			if !secret.ValidRef(ref) {
+				errs = append(errs, fmt.Errorf("accounts[%d]: secret %q must reference an environment variable name, got %q", i, name, ref))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// ParseLevel akzeptiert debug, info, warn und error ohne Rücksicht auf Groß-
+// und Kleinschreibung. Leer bedeutet info.
+func ParseLevel(s string) (slog.Level, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "debug":
+		return slog.LevelDebug, nil
+	case "", "info":
+		return slog.LevelInfo, nil
+	case "warn", "warning":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	}
+	return slog.LevelInfo, fmt.Errorf("unknown log level %q (use debug, info, warn or error)", s)
+}
+
+// ParseLogFormat akzeptiert text und json ohne Rücksicht auf Groß- und
+// Kleinschreibung. Leer bedeutet text.
+func ParseLogFormat(s string) (LogFormat, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", string(LogFormatText):
+		return LogFormatText, nil
+	case string(LogFormatJSON):
+		return LogFormatJSON, nil
+	}
+	return LogFormatText, fmt.Errorf("unknown log format %q (use text or json)", s)
+}
+
+// ParseAuthMode akzeptiert basic und none ohne Rücksicht auf Groß- und
+// Kleinschreibung. Leer bedeutet basic. Jeder andere Wert ist ein Fehler:
+// ein Tippfehler soll weder still anmelden noch still nicht anmelden.
+func ParseAuthMode(s string) (AuthMode, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", string(AuthBasic):
+		return AuthBasic, nil
+	case string(AuthNone):
+		return AuthNone, nil
+	}
+	return AuthBasic, fmt.Errorf("%s: unknown value %q (use basic or none)", EnvAuth, s)
+}

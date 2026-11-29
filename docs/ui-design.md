@@ -1,0 +1,143 @@
+# UI design
+
+This document records the visual direction of the DomainHaven user interface
+and the rules behind it. It was decided on 28 November 2026. Parts of it
+describe views that do not exist yet; they are marked as planned.
+
+## Direction: "Shell" in brand colours
+
+The UI looks and feels like a good developer tool, in the DomainHaven brand
+colours:
+
+- Domain names, dates, record values and status codes are set in
+  JetBrains Mono; sentences are set in Inter.
+- Each page opens with a command-style line, for example
+  `$ domainhaven status`, followed by a one-sentence summary.
+- Sections are introduced by comment-style labels such as `// needs attention`
+  and `// all good`.
+- Data is shown in rows, lists and tables. There is no grid of cards or tiles.
+- The keyboard works throughout: `/` focuses the filter, `j` and `k` move
+  between rows, `Enter` opens the details, `Esc` goes back. A footer bar lists
+  the keys of the current page. (Planned: the keys come with the filter and
+  the detail view; until then the footer bar shows a one-line summary of
+  what DomainHaven does.)
+
+## Emphasis rule
+
+Colour and weight go to what needs action, never to what is fine.
+
+- "3 domains need a look." is set in the alarm colour. "9 are fine." is set in
+  normal text, without a marker or highlight.
+- Expired and due-soon domains, failed syncs and security findings get a
+  coloured left edge, a status glyph and a coloured number.
+- Domains, hosts and records without findings stay in normal or secondary text,
+  without a glyph, and their sections start collapsed.
+- Summary numbers and charts follow the same rule: only the "needs a look"
+  figure is coloured.
+
+## Colours
+
+The palette is the brand palette from `brand/tokens/`, plus one alarm red.
+Contrast ratios are WCAG 2.x.
+
+| Role | Colour | Hex | Contrast |
+| --- | --- | --- | --- |
+| Top bar and footer bar | Deep Sea | `#0B2A3C` | – |
+| Page background | Sand | `#F6F4EF` | – |
+| Table and row background | White | `#FFFFFF` | – |
+| Text | Deep Sea | `#0B2A3C` | 14.89:1 on white |
+| Secondary text | Fog | `#5B6B75` | 5.52:1 on white |
+| Section labels, links, bars in charts | Deep Lagoon | `#0B6E77` | 5.98:1 on white |
+| Text and keys in the top bar | Sand, Light Fog, Light Lagoon | `#F6F4EF`, `#9FB0BA`, `#4FB8C1` | 6.35:1 or more on Deep Sea |
+| Due soon (fill under Deep Sea text, left edge) | Beacon | `#E8A33D` | 6.90:1 with Deep Sea text |
+| Expired, failed, alarm (text and left edge) | Alarm red | `#B42318` | 6.57:1 on white |
+
+Beacon is never used as text on a light background, only as a fill, a line or
+on Deep Sea (brand rule). Status is never shown by colour alone: every status
+also has a glyph (`✕` expired or failed, `▲` due soon, `i` tip) and a word.
+
+Dark mode swaps the roles as defined in `brand/tokens/tokens.css`: Deep Sea
+becomes the page background, Sand the text, and Beacon may then be used as
+text. Alarm red on Deep Sea is too dark, so dark mode uses `#FF9B91`
+(6.09:1 on Deep Sea 2), derived from it.
+
+## Typography
+
+| Use | Typeface |
+| --- | --- |
+| Sentences, headings, buttons | Inter |
+| Domain names, dates, numbers in tables, records, the command line and section labels | JetBrains Mono |
+
+Both typefaces are self-hosted under the SIL Open Font License. No external
+font service is used.
+
+## Top bar
+
+From left to right:
+
+1. The DomainHaven mark (`brand/logo/mark.svg`) at 24 px, with the faint Light
+   Lagoon outline used in `wordmark-dark.svg` (stroke `#4FB8C1`, opacity 0.5)
+   so that the Deep Sea tile stays visible on the Deep Sea bar. The mark is not
+   recoloured or cropped. Clear space around it is at least 6 px.
+2. `domainhaven_` in JetBrains Mono, with the underscore cursor in Beacon. This
+   is the command-line name, not the wordmark; the wordmark is not used
+   alongside it.
+3. The navigation: overview, domains, security, stats, timeline, registrars.
+   The current page is underlined in Beacon.
+4. On the right: the *add domain* link. The time of the last sync sits on
+   the command line of each page (`updated …`), because the header is static
+   and the pages are generated.
+5. Only with `DOMAINHAVEN_AUTH=none`: after *add domain*, the note
+   *authentication is off* in a thin outline, text and line in
+   `--dh-bar-alarm` (`#FF9B91`, 7.3:1 on Deep Sea). It needs the reader's
+   attention, so it follows the emphasis rule and uses the alarm colour.
+
+On narrow screens the navigation moves to a second row below mark and name;
+with four items it needs no menu yet.
+
+## Views
+
+| View | Content | Status |
+| --- | --- | --- |
+| Overview | One-sentence summary, sync state per registrar, `// needs attention` rows (expired, due soon), `// all good` collapsed. Also unlocked domains, domains without an expiry date and failed syncs, each with a hint | built |
+| Domains | Table of all domains: status, name, registrar, expiry date, days left, auto-renew, lock, cost per year; filter, sort, export as CSV, JSON and iCal. Replaces the current deadlines page | planned |
+| Domain detail | Status headline, security hints first, then SSL, DNS (nameservers, A/AAAA, MX, SPF, DMARC, DNSSEC, CAA), registration (status, lock, auto-renew, WHOIS contact) and change history | planned |
+| Security | All SSL and DNS findings across all domains, sorted by urgency, then a matrix per domain (certificate, TLS version, DNSSEC, SPF, DMARC, CAA) | planned |
+| Stats | One-sentence summary, expiries per month for the next 12 months, domains per registrar and per top-level domain, known renewal cost per year, lock and auto-renew shares, registration dates by decade, a collapsed table per domain (registration date, age, expiry, cost) | built |
+| Timeline | One lane per registrar with a dot for each registration date, a line for today, markers only for problem deadlines, and a log by year | planned |
+| Registrars | Accounts and their sync state; one page per account; `// configured accounts` with each referenced variable marked *set* or *not set* (alarm colour), and a form to add, change and remove accounts (variable names only, never secret values) | built |
+
+On phone width, tables become lists with two lines per domain: the name and
+the days left on the first line, registrar and date on the second.
+
+## Charts
+
+Charts use a single colour (Deep Lagoon) for amounts. Only status uses other
+colours: Beacon for the due-soon part of a month, alarm red for expired
+domains and unlocked domains. Auto-renew off is shown in Fog, not as a
+finding. Charts are HTML lists with inline SVG bars: sizes are SVG
+attributes in a `viewBox`, colours are classes from `app.css`, so they need
+no `style` attribute and no script, and follow dark mode. Labels and values
+are HTML text next to the bar, so they keep their size on phone width; there
+the label and value share a line and the bar sits below. Every figure is
+shown as text, and the month chart has a table with the same numbers under
+*Show as table*.
+
+## Tone of the UI copy
+
+- British English (en-GB). All strings are kept in one place so that a
+  translation can be added later.
+- Short and dry, with numbers instead of adjectives: "3 domains need a look.",
+  "Certificate expires in 9 days.", "Synced 4 min ago".
+- Hints say what is wrong and what to do, and where: "Turn on auto-renew at
+  INWX or renew by hand."
+- No exclamation marks, no urgency tricks.
+
+## Alternatives considered
+
+Three directions were compared on 28 November 2026: a calm version of the
+brand ("Leuchtfeuer"), a developer-tool style ("Shell") and a loud pop style
+with coloured bands and stickers. The decision was the Shell layout in the
+brand colours. A version of the top bar with the bare mark drawn without its
+tile looked calmer but was rejected because the brand guidelines do not allow
+the mark to be altered.

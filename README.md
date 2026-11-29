@@ -1,0 +1,699 @@
+# DomainHaven
+
+DomainHaven brings a domain portfolio spread across several registrars into
+one place: expiry dates, lock status, auto-renew and costs.
+
+## What
+
+DomainHaven is a self-hosted, open-source tool. It reads your domains from
+each registrar's API, adds domains from registrars without an API by hand,
+and shows everything in one web interface with upcoming deadlines.
+
+## Why
+
+Domains end up at different registrars over the years. Each registrar has its
+own dashboard, its own renewal dates and its own prices, so a lapsed lock or a
+missed expiry is easy to overlook. DomainHaven gives you a single, current
+overview without handing your registrar credentials to a third party.
+
+## How
+
+DomainHaven is a single Go binary that runs as one container:
+
+- A built-in scheduler syncs all registrar accounts at a fixed interval.
+- The data is stored as JSON files in one volume and rendered to Markdown
+  pages.
+- A small web server serves the interface and a JSON API. The API serves the
+  data and adds domains entered by hand.
+- Domains without a registrar API are entered by hand and completed from
+  RDAP, the registries' public registration data service.
+
+## Run with Docker
+
+Every commit on `main` that passes CI is published as a signed multi-arch
+image (`linux/amd64`, `linux/arm64`) at `ghcr.io/domainhaven/domainhaven`.
+There are no version numbers yet: each image is tagged with its commit,
+twice, and the newest one on `main` also carries `latest`:
+
+| Tag | Example |
+|-----|---------|
+| `sha-` plus the first 7 characters of the commit SHA | `sha-1a2b3c4` |
+| the full 40-character commit SHA | `1a2b3c4d…` |
+| `latest`: the newest image from `main`, moves with every commit | `latest` |
+
+`latest` is a convenience for a quick test only. For anything you keep
+running, including `compose.yaml`, pin a `sha-` tag so you choose the exact
+commit and update on purpose. Release images (`v*`, see below) never move
+`latest`. `domainhaven version` in a commit image reports
+`0.0.0-sha-<7 characters>` and the full commit.
+
+To find the newest tag, open the
+[package page](https://github.com/domainhaven/domainhaven/pkgs/container/domainhaven),
+or ask the GitHub API (needs a `gh` login with the `read:packages` scope):
+
+```sh
+gh api /orgs/domainhaven/packages/container/domainhaven/versions \
+  --jq '.[0].metadata.container.tags'
+```
+
+Then pull it:
+
+```sh
+docker pull ghcr.io/domainhaven/domainhaven:sha-1a2b3c4
+```
+
+To build the image yourself instead, run `docker build -t domainhaven:local .`
+in the repository root.
+
+The image is distroless, runs as a non-root user (UID 65532) and works with a
+read-only root file system. All data lives in the volume at `/data`:
+
+```sh
+docker run -d --name domainhaven --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  -p 127.0.0.1:8080:8080 -v domainhaven-data:/data \
+  -e DOMAINHAVEN_AUTH_USER=admin -e DOMAINHAVEN_AUTH_PASSWORD=change-me \
+  ghcr.io/domainhaven/domainhaven:sha-1a2b3c4
+```
+
+Open <http://localhost:8080> and sign in. `/healthz` needs no sign-in. The
+image has no shell and no `curl`; its health check runs
+`domainhaven healthcheck`, which calls `/healthz` on the local listen
+address and exits with `0` or `1`.
+
+The port is bound to `127.0.0.1` on purpose. To reach DomainHaven from other
+machines, put a reverse proxy with TLS in front of it, since Basic Auth sends
+the password with every request.
+
+## Run with Docker Compose
+
+[`compose.yaml`](compose.yaml) is an example for self-hosting with a
+read-only root file system, no capabilities, `no-new-privileges`, resource
+limits, a named volume for `/data` and the port on `127.0.0.1` only. The
+sign-in is read from Docker secrets through the `_FILE` variables:
+
+```sh
+cp .env.example .env              # set DOMAINHAVEN_VERSION to an image tag
+mkdir -p secrets
+printf 'admin' > secrets/auth_user
+printf '%s' 'choose-a-long-password' > secrets/auth_password
+docker compose up -d
+docker compose ps                 # shows "healthy" after a few seconds
+```
+
+`.env` and `secrets/` are ignored by git; keep them out of the repository.
+For registrar credentials, add more secrets in the same way and set their
+`_FILE` variables, for example `DOMAINHAVEN_INWX_MAIN_PASSWORD_FILE` (see the
+commented lines in `compose.yaml`). That is enough: DomainHaven detects the
+account from the variable names, no `config.json` needed (see
+[Add a registrar account](#add-a-registrar-account)). For labels or your own
+variable names, add or adopt the account on the **Registrars** page, which
+writes `config.json` in the volume for you. A `config.json` written by hand
+works as well, for example with
+`docker compose cp config.json domainhaven:/data/config.json` and a restart.
+
+If you pass credentials through `env_file:` or `.env` instead of secrets,
+put each value in single quotes, for example
+`DOMAINHAVEN_INWX_MAIN_PASSWORD='p4$$word#1'`. Compose replaces `$name` in
+unquoted and double-quoted values, so a password with `$` reaches INWX
+changed and the login fails. `docker run --env-file` does the opposite and
+keeps quotes as part of the value, so do not quote values there.
+
+`DOMAINHAVEN_VERSION` holds the image tag, for example
+`DOMAINHAVEN_VERSION=sha-1a2b3c4` (see [Run with Docker](#run-with-docker)).
+For a locally built image, tag it as `ghcr.io/domainhaven/domainhaven:dev`
+and set `DOMAINHAVEN_VERSION=dev`.
+
+### Verify an image
+
+Images are signed with [cosign](https://docs.sigstore.dev/) without a key,
+through the GitHub Actions identity of the CI workflow on `main`, and carry
+an SBOM and build provenance as attestations:
+
+```sh
+cosign verify ghcr.io/domainhaven/domainhaven:sha-1a2b3c4 \
+  --certificate-identity https://github.com/domainhaven/domainhaven/.github/workflows/ci.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+docker buildx imagetools inspect ghcr.io/domainhaven/domainhaven:sha-1a2b3c4 \
+  --format '{{ json .SBOM }}'
+```
+
+Images from a future version tag `v*` come from the release workflow instead;
+verify those with
+`--certificate-identity-regexp '^https://github.com/domainhaven/domainhaven/\.github/workflows/release\.yml@refs/tags/v'`.
+
+## Logs
+
+DomainHaven writes its log to stderr and nothing else; the container keeps
+no log files. Docker collects it:
+
+```sh
+docker compose logs -f domainhaven     # follow
+docker compose logs --since 1h domainhaven
+docker logs domainhaven                # without Compose
+```
+
+What the log shows at the default level `info`:
+
+- **Start:** version, listen address, data directory, sign-in mode, sync
+  interval, RDAP on or off, log level and format. For each account detected
+  from the environment, `account detected from environment` with the
+  variable names, and at `WARN` `incomplete credentials` with the missing
+  ones or `variable not recognised` for a name that matches no secret. Then
+  one line per
+  account with its id, adapter, endpoint and origin. With
+  `DOMAINHAVEN_AUTH=none` a warning follows.
+- **Sync:** `sync started` with the reason (`start`, `schedule` or
+  `request`), one line per account (`account synced` with the number of
+  domains and the duration, or `account sync failed` at `WARN` with the
+  error and a `hint`), and `sync finished` with the totals and `next_run`.
+- **HTTP:** one `http request` line per request with method, path, status,
+  bytes, duration in milliseconds and the remote address. The query string,
+  headers, credentials and request bodies are never logged. `/healthz`,
+  which the container health check calls every 30 seconds, appears only at
+  `debug`. Behind a reverse proxy the remote address is the proxy's.
+- **Shutdown:** `shutting down` when `docker stop` sends `SIGTERM`, then
+  `stopped`.
+- **Audit:** lines with `audit=true` record every sync run, account result
+  and added domain, and every registrar account added, changed or removed
+  on the Registrars page (see [docs/architecture.md](docs/architecture.md)).
+
+Secret values never reach the log: they are held in a type that prints
+`[REDACTED]`, and responses of registrar APIs are not logged.
+
+`DOMAINHAVEN_LOG_LEVEL=warn` keeps only problems. `debug` is for finding a
+fault and adds, still without any secret value:
+
+- **Configuration:** `effective config` and `effective account config` with
+  the settings in force, and for each secret only whether it is set and
+  through which variable (for example `set via DOMAINHAVEN_INWX_MAIN_PASSWORD_FILE`
+  or `not set (...)`). Files behind `_FILE` are not read for this.
+- **Sync per domain:** `domain synced` with account, domain and `change`
+  (`added`, `removed`, `changed` with the changed `fields`, or `unchanged`).
+- **RDAP:** `rdap request` with domain, server from the IANA bootstrap,
+  status and duration; `rdap cache hit` for a recent answer from memory;
+  `rdap fill` with the fields filled for a registrar domain, and
+  `rdap fill skipped` for a top-level domain without RDAP;
+  `reference data from cache` or `reference data downloaded` for the
+  bootstrap file and the public suffix list. RDAP answers are never logged.
+- **Pages:** `pages rendered` with the page names, the number of domains and
+  the duration.
+- **HTTP:** the `http request` line also shows `proto`, `request_bytes`,
+  `user_agent`, `header_names` (the names only, never values, so no
+  `Authorization` or `Cookie` content) and `query` (whether there was a query
+  string, not its content). `/healthz` appears as well.
+- **Registrar APIs:** one line per INWX, IONOS or OVHcloud request with
+  method or path, status and duration; INWX request parameters with secrets
+  replaced. Responses are not logged.
+
+To filter the text format by level:
+
+```sh
+docker compose logs domainhaven | grep -E 'level=(WARN|ERROR)'
+```
+
+`DOMAINHAVEN_LOG_FORMAT=json` writes one JSON object per line with the keys
+`time`, `level` and `msg` plus the fields above, for log collectors such as
+Loki, Vector or Fluent Bit:
+
+```sh
+docker compose logs --no-log-prefix domainhaven | jq 'select(.level == "WARN" or .level == "ERROR")'
+```
+
+Errors that stop `serve` before the configuration is loaded, such as an
+invalid `config.json`, are printed as a plain line in both formats.
+
+[`compose.yaml`](compose.yaml) rotates the log with the `json-file` driver:
+at most three files of 10 MB each (`max-size`, `max-file`). Without such
+options, Docker's default `json-file` driver keeps the log of a container
+until it is removed. With `docker run`, pass the same options:
+
+```sh
+docker run ... --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 ...
+```
+
+## Run from source
+
+With Docker and the official Go image, without building an image. For local
+development this switches the sign-in off (see
+[Authentication](#authentication)) and binds the port to `127.0.0.1` only:
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
+  -v domainhaven-data:/data \
+  -e DOMAINHAVEN_AUTH=none \
+  golang:1.27 go run ./cmd/domainhaven serve
+```
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DOMAINHAVEN_DATA_DIR` | `/data` | Data directory (also `serve -data-dir`) |
+| `DOMAINHAVEN_LISTEN_ADDR` | `:8080` | Listen address |
+| `DOMAINHAVEN_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` (see [Logs](#logs)) |
+| `DOMAINHAVEN_LOG_FORMAT` | `text` | `text` or `json` (see [Logs](#logs)) |
+| `DOMAINHAVEN_AUTH` | `basic` | `basic` requires the sign-in below; `none` switches it off |
+| `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
+| `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`) |
+
+Every variable that holds a secret also accepts a `_FILE` variant that
+names a file to read the value from.
+
+### Authentication
+
+By default, the UI and the API require HTTP Basic Auth, and `serve` refuses
+to start without `DOMAINHAVEN_AUTH_USER` and `DOMAINHAVEN_AUTH_PASSWORD`.
+`DOMAINHAVEN_AUTH=none` switches the sign-in off. Use it only
+
+- for local development, with the port bound to `127.0.0.1`, or
+- behind a reverse proxy that handles authentication itself and is the only
+  way to reach DomainHaven.
+
+With `none`, anyone who can reach the port can read the portfolio, add
+domains and change the registrar accounts in `config.json`. `serve` then
+logs a warning at every start and the header shows **authentication is
+off**. Everything else stays as it is: the security headers and the Content
+Security Policy, the refusal of `POST` requests from foreign origins, the
+JSON-only and size limits on `POST /api/domains*` and `POST /api/accounts*`,
+and `/healthz`. The registrar form works the same way without sign-in.
+
+`DOMAINHAVEN_AUTH` is read from the environment only, never from
+`config.json`. Any value other than `basic`, `none` or empty is an error, so
+a typo does not change the sign-in silently. `serve` also refuses to start
+when `DOMAINHAVEN_AUTH=none` is combined with `DOMAINHAVEN_AUTH_USER`,
+`DOMAINHAVEN_AUTH_PASSWORD` or their `_FILE` variants, because whoever set
+them expects them to apply.
+
+## Add a registrar account
+
+The quickest way is to set the credential variables of the account. At
+start, DomainHaven reads the names of all environment variables, finds the
+ones that follow this pattern and builds the accounts from them:
+
+```
+DOMAINHAVEN_<ADAPTER>_<NAME>_<SECRET>
+DOMAINHAVEN_<ADAPTER>_<NAME>_<SECRET>_FILE
+```
+
+| Adapter | Variables (each also with `_FILE`) |
+|---------|------------------------------------|
+| INWX | `DOMAINHAVEN_INWX_<NAME>_USER`, `_PASSWORD`, optional `_TOTP_SECRET` |
+| IONOS | `DOMAINHAVEN_IONOS_<NAME>_API_KEY` |
+| OVHcloud | `DOMAINHAVEN_OVHCLOUD_<NAME>_APPLICATION_KEY`, `_APPLICATION_SECRET`, `_CONSUMER_KEY` |
+
+For example, these two variables make the INWX account `inwx-main`:
+
+```sh
+docker run ... \
+  -e DOMAINHAVEN_INWX_MAIN_USER_FILE=/run/secrets/inwx_user \
+  -e DOMAINHAVEN_INWX_MAIN_PASSWORD_FILE=/run/secrets/inwx_password \
+  ghcr.io/domainhaven/domainhaven:sha-1a2b3c4
+```
+
+- **Account id:** the adapter, a dash and `<NAME>` in lowercase with dashes
+  instead of underscores: `DOMAINHAVEN_IONOS_SHOP_EU_API_KEY` becomes
+  `ionos-shop-eu`. `<NAME>` may be left out for a single account per
+  registrar: `DOMAINHAVEN_IONOS_API_KEY` becomes `ionos`.
+- **Endpoint:** `DOMAINHAVEN_<ADAPTER>_<NAME>_ENDPOINT` chooses it, for example
+  `DOMAINHAVEN_INWX_TEST_ENDPOINT=ote` or `DOMAINHAVEN_OVHCLOUD_MAIN_ENDPOINT=ca`.
+  It is not a secret and has no `_FILE` variant.
+- **Incomplete sets:** if a required variable is missing, for example a user
+  without a password, the account is still listed. The log says at start
+  which variable is missing, and every sync of the account fails with the
+  variable name, shown on the registrars page.
+- **Typos:** a variable that starts like an account
+  (`DOMAINHAVEN_INWX_...`) but matches no secret is reported in the log as
+  `variable not recognised`.
+- **Values:** at start DomainHaven only checks which variables are set; the
+  values, and files behind `_FILE`, are read at each sync, so a rotated
+  secret file takes effect at the next sync. No value appears in the log.
+- **`config.json` comes first:** an account in `config.json` with the same id,
+  or one that references one of the detected variables, replaces the
+  detected one. Existing setups with `config.json` keep working unchanged.
+
+The registrars page shows in the column *Origin* whether an account comes
+from `config.json` or was detected. The adapter is always part of the name,
+so DomainHaven never has to guess: it does not try a credential against
+several registrars, which would send it to registrars it does not belong to.
+
+Use `config.json` when you want a label, your own variable names or
+settings beyond the credentials. Write it on the **Registrars** page (below)
+or by hand; the sections after that show both ways for each registrar.
+
+### Manage accounts on the Registrars page
+
+The **Registrars** page writes `config.json` for you, in the section
+`// configured accounts`:
+
+1. Set the credentials as environment variables (or their `_FILE` variants)
+   when you start DomainHaven.
+2. Choose the registrar, enter an account id such as `inwx-main`, a label
+   and, where it applies, the endpoint. The form suggests the variable names
+   from the account id, following the pattern above; change them if yours
+   differ.
+3. **Save account.** DomainHaven writes `config.json`, uses the account
+   right away without a restart and starts a sync.
+
+The list shows every account, from `config.json` and detected, and for each
+referenced variable whether it is **set** or **not set**, never its value. A
+variable you set after the start needs a restart, because the environment of
+a container is fixed at start. **edit** changes an account (its id stays),
+**remove** takes it out of `config.json`; its domains disappear with the next
+sync. A detected account has **adopt into config.json** instead: it opens
+the form with the detected values, and saving writes the account to
+`config.json`, where it can get a label. Nothing is ever changed at the
+registrar.
+
+The form accepts only variable names, never passwords or keys: a value
+would end up as plain text in the data volume and its backups. Names must
+start with `DOMAINHAVEN_` and must not be one of DomainHaven's own variables
+such as `DOMAINHAVEN_AUTH_PASSWORD`. For registrars without an API, such as
+Hetzner, choose **No API (manual)**: the account needs no credentials and is
+not synced; use its id or label as the account when you
+[add its domains by hand](#add-domains-without-an-api).
+
+## Add an INWX account
+
+Set `DOMAINHAVEN_INWX_MAIN_USER` and `DOMAINHAVEN_INWX_MAIN_PASSWORD` (and
+`DOMAINHAVEN_INWX_MAIN_TOTP_SECRET` for two-factor authentication), or their
+`_FILE` variants; DomainHaven detects the account `inwx-main` (see
+[Add a registrar account](#add-a-registrar-account)).
+
+Alternatively, configure the account in `config.json` in the data directory.
+The file holds only the names of the environment variables with the
+credentials, never the credentials themselves:
+
+```json
+{
+  "sync_interval": "6h",
+  "accounts": [
+    {
+      "id": "inwx-main",
+      "adapter": "inwx",
+      "label": "INWX",
+      "secrets": {
+        "user": "DOMAINHAVEN_INWX_MAIN_USER",
+        "password": "DOMAINHAVEN_INWX_MAIN_PASSWORD",
+        "totp_secret": "DOMAINHAVEN_INWX_MAIN_TOTP_SECRET"
+      }
+    }
+  ]
+}
+```
+
+Then set the variables when you start DomainHaven, for example
+`-e DOMAINHAVEN_INWX_MAIN_USER=... -e DOMAINHAVEN_INWX_MAIN_PASSWORD=...`, or
+use the `_FILE` variants with container secrets.
+
+| Secret | Required | Purpose |
+|--------|----------|---------|
+| `user` | yes | INWX user name |
+| `password` | yes | INWX password |
+| `totp_secret` | no | Base32 seed of the two-factor authentication, only for accounts that use it |
+
+A separate INWX API user for DomainHaven is a good idea. To try it against the INWX test system (OTE) with an OTE account, add
+`"endpoint": "ote"` to the account, or set
+`DOMAINHAVEN_INWX_<NAME>_ENDPOINT=ote` for a detected one. Accounts from
+every INWX website (`inwx.de`, `inwx.com`, `inwx.at`, `inwx.ch`, `inwx.es`)
+use the same API, so there is nothing to choose per country (see
+[docs/registrars/inwx.md](docs/registrars/inwx.md)).
+
+## Add an IONOS account
+
+Enable API access for your IONOS account and create an API key in the
+[IONOS Developer Portal](https://developer.hosting.ionos.com/docs/getstarted)
+of the country where your IONOS contract is (for example
+`developer.hosting.ionos.de` for Germany or `developer.hosting.ionos.co.uk`
+for the UK), because each portal signs in through its own market. All
+markets share one API, so the account needs no country setting.
+The key has two parts, a public prefix and a secret; DomainHaven needs both
+in the form `prefix.secret`. Set `DOMAINHAVEN_IONOS_MAIN_API_KEY` (or its
+`_FILE` variant) and DomainHaven detects the account `ionos-main`, or add the
+account to `config.json`:
+
+```json
+{
+  "id": "ionos-main",
+  "adapter": "ionos",
+  "label": "IONOS",
+  "secrets": {
+    "api_key": "DOMAINHAVEN_IONOS_MAIN_API_KEY"
+  }
+}
+```
+
+Then set `DOMAINHAVEN_IONOS_MAIN_API_KEY` (or
+`DOMAINHAVEN_IONOS_MAIN_API_KEY_FILE`) when you start DomainHaven.
+
+| Secret | Required | Purpose |
+|--------|----------|---------|
+| `api_key` | yes | IONOS API key as `prefix.secret` |
+
+DomainHaven fetches the domain list and the domain details with the key.
+Keep the key secret, like a password. IONOS provides no prices
+and no registration date through the API (re-checked on 29 November 2026), so those fields stay empty. See
+[docs/registrars/ionos.md](docs/registrars/ionos.md) for the API details and
+the points not yet verified against a live account.
+
+## Add an OVHcloud account
+
+DomainHaven signs its requests to the OVHcloud API with an application key,
+an application secret and a consumer key. Create all three at once on the
+OVHcloud key creation page, <https://api.eu.ovhcloud.com/createToken/> (for
+Canada, `api.ca.ovhcloud.com`). Give the consumer key these four access
+rules for the domains and DNS zones, entered by hand, because the page
+pre-fills `GET /*`:
+
+| Method | Path |
+|--------|------|
+| `GET` | `/domain` |
+| `GET` | `/domain/*` |
+| `GET` | `/domain/zone` |
+| `GET` | `/domain/zone/*` |
+
+Replace `/` or `/*` with these four rules, so the key covers the domains and
+DNS zones. The zone rules are reserved for a DNS view, so a new key is not
+needed later. Set `DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_KEY`,
+`DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_SECRET` and
+`DOMAINHAVEN_OVHCLOUD_MAIN_CONSUMER_KEY` (or their `_FILE` variants) and
+DomainHaven detects the account `ovhcloud-main`; for Canada also set
+`DOMAINHAVEN_OVHCLOUD_MAIN_ENDPOINT=ca`. Or add the account to `config.json`:
+
+```json
+{
+  "id": "ovhcloud-main",
+  "adapter": "ovhcloud",
+  "label": "OVHcloud",
+  "endpoint": "eu",
+  "secrets": {
+    "application_key": "DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_KEY",
+    "application_secret": "DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_SECRET",
+    "consumer_key": "DOMAINHAVEN_OVHCLOUD_MAIN_CONSUMER_KEY"
+  }
+}
+```
+
+Then set the three variables (or their `_FILE` variants) when you start
+DomainHaven.
+
+| Setting | Required | Purpose |
+|---------|----------|---------|
+| `endpoint` | no | `eu` (default) or `ca`, the region of your OVHcloud account |
+| `application_key` | yes | Application key |
+| `application_secret` | yes | Application secret |
+| `consumer_key` | yes | Consumer key with the four access rules above |
+
+Keep the keys secret, like a password. OVHcloud has no
+test system, and the API provides no prices or registration date, so those
+fields stay empty. See [docs/registrars/ovhcloud.md](docs/registrars/ovhcloud.md)
+for the API details and the points not yet verified against a live account.
+
+## Supported registrars
+
+| Registrar | Adapter | Reads |
+|-----------|---------|-------|
+| INWX | `inwx` | expiry, creation date, transfer lock, auto-renew, status, prices (renewal, registration, transfer) |
+| IONOS | `ionos` | expiry, transfer lock, auto-renew, status |
+| OVHcloud | `ovhcloud` | expiry, transfer lock, auto-renew, status |
+| Any other | manual entry | what you enter, completed from RDAP |
+
+Where a registrar returns no registration date, expiry date or status,
+DomainHaven fills the gap from RDAP (see [Sync](#sync)).
+
+## Sync
+
+`serve` syncs all accounts when it starts and then every `sync_interval`
+(default `6h`, at least `1m`). To sync now, send an authenticated
+`POST /api/sync`; it answers `202` when the sync starts and `409` while one
+is running. To sync once without the web server:
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src -v domainhaven-data:/data \
+  -e DOMAINHAVEN_INWX_MAIN_USER=... -e DOMAINHAVEN_INWX_MAIN_PASSWORD=... \
+  golang:1.27 go run ./cmd/domainhaven sync
+```
+
+If an account fails, for example because of a wrong password, its error is
+shown on the overview, the registrars page and the account page, and its
+domains from the last successful sync are kept. The other accounts are synced
+as usual.
+
+If a registrar leaves the registration date, the expiry date or the status
+empty (IONOS, for example, returns no registration date), DomainHaven asks
+RDAP for that domain and fills only the empty fields. What the registrar
+returns always wins. The pages mark a filled value with a small `rdap`
+label, and `domains.json` names it under `filled_from`, for example
+`"filled_from": {"created": "rdap"}`. A registration date is asked for once
+and then kept; a filled expiry date or status is refreshed once a day.
+Top-level domains without RDAP, such as `.de` and `.eu`, are skipped
+quietly: their registries offer no RDAP, and DENIC publishes no
+registration date, so such a gap stays empty. `"rdap_enabled": false` in
+`config.json` switches this off together with the other RDAP lookups.
+
+After each sync, DomainHaven writes `domains.json` and these pages:
+
+- **Overview** (home page): one sentence such as "3 domains need a look.",
+  the sync state of each registrar, then `// needs attention` with every
+  domain that is expired, due within 30 days, unlocked or has no known expiry
+  date, each with a hint what to do at the registrar. Domains without a
+  finding are collapsed under `// all good`.
+- **Domains** (`?page=domains`): all domains with expiry date, days left,
+  lock status, auto-renew, registrar status, renewal cost and the source of
+  each row (`API`, `manual` or `manual, RDAP`). Its tabs lead to
+  **by expiry** (`?page=deadlines`) and **entered by hand**
+  (`?page=manual`, with the RDAP data).
+- **Stats** (`?page=stats`): one sentence with the number of domains and
+  how many expire in the next 12 months, then expiries per month for the
+  next 12 months (expired and due-soon months marked), domains per registrar
+  and per top-level domain, known renewal cost per year, the share of
+  domains with transfer lock and auto-renew, registration dates by decade,
+  renewals recorded per year (see [Price history](#price-history)), and a
+  table per domain with registration date, age, expiry and the renewal price
+  now, when the domain was added and at its last renewal. Prices come from
+  the INWX API and from domains entered by hand; IONOS and OVHcloud return
+  none. The page says how many are known.
+- **Registrars** (`?page=registrars`): the accounts, their origin
+  (`config.json` or detected) and their sync state, one page per account
+  (`?page=account-<id>`), and the configured accounts with the form to add,
+  change, remove and adopt them (see
+  [Manage accounts on the Registrars page](#manage-accounts-on-the-registrars-page)).
+
+The interface follows the system's light or dark mode. Its design is
+described in [docs/ui-design.md](docs/ui-design.md).
+
+## Add domains without an API
+
+Some registrars, such as Hetzner, have no API for domains. Add those domains
+by hand on the **Add domain** page:
+
+1. **Look up** the name. DomainHaven converts Unicode names to punycode,
+   checks that the name is a registrable domain (not `co.uk`, not
+   `www.example.com`), asks each registrar account with an API whether it
+   already manages the domain, and asks RDAP what the registry knows.
+   Nothing is saved.
+2. **Save** it with the account (for example `Hetzner`) and, if you like, the
+   expiry date, the yearly renewal cost and notes.
+
+At every sync DomainHaven asks RDAP again and shows the registrar, status,
+name servers and expiry date from the registry. An expiry date from RDAP
+takes precedence over the one you entered. Some registries, for example
+those of `.de` and `.eu`, offer no RDAP; for them the date you entered is
+used.
+
+The same works through the API, with `Content-Type: application/json`:
+
+```sh
+curl -u admin:change-me -H 'Content-Type: application/json' \
+  -d '{"domain": "münchen.de"}' http://localhost:8080/api/domains/lookup
+curl -u admin:change-me -H 'Content-Type: application/json' \
+  -d '{"domain": "münchen.de", "account": "Hetzner", "expires": "2027-03-01", "renewal": "12.50", "currency": "EUR"}' \
+  http://localhost:8080/api/domains
+```
+
+Besides ASCII, names may contain Latin letters such as `ä`, `ö`, `ü`, `ß`,
+`é` or `ñ`. Other scripts are not supported yet. See
+[domain normalisation](docs/architecture.md#domain-normalisation) for the
+reasons.
+
+For this, DomainHaven downloads two reference files and keeps them in
+`/data/cache/`: the RDAP bootstrap file of the IANA (daily) and the
+[public suffix list](https://publicsuffix.org/) (weekly). It contacts RDAP
+servers only if they are listed in the IANA file, and pauses a server that
+answers `429 Too Many Requests` for as long as its `Retry-After` asks. To
+switch RDAP off, for manual domains and for filling registrar gaps, set
+`"rdap_enabled": false` in `config.json`.
+
+## Price history
+
+DomainHaven keeps a small price history per domain in `domains.json`
+(under `prices`). A price comes from the registrar API (INWX) or from the
+renewal cost entered by hand. An entry is written only when something
+happens:
+
+| Event | When |
+|-------|------|
+| `added` | The first known price of a kind (renewal, registration, transfer) for a domain, usually when it first appears in DomainHaven |
+| `renewed` | The expiry date moved forward by at least a day since the last sync; the entry holds the renewal price that applied before, and the new expiry date |
+| `changed` | A price differs from the last entry of the same kind; only with `price_history` on |
+
+Each entry has the time, the event, the kind, the amount as a decimal string
+(never a floating-point number), the currency, the source (`registrar`,
+`manual` or `unknown`) and the account. Unchanged prices write nothing, so
+the history stays small; it is capped at 200 entries per domain, keeping the
+first. It stays in place when a domain disappears from a registrar.
+
+`price_history` in `config.json` is `true` by default. Set
+`"price_history": false` to record only `added` and `renewed`.
+
+`prices_with_vat` in `config.json` is `true` by default: where a registrar
+API can return prices with or without VAT, DomainHaven asks for prices
+including VAT. Set `"prices_with_vat": false` for net prices; the UI marks
+them "excl. VAT". Every price records which one it is (`vat`: `included` or
+`excluded`; empty for prices entered by hand). Switching the option changes
+the amounts, so with `price_history` on the next sync records a `changed`
+entry. Totals on the stats page add up whatever was fetched, so keep the
+option the same for all accounts.
+
+INWX prices are read from the account's price list (`domain.getPrices`) in
+the same session as the domain list, once per sync, in the account's
+currency. INWX returns them unrounded, for example `4.6529` EUR for a `.de`
+renewal including 19 % VAT (`3.91` net). If the
+price list cannot be read, the sync still succeeds and the prices stay
+unknown until the next sync. See [docs/registrars/inwx.md](docs/registrars/inwx.md#prices).
+
+## Preview with sample data
+
+[`examples/preview/`](examples/preview/) holds a small, fictional data set.
+To look at the interface without a registrar account, run from the
+repository root:
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
+  -v domainhaven-preview:/data \
+  -e DOMAINHAVEN_AUTH=none \
+  golang:1.27 sh -c 'cp examples/preview/config.json examples/preview/domains.json /data/ && go run ./cmd/domainhaven serve -no-sync'
+```
+
+`serve -no-sync` renders the pages from `domains.json` once and does not
+sync. The same works with the image; the first command copies the sample
+data into the volume and hands it to the image's user:
+
+```sh
+docker run --rm -v domainhaven-preview:/data -v "$PWD/examples/preview:/seed:ro" \
+  docker.io/library/busybox:1.37 \
+  sh -c 'cp /seed/config.json /seed/domains.json /data/ && chown -R 65532:65532 /data'
+docker run --rm --read-only -p 127.0.0.1:8080:8080 -v domainhaven-preview:/data \
+  -e DOMAINHAVEN_AUTH=none \
+  domainhaven:local serve -no-sync
+```
+
+## Status
+
+Early development. There is no release yet, and configuration, data format
+and API may change without notice. See the milestones in
+[docs/architecture.md](docs/architecture.md#milestones).
+
+## Reference
+
+- Website: <https://domainhaven.dev>
+- [Architecture](docs/architecture.md)
+- [Licence](LICENSE): MIT

@@ -1,0 +1,14 @@
+{
+  "id": "33333333-3333-4333-8333-333333333333",
+  "name": "example.net",
+  "tld": "net",
+  "autoRenew": "sometimes",
+  "expirationDate": 1797000000,
+  "domainType": "DOMAIN",
+  "status": {
+    "provisioningStatus": {
+      "type": "ACTIVE",
+      "setToExpireOn": "2026-12-12T05:00:00.000Z"
+    }
+  }
+}

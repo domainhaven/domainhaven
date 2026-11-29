@@ -1,0 +1,71 @@
+# Beispiel für den Selbstbetrieb. Zugangsdaten als Docker Secrets aus Dateien
+# unter ./secrets/ (nicht im Repository); siehe README.md.
+name: domainhaven
+
+services:
+  domainhaven:
+    # DOMAINHAVEN_VERSION ist der Image-Tag, zum Beispiel sha-1a2b3c4
+    image: ghcr.io/domainhaven/domainhaven:${DOMAINHAVEN_VERSION:?set DOMAINHAVEN_VERSION in .env to an image tag such as sha-1a2b3c4}
+    environment:
+      DOMAINHAVEN_AUTH_USER_FILE: /run/secrets/auth_user
+      DOMAINHAVEN_AUTH_PASSWORD_FILE: /run/secrets/auth_password
+      # Registrar-Konten werden an diesen Namen erkannt, config.json ist nicht nötig
+      # (DOMAINHAVEN_<ADAPTER>_<NAME>_<SECRET>_FILE, siehe README.md). INWX zum Beispiel:
+      # DOMAINHAVEN_INWX_MAIN_USER_FILE: /run/secrets/inwx_user
+      # DOMAINHAVEN_INWX_MAIN_PASSWORD_FILE: /run/secrets/inwx_password
+      # DOMAINHAVEN_INWX_MAIN_TOTP_SECRET_FILE: /run/secrets/inwx_totp
+      # Für ein IONOS-Konto den API-Schlüssel (prefix.secret):
+      # DOMAINHAVEN_IONOS_MAIN_API_KEY_FILE: /run/secrets/ionos_api_key
+      # Für ein OVHcloud-Konto die drei Schlüssel (Consumer Key nur GET auf /domain und /domain/zone):
+      # DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_KEY_FILE: /run/secrets/ovhcloud_application_key
+      # DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_SECRET_FILE: /run/secrets/ovhcloud_application_secret
+      # DOMAINHAVEN_OVHCLOUD_MAIN_CONSUMER_KEY_FILE: /run/secrets/ovhcloud_consumer_key
+      # Logs gehen nach stderr, also in docker compose logs; json für Log-Sammler
+      DOMAINHAVEN_LOG_LEVEL: ${DOMAINHAVEN_LOG_LEVEL:-info}
+      DOMAINHAVEN_LOG_FORMAT: ${DOMAINHAVEN_LOG_FORMAT:-text}
+    secrets:
+      - auth_user
+      - auth_password
+    ports:
+      # Nur lokal erreichbar; von außen über einen Reverse Proxy mit TLS
+      - "127.0.0.1:${DOMAINHAVEN_PORT:-8080}:8080"
+    volumes:
+      - domainhaven-data:/data
+    networks:
+      - domainhaven
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/domainhaven", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    # Rotation, damit die Logs die Platte nicht füllen: höchstens 3 Dateien zu
+    # 10 MB je Container. Ohne diesen Block gilt der Default des Docker-Daemons
+    # (json-file ohne Rotation). "local" wäre kompakter; json-file lesen die
+    # meisten Log-Sammler direkt.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  auth_user:
+    file: ./secrets/auth_user
+  auth_password:
+    file: ./secrets/auth_password
+
+networks:
+  domainhaven:
+
+volumes:
+  domainhaven-data:

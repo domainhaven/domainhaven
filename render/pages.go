@@ -1,0 +1,510 @@
+package render
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/domainhaven/domainhaven/domainname"
+	"github.com/domainhaven/domainhaven/model"
+)
+
+// Die Seiten sind Markdown mit eingebettetem HTML: Showdown kennt für
+// Abschnitte mit Klassen keine Markdown-Syntax. Jeder Wert von außen läuft
+// durch Text; Text erzeugt nur Entitäten und nie "<", ">" oder
+// Anführungszeichen, deshalb ist er auch in Attributen und HTML-Blöcken sicher.
+
+// writeCommand schreibt die Befehlszeile am Seitenanfang und die
+// unsichtbare Überschrift, aus der markdown-pages.js den Seitentitel nimmt.
+func writeCommand(b *bytes.Buffer, title, command string, now time.Time) {
+	fmt.Fprintf(b, "<h1 class=\"dh-visually-hidden\">%s</h1>\n\n", title)
+	fmt.Fprintf(b, "<p class=\"dh-command\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">%s</span> <span class=\"dh-command-meta\">%s</span></p>\n\n",
+		command, fmt.Sprintf(msg.Updated, dateTime(&now)))
+}
+
+// Unterseiten der Domains-Ansicht; die aktuelle bekommt aria-current.
+func writeDomainViews(b *bytes.Buffer, current string) {
+	views := []struct{ page, title string }{
+		{PageDomains, msg.ViewAll},
+		{PageDeadlines, msg.ViewByExpiry},
+		{PageManual, msg.ViewManual},
+	}
+	fmt.Fprintf(b, "<nav class=\"dh-tabs\" aria-label=\"%s\">", msg.ViewsLabel)
+	for _, v := range views {
+		attr := ""
+		if v.page == current {
+			attr = " aria-current=\"page\""
+		}
+		fmt.Fprintf(b, "<a href=\"?page=%s\"%s>%s</a>", v.page, attr, v.title)
+	}
+	b.WriteString("</nav>\n\n")
+}
+
+func domainsPage(ds model.Dataset, now time.Time) []byte {
+	var b bytes.Buffer
+	writeCommand(&b, msg.DomainsTitle, "domainhaven domains", now)
+	writeDomainViews(&b, PageDomains)
+	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DomainsLead+"</p>\n\n", countDomains(len(ds.Domains)), countAccounts(len(ds.Accounts)))
+	writeFailures(&b, ds.Accounts)
+	if len(ds.Domains) == 0 {
+		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
+	} else {
+		writeDomainTable(&b, ds.Domains, ds.Accounts, now, true)
+	}
+	return b.Bytes()
+}
+
+func registrarsPage(ds model.Dataset, now time.Time) []byte {
+	var b bytes.Buffer
+	writeCommand(&b, msg.RegistrarsTitle, "domainhaven registrars", now)
+	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.RegistrarsLead+"</p>\n\n", countAccounts(len(ds.Accounts)), PageManual)
+	writeFailures(&b, ds.Accounts)
+	if len(ds.Accounts) == 0 {
+		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoAccounts)
+	} else {
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", msg.ColAccount, msg.ColAdapter, msg.ColOrigin, msg.ColDomains, msg.ColLastSuccess, msg.ColStatus)
+		b.WriteString("|---|---|---|---:|---|---|\n")
+		for _, st := range ds.Accounts {
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n",
+				accountLink(st), mono(Text(st.Adapter)), accountOrigin(st), mono(fmt.Sprint(st.Domains)), mono(dateTime(st.LastSuccess)), accountStatus(st))
+		}
+	}
+	writeAccountsEditor(&b)
+	return b.Bytes()
+}
+
+// writeAccountsEditor schreibt den Abschnitt für die Konten in config.json.
+// Liste und Formular baut registrars.js über GET /api/accounts; der
+// Abschnitt liefert nur die Texte. Sie werden wie Daten von außen maskiert,
+// damit Showdown im Attribut nichts als Markdown liest.
+func writeAccountsEditor(b *bytes.Buffer) {
+	texts, err := json.Marshal(msg.AccountsUI)
+	if err != nil {
+		// Die Texte sind feste Strings; Marshal kann hier nicht scheitern
+		panic(err)
+	}
+	fmt.Fprintf(b, "\n<h2 class=\"dh-label\">%s</h2>\n\n", msg.SectionConfigured)
+	fmt.Fprintf(b, "<p class=\"dh-lead\">%s</p>\n\n", msg.ConfiguredLead)
+	fmt.Fprintf(b, "<div class=\"dh-accounts\" data-dh-accounts=\"%s\"></div>\n", Text(string(texts)))
+}
+
+func deadlines(ds model.Dataset, now time.Time) []byte {
+	sorted := slices.Clone(ds.Domains)
+	slices.SortStableFunc(sorted, func(a, b model.Domain) int {
+		ea, _ := a.ExpiryDate()
+		eb, _ := b.ExpiryDate()
+		switch {
+		case ea == nil && eb == nil:
+			return strings.Compare(a.Name, b.Name)
+		case ea == nil:
+			return 1
+		case eb == nil:
+			return -1
+		}
+		return cmp.Or(ea.Compare(*eb), strings.Compare(a.Name, b.Name))
+	})
+
+	var b bytes.Buffer
+	writeCommand(&b, msg.DeadlinesTitle, "domainhaven domains --sort expiry", now)
+	writeDomainViews(&b, PageDeadlines)
+	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DeadlinesLead+"</p>\n\n", SoonDays)
+	if len(sorted) == 0 {
+		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
+		return b.Bytes()
+	}
+	fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", msg.ColExpires, msg.ColDaysLeft, msg.ColDomain, msg.ColAccount, msg.ColAutoRenew, msg.ColSource)
+	b.WriteString("|---|---:|---|---|---|---|\n")
+	for _, d := range sorted {
+		expires, _ := d.ExpiryDate()
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n",
+			mono(date(expires)), daysLeft(d, now), domainCell(d), accountRef(d.Account, ds.Accounts), yesNo(d.AutoRenew), sourceText(d))
+	}
+	return b.Bytes()
+}
+
+func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte {
+	var b bytes.Buffer
+	writeCommand(&b, Text(accountName(st)), "domainhaven registrars "+Text(st.ID), now)
+	if st.Error != "" {
+		fmt.Fprintf(&b, "<p class=\"dh-alert dh-alert-problem\">"+msg.AccountFailed+"</p>\n\n", Text(st.Error))
+	}
+	b.WriteString("| | |\n|---|---|\n")
+	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColAccountID, mono(Text(st.ID)))
+	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColAdapter, mono(Text(st.Adapter)))
+	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColOrigin, accountOrigin(st))
+	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColLastAttempt, mono(dateTime(&st.LastAttempt)))
+	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColLastSuccess, mono(dateTime(st.LastSuccess)))
+	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColStatus, accountStatus(st))
+	fmt.Fprintf(&b, "| %s | %s |\n\n", msg.ColDomains, mono(fmt.Sprint(st.Domains)))
+
+	var own []model.Domain
+	for _, d := range ds.Domains {
+		if d.Account == st.ID && d.Source == model.SourceRegistrar {
+			own = append(own, d)
+		}
+	}
+	fmt.Fprintf(&b, "<h2 class=\"dh-label\">// %s</h2>\n\n", strings.ToLower(msg.ColDomains))
+	if len(own) == 0 {
+		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoAccountDomain)
+	} else {
+		writeDomainTable(&b, own, ds.Accounts, now, false)
+	}
+	fmt.Fprintf(&b, "\n<p class=\"dh-more\">"+msg.BackToAccounts+"</p>\n", PageRegistrars)
+	return b.Bytes()
+}
+
+func writeDomainTable(b *bytes.Buffer, domains []model.Domain, accounts []model.AccountStatus, now time.Time, withAccount bool) {
+	cols := []string{msg.ColDomain}
+	if withAccount {
+		cols = append(cols, msg.ColAccount)
+	}
+	cols = append(cols, msg.ColExpires, msg.ColDaysLeft, msg.ColLock, msg.ColAutoRenew, msg.ColStatus, msg.ColRenewal, msg.ColSource)
+	b.WriteString("| " + strings.Join(cols, " | ") + " |\n|")
+	for _, c := range cols {
+		if c == msg.ColDaysLeft || c == msg.ColRenewal {
+			b.WriteString("---:|")
+		} else {
+			b.WriteString("---|")
+		}
+	}
+	b.WriteString("\n")
+	for _, d := range domains {
+		b.WriteString("| " + domainCell(d) + " | ")
+		if withAccount {
+			b.WriteString(accountRef(d.Account, accounts) + " | ")
+		}
+		expires, expiresFrom := d.ExpiryDate()
+		status, statusFrom := domainStatus(d)
+		fmt.Fprintf(b, "%s%s | %s | %s | %s | %s%s | %s | %s |\n",
+			mono(date(expires)), filledMark(expires != nil, expiresFrom), daysLeft(d, now), lockText(d.Locked), yesNo(d.AutoRenew),
+			statusCode(status), filledMark(status != "", statusFrom), mono(renewalCost(d)), sourceText(d))
+	}
+}
+
+func manualPage(ds model.Dataset, now time.Time) []byte {
+	var manual []model.Domain
+	for _, d := range ds.Domains {
+		if d.Source == model.SourceManual {
+			manual = append(manual, d)
+		}
+	}
+	var b bytes.Buffer
+	writeCommand(&b, msg.ManualTitle, "domainhaven domains --manual", now)
+	writeDomainViews(&b, PageManual)
+	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.ManualLead+"</p>\n\n", PageAddDomain)
+	if len(manual) == 0 {
+		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoManualDomains)
+		return b.Bytes()
+	}
+	fmt.Fprintf(&b, "<p>"+msg.ManualCount+"</p>\n\n", msg.Count(len(manual), msg.ManualDomain, msg.ManualDomains))
+	for _, d := range manual {
+		display := DisplayName(d.Name)
+		fmt.Fprintf(&b, "<h2 class=\"dh-domain-heading\">%s</h2>\n\n", Text(display))
+		b.WriteString("| | |\n|---|---|\n")
+		name := Text(display)
+		if display != d.Name {
+			name += " (" + Text(d.Name) + ")"
+		}
+		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColDomain, mono(name))
+		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColAccount, accountRef(d.Account, ds.Accounts))
+		expires, src := d.ExpiryDate()
+		suffix := ""
+		if expires != nil {
+			suffix = expirySource(src)
+		}
+		fmt.Fprintf(&b, "| %s | %s%s |\n", msg.ColExpires, mono(date(expires)), suffix)
+		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColDaysLeft, daysLeft(d, now))
+		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColRenewal, mono(renewalCost(d)))
+		summary := model.SummarizePrices(ds.Prices[d.Name])
+		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColPriceAdded, snapshotText(summary.Added))
+		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColPriceRenewed, snapshotText(summary.LastRenewal))
+		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColNotes, Text(d.Notes))
+		writeRDAPRows(&b, d.RDAP)
+		b.WriteString("\n")
+	}
+	return b.Bytes()
+}
+
+func writeRDAPRows(b *bytes.Buffer, info *model.RDAPInfo) {
+	if info == nil {
+		fmt.Fprintf(b, "| RDAP | %s |\n", msg.RDAPNotChecked)
+		return
+	}
+	if info.LastSuccess != nil {
+		fmt.Fprintf(b, "| %s | %s |\n", msg.ColRegistrarRDAP, Text(info.Registrar))
+		fmt.Fprintf(b, "| %s | %s |\n", msg.ColRegisteredRDAP, mono(date(info.Registered)))
+		fmt.Fprintf(b, "| %s | %s |\n", msg.ColChangedRDAP, mono(date(info.LastChanged)))
+		fmt.Fprintf(b, "| %s | %s |\n", msg.ColStatusRDAP, mono(Text(strings.Join(info.Status, ", "))))
+		fmt.Fprintf(b, "| %s | %s |\n", msg.ColNameserversRDAP, mono(Text(strings.Join(info.Nameservers, ", "))))
+		fmt.Fprintf(b, "| %s | %s |\n", msg.ColRDAPServer, mono(Text(info.Server)))
+	}
+	fmt.Fprintf(b, "| %s | %s |\n", msg.ColRDAPChecked, mono(dateTime(&info.CheckedAt)))
+	if info.Error != "" {
+		fmt.Fprintf(b, "| %s | %s |\n", msg.ColRDAPResult, Text(info.Error))
+		if info.LastSuccess != nil {
+			fmt.Fprintf(b, "| %s | %s |\n", msg.ColRDAPLastSuccess, mono(dateTime(info.LastSuccess)))
+		}
+	}
+}
+
+func writeFailures(b *bytes.Buffer, accounts []model.AccountStatus) {
+	for _, st := range accounts {
+		if st.Error != "" {
+			fmt.Fprintf(b, "<p class=\"dh-alert dh-alert-problem\">"+msg.SyncFailedFor+"</p>\n\n",
+				Text(accountName(st)), accountAnchor(st, msg.AccountDetails))
+		}
+	}
+}
+
+// DisplayName zeigt einen Namen in Unicode, soweit domainname die Zeichen
+// zulässt; sonst bleibt er in Punycode.
+func DisplayName(ascii string) string { return domainname.ToUnicode(ascii) }
+
+// domainStatus ist der Status vom Registrar oder, wenn er fehlt, aus RDAP,
+// mit der Quelle eines ergänzten Werts.
+func domainStatus(d model.Domain) (string, model.Source) {
+	if d.Status == "" && d.RDAP != nil && len(d.RDAP.Status) > 0 {
+		return strings.Join(d.RDAP.Status, ", "), model.SourceRDAP
+	}
+	return d.Status, d.FilledBy(model.FieldStatus)
+}
+
+// filledMark kennzeichnet einen vorhandenen Wert, den nicht der Registrar
+// geliefert hat; die Erklärung steht im Tooltip.
+func filledMark(present bool, src model.Source) string {
+	if !present || src != model.SourceRDAP {
+		return ""
+	}
+	return " <span class=\"dh-from\" title=\"" + msg.FromRDAPTitle + "\">" + msg.FromRDAP + "</span>"
+}
+
+// sourceText sagt, woher die Daten einer Zeile stammen.
+func sourceText(d model.Domain) string {
+	switch d.Source {
+	case model.SourceRegistrar:
+		return msg.SourceAPI
+	case model.SourceManual:
+		if d.RDAP != nil && d.RDAP.LastSuccess != nil {
+			return msg.SourceManualRDAP
+		}
+		return msg.SourceManual
+	}
+	return Text(string(d.Source))
+}
+
+func expirySource(src model.Source) string {
+	switch src {
+	case model.SourceRDAP:
+		return msg.ExpiryFromRDAP
+	case model.SourceManual:
+		return msg.ExpiryByHand
+	case model.SourceRegistrar:
+		return msg.ExpiryFromAPI
+	}
+	return ""
+}
+
+// Count liefert "1 domain" oder "n domains" für englische Nomen mit -s im
+// Plural. Für die Kommandozeile; die Seiten nutzen msg.Count.
+func Count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+func countDomains(n int) string  { return msg.Count(n, msg.Domain, msg.Domains) }
+func countDays(n int) string     { return msg.Count(n, msg.Day, msg.Days) }
+func countAccounts(n int) string { return msg.Count(n, msg.RegistrarAccount, msg.RegistrarAccnts) }
+
+func accountName(st model.AccountStatus) string {
+	return model.RegistrarAccount{ID: st.ID, Label: st.Label}.Name()
+}
+
+// accountLink ist HTML statt Markdown, damit der Link auch in den
+// HTML-Abschnitten funktioniert.
+func accountLink(st model.AccountStatus) string {
+	return accountAnchor(st, Text(accountName(st)))
+}
+
+// accountAnchor verlinkt label (schon maskiert) auf die Kontoseite, wenn die
+// ID als Seitenname taugt.
+func accountAnchor(st model.AccountStatus, label string) string {
+	if !accountID.MatchString(st.ID) {
+		return label
+	}
+	return fmt.Sprintf("<a href=\"?page=%s\">%s</a>", AccountPage(st.ID), label)
+}
+
+// accountRef verlinkt das Konto eines Datensatzes, wenn es bekannt ist.
+func accountRef(id string, accounts []model.AccountStatus) string {
+	if id == "" {
+		return "–"
+	}
+	if st, ok := findAccount(id, accounts); ok {
+		return accountLink(st)
+	}
+	return Text(id)
+}
+
+// accountLabel ist der Name des Kontos ohne Link, für Hinweistexte.
+func accountLabel(id string, accounts []model.AccountStatus) string {
+	if st, ok := findAccount(id, accounts); ok {
+		return Text(accountName(st))
+	}
+	return Text(id)
+}
+
+func findAccount(id string, accounts []model.AccountStatus) (model.AccountStatus, bool) {
+	for _, st := range accounts {
+		if st.ID == id {
+			return st, true
+		}
+	}
+	return model.AccountStatus{}, false
+}
+
+// accountOrigin sagt, ob das Konto aus config.json stammt oder erkannt wurde.
+// Daten älterer Versionen haben keine Herkunft; sie kamen aus config.json.
+func accountOrigin(st model.AccountStatus) string {
+	if st.Origin == model.OriginDetected {
+		return msg.OriginDetected
+	}
+	return msg.OriginConfig
+}
+
+func accountStatus(st model.AccountStatus) string {
+	if st.Error != "" {
+		return mark("problem", "✕", msg.Failed)
+	}
+	return msg.OK
+}
+
+func date(t *time.Time) string {
+	if t == nil {
+		return "–"
+	}
+	return t.UTC().Format(msg.DateLayout)
+}
+
+func dateTime(t *time.Time) string {
+	if t == nil || t.IsZero() {
+		return "–"
+	}
+	return t.UTC().Format(msg.DateTimeLayout)
+}
+
+// daysLeft hebt nur hervor, was Handlung braucht: abgelaufen und bald.
+func daysLeft(d model.Domain, now time.Time) string {
+	dl, ok := model.DeadlineFor(d, now)
+	switch {
+	case !ok:
+		return "–"
+	case dl.DaysLeft < 0:
+		return mark("problem", "✕", fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft)))
+	case dl.DaysLeft <= SoonDays:
+		return mark("soon", "▲", fmt.Sprintf(msg.Soon, countDays(dl.DaysLeft)))
+	}
+	return mono(fmt.Sprint(dl.DaysLeft))
+}
+
+func lockText(v *bool) string {
+	switch {
+	case v == nil:
+		return "–"
+	case *v:
+		return msg.Locked
+	}
+	return mark("problem", "✕", msg.Unlocked)
+}
+
+func yesNo(v *bool) string {
+	switch {
+	case v == nil:
+		return "–"
+	case *v:
+		return msg.Yes
+	}
+	return msg.No
+}
+
+// renewalCost ist der aktuelle Verlängerungspreis, von Hand eingetragen
+// oder von der Registrar-API.
+func renewalCost(d model.Domain) string {
+	p, ok := d.RenewalPrice()
+	if !ok {
+		return "–"
+	}
+	return Text(Money(p.Amount, p.Currency)) + vatNote(p.VAT)
+}
+
+// vatNote markiert Nettopreise; brutto ist der Standard und bleibt ohne Zusatz.
+func vatNote(v model.VAT) string {
+	if v == model.VATExcluded {
+		return msg.ExclVAT
+	}
+	return ""
+}
+
+// snapshotText ist ein Eintrag aus dem Preisverlauf mit Datum.
+func snapshotText(s *model.PriceSnapshot) string {
+	if s == nil {
+		return "–"
+	}
+	price := mono(Text(Money(s.Amount, s.Currency)) + vatNote(s.VAT))
+	if s.At.IsZero() {
+		return price
+	}
+	return fmt.Sprintf(msg.PriceOn, price, mono(date(&s.At)))
+}
+
+func domainCell(d model.Domain) string {
+	return "<span class=\"dh-domain\">" + Text(DisplayName(d.Name)) + "</span>"
+}
+
+func statusCode(status string) string {
+	if status == "" {
+		return "–"
+	}
+	return mono(Text(status))
+}
+
+// mono setzt Daten (Domains, Daten, Zahlen, Codes) in Monospace; s muss
+// schon maskiert sein.
+func mono(s string) string {
+	if s == "–" {
+		return s
+	}
+	return "<span class=\"dh-mono\">" + s + "</span>"
+}
+
+// mark ist eine Statusmarke mit Zeichen und Wort, damit der Status nicht
+// nur an der Farbe hängt. role ist soon, problem oder tip.
+func mark(role, glyph, text string) string {
+	return fmt.Sprintf("<span class=\"dh-mark dh-mark-%s\"><span aria-hidden=\"true\">%s</span> %s</span>", role, glyph, text)
+}
+
+// Pages erzeugt alle Seiten, Schlüssel ist der Seitenname ohne .md.
+func Pages(ds model.Dataset, now time.Time) map[string][]byte {
+	pages := map[string][]byte{
+		PageOverview:   overview(ds, now),
+		PageDomains:    domainsPage(ds, now),
+		PageRegistrars: registrarsPage(ds, now),
+		PageDeadlines:  deadlines(ds, now),
+		PageManual:     manualPage(ds, now),
+		PageStats:      statsPage(ds, now),
+	}
+	for _, st := range ds.Accounts {
+		if accountID.MatchString(st.ID) {
+			pages[AccountPage(st.ID)] = accountPage(ds, st, now)
+		}
+	}
+	return pages
+}
+
+// AccountPage ist der Seitenname eines Kontos.
+func AccountPage(id string) string { return accountPagePrefix + id }

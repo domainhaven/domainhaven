@@ -1,0 +1,598 @@
+// Command domainhaven ist der Einstiegspunkt: Unterbefehle und Verdrahtung
+// aller Komponenten. Hier entstehen alle Abhängigkeiten; es gibt keinen
+// globalen Zustand außer den Build-Infos.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/domainhaven/domainhaven/accounts"
+	"github.com/domainhaven/domainhaven/audit"
+	"github.com/domainhaven/domainhaven/config"
+	"github.com/domainhaven/domainhaven/domainname"
+	"github.com/domainhaven/domainhaven/httpapi"
+	"github.com/domainhaven/domainhaven/model"
+	"github.com/domainhaven/domainhaven/rdap"
+	"github.com/domainhaven/domainhaven/refdata"
+	"github.com/domainhaven/domainhaven/registrar"
+	"github.com/domainhaven/domainhaven/registrar/inwx"
+	"github.com/domainhaven/domainhaven/registrar/ionos"
+	"github.com/domainhaven/domainhaven/registrar/manual"
+	"github.com/domainhaven/domainhaven/registrar/ovhcloud"
+	"github.com/domainhaven/domainhaven/render"
+	"github.com/domainhaven/domainhaven/secret"
+	"github.com/domainhaven/domainhaven/store"
+	dhsync "github.com/domainhaven/domainhaven/sync"
+	"github.com/domainhaven/domainhaven/web"
+)
+
+// Build-Infos, gesetzt per -ldflags "-X main.version=...".
+var (
+	version = "dev"
+	commit  = "unknown"
+	date    = "unknown"
+)
+
+// Referenzen der Zugangsdaten für die Oberfläche, jeweils auch mit _FILE.
+const (
+	envAuthUser     = config.EnvAuthUser
+	envAuthPassword = config.EnvAuthPassword
+)
+
+// pagesDir ist das Verzeichnis der erzeugten Seiten im Datenverzeichnis.
+const pagesDir = "pages"
+
+// Referenzdateien im Datenverzeichnis. Die Public Suffix List ändert sich
+// selten; publicsuffix.org bittet, sie nicht öfter als täglich zu laden.
+const (
+	cacheDirName      = "cache"
+	suffixListFile    = "public_suffix_list.dat"
+	suffixListHost    = "publicsuffix.org"
+	suffixListMaxAge  = 7 * 24 * time.Hour
+	suffixListMaxSize = 4 << 20
+)
+
+const usage = `Usage: domainhaven <command> [flags]
+
+Commands:
+  serve        run the web server and the sync scheduler (default command in the container)
+  sync         run one sync of all registrar accounts and exit
+  healthcheck  check that the local server answers on /healthz (container health check)
+  version      print version information
+`
+
+// env sind die Verbindungen zur Außenwelt; Tests ersetzen sie.
+type env struct {
+	getenv func(string) string
+	// environ listet alle Variablen für die Erkennung von Konten; nil heißt
+	// keine Erkennung
+	environ  func() []string
+	readFile func(string) ([]byte, error)
+	stdout   io.Writer
+	stderr   io.Writer
+	// registry ist optional; ohne sie gelten die eingebauten Adapter
+	registry *registrar.Registry
+	// listen ist optional; Tests erfahren darüber die Adresse
+	listen func(network, address string) (net.Listener, error)
+	now    func() time.Time
+	// http ist optional; Tests setzen einen Transport ohne Netz ein
+	http *registrar.HTTP
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], env{getenv: os.Getenv, environ: os.Environ, readFile: os.ReadFile, stdout: os.Stdout, stderr: os.Stderr})
+	stop()
+	os.Exit(code)
+}
+
+func run(ctx context.Context, args []string, e env) int {
+	if len(args) == 0 {
+		fmt.Fprint(e.stderr, usage)
+		return 2
+	}
+	switch args[0] {
+	case "serve":
+		if err := serve(ctx, args[1:], e); err != nil {
+			fmt.Fprintln(e.stderr, "domainhaven serve:", err)
+			return 1
+		}
+		return 0
+	case "sync":
+		return syncOnce(ctx, args[1:], e)
+	case "healthcheck":
+		if err := healthcheck(ctx, args[1:], e); err != nil {
+			fmt.Fprintln(e.stderr, "domainhaven healthcheck:", err)
+			return 1
+		}
+		return 0
+	case "version":
+		fmt.Fprintf(e.stdout, "domainhaven %s (commit %s, built %s)\n", version, commit, date)
+		return 0
+	case "-h", "--help", "help":
+		fmt.Fprint(e.stdout, usage)
+		return 0
+	}
+	fmt.Fprintf(e.stderr, "unknown command %q\n\n%s", args[0], usage)
+	return 2
+}
+
+// app sind die Teile, die serve und sync gemeinsam haben.
+type app struct {
+	cfg config.Config
+	// accounts sind die Konten aus config.json und die erkannten beim Start;
+	// cfg.Accounts bleibt bei denen aus config.json
+	accounts []model.RegistrarAccount
+	// accountSet sind dieselben Konten für Sync und Live-Abfrage; die
+	// Oberfläche ersetzt sie nach dem Speichern
+	accountSet *registrar.AccountSet
+	// detection sind die beim Start erkannten Konten; nach dem Speichern
+	// werden sie wieder mit config.json zusammengeführt
+	detection registrar.Detection
+	log       *slog.Logger
+	store     *store.JSONFile
+	repo      *dhsync.Repo
+	syncer    *dhsync.Syncer
+	domains   *manual.Service
+	secrets   secret.Backend
+}
+
+// setup liest Flags und Konfiguration und baut alle Komponenten. extra
+// registriert zusätzliche Flags eines Unterbefehls.
+func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, error) {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+	flags.SetOutput(e.stderr)
+	dataDirFlag := flags.String("data-dir", "", "data directory (env "+config.EnvDataDir+", default "+config.DefaultDataDir+")")
+	if extra != nil {
+		extra(flags)
+	}
+	if err := flags.Parse(args); err != nil {
+		return app{}, err
+	}
+
+	dataDir := config.DataDir(*dataDirFlag, e.getenv)
+	cfg, err := config.Load(dataDir, e.getenv, e.readFile)
+	if err != nil {
+		return app{}, fmt.Errorf("config: %w", err)
+	}
+	log := newLogger(e.stderr, cfg.LogFormat, cfg.LogLevel)
+
+	registry := e.registry
+	if registry == nil {
+		if registry, err = defaultRegistry(); err != nil {
+			return app{}, err
+		}
+	}
+	if err := registry.CheckAccounts(cfg.Accounts); err != nil {
+		return app{}, fmt.Errorf("config: %w", err)
+	}
+	// Die Umgebung eines Prozesses ändert sich nicht; einmal beim Start
+	// erkennen genügt. Dateien hinter _FILE liest jeder Sync neu.
+	var detection registrar.Detection
+	if e.environ != nil {
+		detection = registry.Detect(config.EnvPrefix, e.environ())
+	}
+	merged := detection.Merge(cfg.Accounts)
+	logDetection(log, merged)
+	accounts := merged.Accounts
+	if err := os.MkdirAll(dataDir, 0o750); err != nil {
+		return app{}, fmt.Errorf("data directory: %w", err)
+	}
+
+	now := e.now
+	if now == nil {
+		now = time.Now
+	}
+	httpClient := e.http
+	if httpClient == nil {
+		httpClient = registrar.NewHTTP()
+	}
+	cacheDir := filepath.Join(dataDir, cacheDirName)
+	secrets := secret.Env{Getenv: e.getenv, ReadFile: e.readFile}
+	deps := registrar.Deps{Secrets: secrets, HTTP: httpClient, Logger: log, Now: now, PricesWithVAT: cfg.PricesWithVAT}
+	st := store.NewJSONFile(dataDir)
+	repo := &dhsync.Repo{Store: st, Publisher: render.Renderer{Dir: filepath.Join(dataDir, pagesDir), Now: now, Logger: log},
+		RecordPriceChanges: cfg.PriceHistory, Now: now}
+	auditLog := audit.Slog{Logger: log}
+	accountSet := registrar.NewAccountSet(accounts)
+
+	var enricher *manual.Enricher
+	var rdapClient *rdap.Client
+	if cfg.RDAPEnabled {
+		rdapClient = rdap.New(rdap.Options{HTTP: httpClient, CacheDir: cacheDir, Logger: log, Now: now})
+		enricher = &manual.Enricher{RDAP: rdapClient, Now: now, Logger: log}
+	}
+	suffixes := refdata.New(refdata.Source{
+		Name:    "public suffix list",
+		URL:     domainname.SuffixListURL,
+		Path:    filepath.Join(cacheDir, suffixListFile),
+		MaxAge:  suffixListMaxAge,
+		MaxSize: suffixListMaxSize,
+	}, domainname.ParseSuffixList, httpClient.Client(suffixListHost), log, now)
+
+	syncer := &dhsync.Syncer{
+		Accounts: accountSet,
+		Registry: registry,
+		Deps:     deps,
+		Repo:     repo,
+		Audit:    auditLog,
+		Logger:   log,
+		Now:      now,
+	}
+	// Ein nil-Zeiger in einem Interface wäre nicht nil; deshalb nur bei Bedarf setzen
+	if enricher != nil {
+		syncer.Manual = enricher
+		syncer.Fill = rdapClient
+	}
+	return app{
+		cfg:        cfg,
+		accounts:   accounts,
+		accountSet: accountSet,
+		detection:  detection,
+		log:        log,
+		store:      st,
+		repo:       repo,
+		secrets:    secrets,
+		syncer:     syncer,
+		domains: &manual.Service{
+			Suffixes: suffixes,
+			Enricher: enricher,
+			Accounts: accountSet,
+			Registry: registry,
+			Deps:     deps,
+			Repo:     repo,
+			Audit:    auditLog,
+			Now:      now,
+		},
+	}, nil
+}
+
+// newLogger schreibt nach w, im Container stderr: Docker sammelt stdout und
+// stderr, das Image schreibt keine Logdateien.
+func newLogger(w io.Writer, format config.LogFormat, level slog.Level) *slog.Logger {
+	opts := &slog.HandlerOptions{Level: level}
+	if format == config.LogFormatJSON {
+		return slog.New(slog.NewJSONHandler(w, opts))
+	}
+	return slog.New(slog.NewTextHandler(w, opts))
+}
+
+// logStartup fasst beim Start zusammen, womit serve läuft: ohne Geheimnisse,
+// die Konten nur mit ID, Adapter und Endpunkt.
+func logStartup(log *slog.Logger, cfg config.Config, accounts []model.RegistrarAccount, addr string, syncOn bool, getenv func(string) string) {
+	log.Info("starting", "version", version, "commit", commit, "addr", addr, "data_dir", cfg.DataDir,
+		"auth", string(cfg.Auth), "accounts", len(accounts), "sync", syncOn,
+		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT,
+		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat))
+	for _, a := range accounts {
+		endpoint := a.Endpoint
+		if endpoint == "" {
+			endpoint = "default"
+		}
+		log.Info("account configured", "account", a.ID, "adapter", a.Adapter, "endpoint", endpoint, "origin", string(a.Origin))
+	}
+	if len(accounts) == 0 && syncOn {
+		log.Info("no registrar accounts configured; set credential variables such as " +
+			config.EnvPrefix + "INWX_MAIN_USER and " + config.EnvPrefix + "INWX_MAIN_PASSWORD, " +
+			"or add accounts on the registrars page or to config.json in the data directory")
+	}
+	if cfg.Auth == config.AuthNone {
+		log.Warn("AUTHENTICATION IS OFF: anyone who can reach this address can use the UI and the API; "+
+			"use this only for local development or behind a reverse proxy that handles authentication",
+			"addr", addr, "env", config.EnvAuth+"="+string(config.AuthNone))
+	}
+	if log.Enabled(context.Background(), slog.LevelDebug) {
+		logEffectiveConfig(log, cfg, accounts, getenv)
+	}
+}
+
+// logDetection meldet die aus der Umgebung erkannten Konten, nur mit Namen
+// von Variablen. Unvollständige Sets bleiben Konten: ihr Sync scheitert mit
+// dem fehlenden Namen, damit die Lücke auch auf der Registrars-Seite steht.
+func logDetection(log *slog.Logger, m registrar.Merged) {
+	for _, set := range m.Detected {
+		log.Info("account detected from environment", "account", set.Account.ID, "adapter", set.Account.Adapter,
+			"variables", strings.Join(set.Found, ","))
+		if !set.Complete() {
+			missing := make([]string, len(set.Missing))
+			for i, ref := range set.Missing {
+				missing[i] = ref + " or " + ref + "_FILE"
+			}
+			log.Warn("incomplete credentials; the account fails at every sync until they are set",
+				"account", set.Account.ID, "adapter", set.Account.Adapter, "missing", strings.Join(missing, ", "))
+		}
+	}
+	for _, s := range m.Skipped {
+		log.Info("detected credentials ignored; config.json takes precedence", "account", s.Set.Account.ID,
+			"config_account", s.ConfigID, "reason", s.Reason)
+	}
+	for _, name := range m.Unrecognised {
+		log.Warn("variable not recognised as registrar credentials; check the name",
+			"variable", name, "expected", config.EnvPrefix+"<ADAPTER>_<NAME>_<SECRET>, see README.md")
+	}
+}
+
+// logEffectiveConfig zeigt auf DEBUG die geltenden Einstellungen. Von
+// Geheimnissen steht nur da, ob und woher sie gesetzt sind, nie der Wert;
+// Dateien hinter _FILE werden dafür nicht gelesen.
+func logEffectiveConfig(log *slog.Logger, cfg config.Config, accounts []model.RegistrarAccount, getenv func(string) string) {
+	log.Debug("effective config", "listen_addr", cfg.ListenAddr, "data_dir", cfg.DataDir,
+		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT, "auth", string(cfg.Auth),
+		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat),
+		slog.Group("auth_secrets", "user", secretSource(getenv, envAuthUser), "password", secretSource(getenv, envAuthPassword)))
+	for _, a := range accounts {
+		secrets := make([]any, 0, 2*len(a.Secrets))
+		for _, name := range slices.Sorted(maps.Keys(a.Secrets)) {
+			secrets = append(secrets, name, secretSource(getenv, a.Secrets[name]))
+		}
+		log.Debug("effective account config", "account", a.ID, "adapter", a.Adapter, "endpoint", a.Endpoint,
+			"label", a.Label, "origin", string(a.Origin), slog.Group("secrets", secrets...))
+	}
+}
+
+// secretSource sagt, ob die Referenz ref gesetzt ist und woher, in derselben
+// Reihenfolge wie secret.Env: zuerst REF_FILE, dann REF. Der Wert selbst
+// kommt nie vor.
+func secretSource(getenv func(string) string, ref string) string {
+	switch {
+	case strings.TrimSpace(getenv(ref+"_FILE")) != "":
+		return "set via " + ref + "_FILE"
+	case getenv(ref) != "":
+		return "set via " + ref
+	}
+	return "not set (" + ref + " or " + ref + "_FILE)"
+}
+
+// adapterSpecs sind die Adapter, die das Formular auf der Seite Registrars
+// anbietet, in der Reihenfolge der Auswahl.
+func adapterSpecs() []registrar.Spec {
+	return []registrar.Spec{inwx.Spec, ionos.Spec, ovhcloud.Spec, registrar.ManualSpec}
+}
+
+func defaultRegistry() (*registrar.Registry, error) {
+	r := registrar.NewRegistry()
+	if err := inwx.Register(r); err != nil {
+		return nil, err
+	}
+	if err := ionos.Register(r); err != nil {
+		return nil, err
+	}
+	if err := ovhcloud.Register(r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// syncOnce führt einen Sync aus. Der Exit-Code ist 1, wenn ein Konto oder
+// das Schreiben der Dateien fehlgeschlagen ist.
+func syncOnce(ctx context.Context, args []string, e env) int {
+	a, err := setup("sync", args, e, nil)
+	if err != nil {
+		fmt.Fprintln(e.stderr, "domainhaven sync:", err)
+		return 1
+	}
+	res, err := a.syncer.Run(ctx)
+	for _, st := range res.Accounts {
+		if st.Error != "" {
+			fmt.Fprintf(e.stdout, "%s: failed: %s\n", st.ID, st.Error)
+		} else {
+			fmt.Fprintf(e.stdout, "%s: %s\n", st.ID, render.Count(st.Domains, "domain"))
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(e.stderr, "domainhaven sync:", err)
+		return 1
+	}
+	fmt.Fprintf(e.stdout, "%s, %d of %d accounts failed\n", render.Count(res.Domains, "domain"), res.Failed(), len(res.Accounts))
+	if res.Failed() > 0 {
+		return 1
+	}
+	return 0
+}
+
+func serve(ctx context.Context, args []string, e env) error {
+	var noSync *bool
+	a, err := setup("serve", args, e, func(f *flag.FlagSet) {
+		noSync = f.Bool("no-sync", false, "do not sync; serve the pages rendered from domains.json (for example for a preview)")
+	})
+	if err != nil {
+		return err
+	}
+	auth, err := newAuth(ctx, a.cfg.Auth, a.secrets)
+	if err != nil {
+		return err
+	}
+	ui := web.FS()
+	if a.cfg.Auth == config.AuthNone {
+		if ui, err = web.WithHeaderNote(ui, render.AuthOffNote()); err != nil {
+			return err
+		}
+	}
+
+	// os.Root hält Zugriffe im Datenverzeichnis, auch bei Symlinks nach außen
+	root, err := os.OpenRoot(a.cfg.DataDir)
+	if err != nil {
+		return fmt.Errorf("data directory: %w", err)
+	}
+	defer root.Close()
+	pages, err := fs.Sub(root.FS(), pagesDir)
+	if err != nil {
+		return fmt.Errorf("pages directory: %w", err)
+	}
+
+	opts := httpapi.Options{
+		Store:   a.store,
+		Auth:    auth,
+		UI:      ui,
+		Pages:   pages,
+		Domains: a.domains,
+		Logger:  a.log,
+	}
+	accountsService := &accounts.Service{
+		DataDir:  a.cfg.DataDir,
+		ReadFile: e.readFile,
+		Getenv:   e.getenv,
+		Specs:    adapterSpecs(),
+		Accounts: a.accountSet,
+		// Erkannte Konten bleiben nach dem Speichern erhalten, solange
+		// config.json sie nicht übernimmt
+		Merge: func(configured []model.RegistrarAccount) []model.RegistrarAccount {
+			return a.detection.Merge(configured).Accounts
+		},
+		Audit: audit.Slog{Logger: a.log},
+		Now:   e.now,
+	}
+	var scheduler *dhsync.Scheduler
+	if *noSync {
+		// Ohne Sync die Seiten einmal aus domains.json erzeugen, etwa für eine Vorschau
+		if err := a.repo.Republish(ctx); err != nil {
+			return fmt.Errorf("render pages: %w", err)
+		}
+	} else {
+		// Die Seiten gleich aus domains.json erzeugen, damit die Seite Registrars
+		// mit dem Formular schon da ist, bevor der erste Sync fertig ist
+		if err := a.repo.Republish(ctx); err != nil {
+			a.log.Warn("render pages before the first sync", "err", err)
+		}
+		scheduler = dhsync.NewScheduler(a.syncer, a.cfg.SyncInterval, a.log)
+		opts.Sync = scheduler
+		accountsService.Sync = scheduler
+	}
+	opts.Accounts = accountsService
+	handler, err := httpapi.NewHandler(opts)
+	if err != nil {
+		return err
+	}
+
+	listen := e.listen
+	if listen == nil {
+		listen = net.Listen
+	}
+	ln, err := listen("tcp", a.cfg.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+
+	logStartup(a.log, a.cfg, a.accounts, ln.Addr().String(), scheduler != nil, e.getenv)
+	waitShutdownLog := logShutdown(ctx, a.log)
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var wg sync.WaitGroup
+	if scheduler != nil {
+		wg.Go(func() { scheduler.Run(ctx) })
+	}
+
+	err = httpapi.Serve(ctx, httpapi.NewServer(handler, a.log), ln)
+	// Ein laufender Sync bricht mit dem Kontext ab; erst danach endet serve
+	cancel()
+	wg.Wait()
+	waitShutdownLog()
+	if err != nil {
+		a.log.Error("stopped with an error", "err", err)
+		return err
+	}
+	a.log.Info("stopped")
+	return nil
+}
+
+// logShutdown loggt, sobald ctx endet, etwa durch SIGTERM von docker stop.
+// Docker wartet danach 10 s bis SIGKILL; die Zeile zeigt, dass das Signal
+// angekommen ist. Die gelieferte Funktion wartet, bis die Zeile geschrieben
+// ist, falls sie schon läuft, damit nach serve nichts mehr ins Log schreibt.
+func logShutdown(ctx context.Context, log *slog.Logger) (wait func()) {
+	logged := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(logged)
+		log.Info("shutting down", "reason", context.Cause(ctx).Error(), "timeout", httpapi.ShutdownTimeout.String())
+	})
+	return func() {
+		if !stop() {
+			<-logged
+		}
+	}
+}
+
+// newAuth baut die Anmeldung. Ohne Anmeldung dürfen keine Zugangsdaten
+// gesetzt sein: wer sie setzt, erwartet, dass sie gelten.
+func newAuth(ctx context.Context, mode config.AuthMode, secrets secret.Backend) (httpapi.Authenticator, error) {
+	if mode == config.AuthNone {
+		for _, ref := range []string{envAuthUser, envAuthPassword} {
+			if _, err := secrets.Lookup(ctx, ref); !errors.Is(err, secret.ErrNotFound) {
+				return nil, fmt.Errorf("%s=%s, but %s or %s_FILE is set; unset it or remove %s",
+					config.EnvAuth, config.AuthNone, ref, ref, config.EnvAuth)
+			}
+		}
+		return httpapi.NoAuth{}, nil
+	}
+	user, userErr := secrets.Lookup(ctx, envAuthUser)
+	password, passwordErr := secrets.Lookup(ctx, envAuthPassword)
+	if err := errors.Join(userErr, passwordErr); err != nil {
+		return nil, fmt.Errorf("basic auth credentials are required: %w", err)
+	}
+	return httpapi.NewBasicAuth(httpapi.Credentials{User: user.Reveal(), Password: password})
+}
+
+// healthTimeout begrenzt die Prüfung, damit sie vor dem Timeout von Docker endet.
+const healthTimeout = 3 * time.Second
+
+// healthcheck ruft /healthz des lokalen Servers auf. Das Image enthält weder
+// Shell noch curl; der Container prüft sich deshalb mit dem eigenen Binary.
+// Die Adresse kommt aus derselben Konfiguration wie bei serve.
+func healthcheck(ctx context.Context, args []string, e env) error {
+	flags := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
+	flags.SetOutput(e.stderr)
+	dataDirFlag := flags.String("data-dir", "", "data directory (env "+config.EnvDataDir+", default "+config.DefaultDataDir+")")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(config.DataDir(*dataDirFlag, e.getenv), e.getenv, e.readFile)
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	host, port, err := net.SplitHostPort(cfg.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("listen address: %w", err)
+	}
+	// Lauscht der Server auf allen Adressen, ist er über Loopback erreichbar
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		host = "127.0.0.1"
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	// Ohne Proxy aus der Umgebung: geprüft wird der eigene Server
+	client := &http.Client{Transport: &http.Transport{Proxy: nil}}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<10))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status %s", resp.Status)
+	}
+	fmt.Fprintln(e.stdout, "ok")
+	return nil
+}

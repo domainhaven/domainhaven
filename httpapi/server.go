@@ -1,0 +1,214 @@
+// Package httpapi enthält die HTTP-Routen, Basic Auth und die Sicherheits-Header.
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/domainhaven/domainhaven/store"
+)
+
+// Options sind die Abhängigkeiten des Handlers.
+type Options struct {
+	Store store.Store
+	Auth  Authenticator
+	UI    fs.FS
+	Pages fs.FS       // optional: generierte Seiten aus dem Datenverzeichnis
+	Sync  SyncTrigger // optional: ohne Scheduler gibt es POST /api/sync nicht
+	// Domains ist optional: ohne ihn gibt es die POST-Routen für Domains nicht
+	Domains Domains
+	// Accounts ist optional: ohne ihn gibt es die Routen für Konten nicht
+	Accounts Accounts
+	Logger   *slog.Logger
+}
+
+// NewHandler baut alle Routen. Bis auf /healthz prüft o.Auth jede Route; mit
+// NoAuth bleiben Sicherheits-Header und der Schutz vor fremden Ursprüngen.
+func NewHandler(o Options) (http.Handler, error) {
+	if o.Store == nil || o.Auth == nil || o.UI == nil || o.Logger == nil {
+		return nil, errors.New("httpapi: store, auth, ui and logger are required")
+	}
+
+	protected := http.NewServeMux()
+	protected.Handle("GET /api/domains", listDomains(o.Store, o.Logger))
+	protected.Handle("GET /", staticFiles(o.UI, o.Pages))
+	if o.Sync != nil {
+		protected.Handle("POST /api/sync", triggerSync(o.Sync, o.Logger))
+	}
+	if o.Domains != nil {
+		protected.Handle("POST /api/domains/lookup", lookupDomain(o.Domains, o.Logger))
+		protected.Handle("POST /api/domains", addDomain(o.Domains, o.Logger))
+	}
+	if o.Accounts != nil {
+		protected.Handle("GET /api/accounts", listAccounts(o.Accounts))
+		protected.Handle("POST /api/accounts", createAccount(o.Accounts, o.Logger))
+		protected.Handle("POST /api/accounts/{id}", updateAccount(o.Accounts, o.Logger))
+		protected.Handle("POST /api/accounts/{id}/delete", removeAccount(o.Accounts, o.Logger))
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+HealthPath, healthz)
+	// Basic Auth schickt der Browser auch bei Anfragen fremder Seiten mit; deshalb
+	// lehnt CrossOriginProtection POST von fremden Ursprüngen ab (CSRF)
+	mux.Handle("/", requireAuth(o.Auth, o.Logger, http.NewCrossOriginProtection().Handler(protected)))
+	return accessLog(o.Logger, securityHeaders(mux)), nil
+}
+
+// HealthPath fragt die Container-Laufzeit alle paar Sekunden ab.
+const HealthPath = "/healthz"
+
+// accessLog schreibt eine Zeile pro Anfrage: Methode, Pfad, Status, Bytes,
+// Dauer und Gegenstelle. Query, Header und Body nie, damit weder Zugangsdaten
+// noch Parameter ins Log gelangen. /healthz steht nur auf DEBUG im Log,
+// sonst füllt der Health Check von Docker das Log.
+func accessLog(log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
+
+		level := slog.LevelInfo
+		if r.URL.Path == HealthPath {
+			level = slog.LevelDebug
+		}
+		if !log.Enabled(r.Context(), level) {
+			return
+		}
+		attrs := []slog.Attr{
+			slog.String("method", r.Method),
+			slog.String("path", r.URL.Path),
+			slog.Int("status", rec.statusCode()),
+			slog.Int64("bytes", rec.bytes),
+			slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
+			slog.String("remote", r.RemoteAddr),
+		}
+		if log.Enabled(r.Context(), slog.LevelDebug) {
+			attrs = append(attrs, requestDetails(r)...)
+		}
+		log.LogAttrs(r.Context(), level, "http request", attrs...)
+	})
+}
+
+// requestDetails sind die Angaben, die erst auf DEBUG ins Log kommen. Von
+// den Headern stehen nur die Namen da, nie die Werte, also weder
+// Authorization noch Cookie; der User-Agent ist der einzige Wert.
+func requestDetails(r *http.Request) []slog.Attr {
+	names := slices.Sorted(maps.Keys(r.Header))
+	return []slog.Attr{
+		slog.String("proto", r.Proto),
+		slog.Int64("request_bytes", r.ContentLength),
+		slog.String("user_agent", r.UserAgent()),
+		slog.Any("header_names", names),
+		slog.Bool("query", r.URL.RawQuery != ""),
+	}
+}
+
+// statusRecorder merkt sich Status und Länge der Antwort.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	if s.status == 0 {
+		s.status = code
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	n, err := s.ResponseWriter.Write(b)
+	s.bytes += int64(n)
+	return n, err
+}
+
+// Unwrap gibt http.ResponseController den ursprünglichen Writer.
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+func (s *statusRecorder) statusCode() int {
+	if s.status == 0 {
+		return http.StatusOK
+	}
+	return s.status
+}
+
+func healthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte("ok\n"))
+}
+
+func listDomains(s store.Store, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ds, err := s.Load(r.Context())
+		if err != nil {
+			// Details nur ins Log, nicht in die Antwort
+			log.Error("load domains", "err", err)
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if err := json.NewEncoder(w).Encode(ds); err != nil {
+			log.Warn("write domains response", "err", err)
+		}
+	})
+}
+
+// Timeouts des HTTP-Servers.
+const (
+	ReadHeaderTimeout = 5 * time.Second
+	ReadTimeout       = 15 * time.Second
+	WriteTimeout      = 30 * time.Second
+	IdleTimeout       = 60 * time.Second
+	ShutdownTimeout   = 10 * time.Second
+	MaxHeaderBytes    = 16 << 10
+)
+
+// NewServer liefert einen http.Server mit Timeouts.
+func NewServer(h http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: ReadHeaderTimeout,
+		ReadTimeout:       ReadTimeout,
+		WriteTimeout:      WriteTimeout,
+		IdleTimeout:       IdleTimeout,
+		MaxHeaderBytes:    MaxHeaderBytes,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+}
+
+// Serve bedient ln, bis ctx endet, und fährt den Server dann geordnet herunter.
+func Serve(ctx context.Context, srv *http.Server, ln net.Listener) error {
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+  <title id="t">DomainHaven</title>
+  <!-- Bildmarke: ein D als Hafenbecken, unten die Mole, oben das Leuchtfeuer an der Einfahrt -->
+  <rect width="64" height="64" rx="14" fill="#0B2A3C"/>
+  <path d="M20 47 V17 H32 A15 15 0 0 1 45 39.5" fill="none" stroke="#F6F4EF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M20 47 H31" fill="none" stroke="#4FB8C1" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="45" cy="39.5" r="4.5" fill="#E8A33D"/>
+</svg>

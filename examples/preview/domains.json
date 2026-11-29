@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "domains": [
+    {
+      "name": "beispiel.de",
+      "account": "Hetzner",
+      "expires": "2026-12-20T00:00:00Z",
+      "cost": {
+        "renewal": "9.90",
+        "currency": "EUR"
+      },
+      "source": "manual",
+      "fetched_at": "2026-11-01T10:00:00Z",
+      "notes": "Renewal date from the Hetzner invoice",
+      "rdap": {
+        "checked_at": "2026-11-28T06:00:00Z",
+        "error": "the registry of this top-level domain offers no RDAP service"
+      }
+    },
+    {
+      "name": "beispiel.eu",
+      "account": "Hetzner",
+      "source": "manual",
+      "fetched_at": "2026-11-01T10:05:00Z",
+      "rdap": {
+        "checked_at": "2026-11-28T06:00:00Z",
+        "error": "the registry of this top-level domain offers no RDAP service"
+      }
+    },
+    {
+      "name": "example.com",
+      "account": "inwx-demo",
+      "status": "OK",
+      "locked": true,
+      "expires": "2027-08-13T04:00:00Z",
+      "created": "1995-08-14T04:00:00Z",
+      "auto_renew": true,
+      "source": "registrar",
+      "fetched_at": "2026-11-28T06:00:00Z"
+    },
+    {
+      "name": "example.net",
+      "account": "inwx-demo",
+      "status": "OK",
+      "locked": false,
+      "expires": "2026-12-12T05:00:00Z",
+      "created": "1995-08-14T04:00:00Z",
+      "auto_renew": false,
+      "source": "registrar",
+      "fetched_at": "2026-11-28T06:00:00Z"
+    },
+    {
+      "name": "example.org",
+      "account": "Hetzner",
+      "cost": {
+        "renewal": "14.50",
+        "currency": "EUR"
+      },
+      "source": "manual",
+      "fetched_at": "2026-11-01T10:10:00Z",
+      "rdap": {
+        "registrar": "Example Registrar GmbH",
+        "status": [
+          "client transfer prohibited"
+        ],
+        "nameservers": [
+          "ns1.example.net",
+          "ns2.example.net"
+        ],
+        "registered": "1995-08-31T04:00:00Z",
+        "expires": "2027-02-10T04:00:00Z",
+        "last_changed": "2026-02-11T09:15:00Z",
+        "server": "rdap.example.net",
+        "checked_at": "2026-11-28T06:00:00Z",
+        "last_success": "2026-11-28T06:00:00Z"
+      }
+    },
+    {
+      "name": "xn--bcher-beispiel-gsb.de",
+      "account": "inwx-demo",
+      "status": "OK",
+      "locked": true,
+      "expires": "2027-04-30T00:00:00Z",
+      "created": "2019-04-30T00:00:00Z",
+      "auto_renew": true,
+      "source": "registrar",
+      "fetched_at": "2026-11-28T06:00:00Z"
+    },
+    {
+      "name": "xn--strae-beispiel-3fb.de",
+      "account": "inwx-demo",
+      "status": "OK",
+      "locked": true,
+      "expires": "2027-06-01T00:00:00Z",
+      "auto_renew": true,
+      "source": "registrar",
+      "fetched_at": "2026-11-28T06:00:00Z"
+    },
+    {
+      "name": "demo-blog.example",
+      "account": "ionos-demo",
+      "status": "ACTIVE, TRANSFER_OUT_IN_PROGRESS",
+      "locked": false,
+      "expires": "2027-01-15T00:00:00Z",
+      "auto_renew": false,
+      "source": "registrar",
+      "fetched_at": "2026-11-28T06:00:00Z"
+    },
+    {
+      "name": "demo-shop.example",
+      "account": "ionos-demo",
+      "status": "ACTIVE",
+      "locked": true,
+      "expires": "2027-03-21T10:00:00Z",
+      "auto_renew": true,
+      "source": "registrar",
+      "fetched_at": "2026-11-28T06:00:00Z"
+    },
+    {
+      "name": "demo-archive.example",
+      "account": "ovhcloud-demo",
+      "status": "expired, suspended",
+      "expires": "2026-11-20T00:00:00Z",
+      "source": "registrar",
+      "fetched_at": "2026-11-28T06:00:00Z"
+    },
+    {
+      "name": "demo-mail.example",
+      "account": "ovhcloud-demo",
+      "status": "ok",
+      "locked": true,
+      "expires": "2027-02-02T00:00:00Z",
+      "auto_renew": true,
+      "source": "registrar",
+      "fetched_at": "2026-11-28T06:00:00Z"
+    }
+  ],
+  "accounts": [
+    {
+      "id": "inwx-demo",
+      "adapter": "inwx",
+      "label": "INWX (demo)",
+      "last_attempt": "2026-11-28T06:00:00Z",
+      "last_success": "2026-11-28T06:00:00Z",
+      "domains": 4
+    },
+    {
+      "id": "ionos-demo",
+      "adapter": "ionos",
+      "label": "IONOS (demo)",
+      "last_attempt": "2026-11-28T06:00:00Z",
+      "last_success": "2026-11-28T06:00:00Z",
+      "domains": 2
+    },
+    {
+      "id": "ovhcloud-demo",
+      "adapter": "ovhcloud",
+      "label": "OVHcloud (demo)",
+      "last_attempt": "2026-11-28T06:00:00Z",
+      "last_success": "2026-11-28T06:00:00Z",
+      "domains": 2
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "contactOwner": {"id": "fixture-owner-id"},
+  "domain": "example.net",
+  "expirationDate": "not a date",
+  "renewalState": "unpaid",
+  "serviceId": 1000003,
+  "state": "expired",
+  "suspensionState": "suspended",
+  "transferLockStatus": "locking",
+  "whoisOwner": "fixture-owner-id"
+}

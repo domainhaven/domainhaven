@@ -1,0 +1,382 @@
+// Package sync holt die Domains aller Registrar-Konten, führt sie mit den
+// übrigen Datensätzen zusammen und schreibt domains.json. Der Scheduler
+// startet Syncs in festem Abstand und auf Anfrage, nie zwei gleichzeitig.
+package sync
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/domainhaven/domainhaven/audit"
+	"github.com/domainhaven/domainhaven/model"
+	"github.com/domainhaven/domainhaven/registrar"
+	"github.com/domainhaven/domainhaven/secret"
+)
+
+// DefaultAccountTimeout begrenzt die Zeit für ein Konto, damit ein hängender
+// Registrar die anderen nicht blockiert.
+const DefaultAccountTimeout = 2 * time.Minute
+
+// maxErrorLength hält Fehlermeldungen in domains.json und den Seiten kurz.
+const maxErrorLength = 500
+
+// Job ist eine Aufgabe, die der Scheduler ausführt.
+type Job interface {
+	Run(ctx context.Context) (Result, error)
+}
+
+// Publisher erzeugt nach einem Sync die Ansichten, etwa die Markdown-Seiten.
+type Publisher interface {
+	Publish(ctx context.Context, ds model.Dataset) error
+}
+
+// Result fasst einen Sync-Lauf zusammen.
+type Result struct {
+	Started  time.Time
+	Finished time.Time
+	Accounts []model.AccountStatus
+	Domains  int
+}
+
+// Failed zählt die Konten, deren Abruf fehlgeschlagen ist.
+func (r Result) Failed() int {
+	n := 0
+	for _, a := range r.Accounts {
+		if a.Error != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// Enricher ergänzt Domains ohne Registrar-API, etwa um RDAP-Daten. Enrich
+// liefert die neuen RDAP-Daten einer Domain; bei einem Fehler die alten mit
+// dem Grund in Error.
+type Enricher interface {
+	Enrich(ctx context.Context, d model.Domain) *model.RDAPInfo
+}
+
+// Syncer ist der Sync aller konfigurierten Konten. Er ist idempotent: Mit
+// denselben Registrar-Daten und derselben Uhrzeit entsteht dieselbe Datei.
+type Syncer struct {
+	// Accounts liefert die Konten bei jedem Lauf neu, damit Änderungen aus der
+	// Oberfläche ohne Neustart gelten
+	Accounts registrar.AccountLister
+	Registry *registrar.Registry
+	Deps     registrar.Deps
+	Repo     *Repo
+	Manual   Enricher // optional: ohne ihn bleiben manuelle Domains unverändert
+	// Fill ergänzt bei Registrar-Domains leere Felder aus RDAP; optional
+	Fill RDAPLookup
+	// FillTTL ist das Alter, ab dem ergänzte Felder außer dem
+	// Registrierungsdatum neu abgefragt werden; null heißt DefaultFillTTL
+	FillTTL time.Duration
+	// FillTimeout begrenzt eine Abfrage; null heißt DefaultFillTimeout
+	FillTimeout    time.Duration
+	Audit          audit.Emitter
+	Logger         *slog.Logger
+	Now            func() time.Time
+	AccountTimeout time.Duration
+}
+
+// accountResult ist das Ergebnis eines Kontos vor dem Zusammenführen.
+type accountResult struct {
+	status  model.AccountStatus
+	domains []model.Domain
+	failed  bool
+}
+
+// Run führt einen Sync aus. Ein fehlgeschlagenes Konto bricht den Lauf nicht
+// ab: Sein Fehler steht im Status, seine Domains aus dem letzten Erfolg
+// bleiben erhalten. Ein Fehler kommt nur zurück, wenn domains.json oder die
+// Seiten nicht geschrieben werden konnten.
+//
+// Die Registrare und RDAP werden ohne Sperre abgefragt; erst das
+// Zusammenführen geschieht in Repo.Update mit dem dann aktuellen Bestand,
+// damit eine währenddessen hinzugefügte Domain erhalten bleibt.
+func (s *Syncer) Run(ctx context.Context) (Result, error) {
+	now := s.now()
+	res := Result{Started: now}
+
+	prev, err := s.Repo.Load(ctx)
+	if err != nil {
+		s.emit(ctx, audit.Event{Time: now, Action: "sync.run", Outcome: audit.OutcomeFailure, Detail: map[string]any{"error": err.Error()}})
+		return res, fmt.Errorf("load previous data: %w", err)
+	}
+	prevStatus := make(map[string]model.AccountStatus, len(prev.Accounts))
+	for _, st := range prev.Accounts {
+		prevStatus[st.ID] = st
+	}
+
+	var accounts []model.RegistrarAccount
+	if s.Accounts != nil {
+		accounts = s.Accounts.List()
+	}
+	results := make([]accountResult, 0, len(accounts))
+	for _, account := range accounts {
+		// Konten ohne API haben nichts abzurufen; ihre Domains sind manuell
+		if !registrar.HasAPI(account) {
+			continue
+		}
+		// Die Dauer misst die echte Uhr, nicht s.Now: sie steht nur im Log
+		started := time.Now()
+		fetched, err := s.fetch(ctx, account)
+		duration := durationMillis(time.Since(started))
+		st := model.AccountStatus{ID: account.ID, Adapter: account.Adapter, Label: account.Label, Origin: account.Origin, LastAttempt: now}
+		if err != nil {
+			st.Error = shorten(err.Error())
+			st.LastSuccess = prevStatus[account.ID].LastSuccess
+			s.emit(ctx, audit.Event{Time: now, Action: "sync.account", Outcome: audit.OutcomeFailure, Account: account.ID, Detail: map[string]any{"error": st.Error}})
+			s.logger().Warn("account sync failed", "account", account.ID, "adapter", account.Adapter,
+				"duration_ms", duration, "err", st.Error, "hint", FailureHint(err))
+		} else {
+			success := now
+			st.LastSuccess = &success
+			s.emit(ctx, audit.Event{Time: now, Action: "sync.account", Outcome: audit.OutcomeSuccess, Account: account.ID, Detail: map[string]any{"domains": len(fetched)}})
+			s.logger().Info("account synced", "account", account.ID, "adapter", account.Adapter,
+				"domains", len(fetched), "duration_ms", duration)
+		}
+		results = append(results, accountResult{status: st, domains: fetched, failed: err != nil})
+	}
+	s.fillFromRDAP(ctx, results, prev.Domains, now)
+	// Erst nach dem Ergänzen vergleichen, sonst gälte jedes ergänzte Feld als geändert
+	for _, r := range results {
+		if !r.failed {
+			s.logDomainChanges(ctx, r.status.ID, previousDomains(prev.Domains, r.status.ID), r.domains)
+		}
+	}
+	rdap := s.enrichManual(ctx, prev.Domains, now)
+
+	ds, err := s.Repo.Update(ctx, func(cur *model.Dataset) error {
+		// Datensätze, die nicht von einem Registrar-Adapter stammen (z. B. manuelle), bleiben stehen
+		var domains []model.Domain
+		for _, d := range cur.Domains {
+			if d.Source == model.SourceRegistrar {
+				continue
+			}
+			if info, ok := rdap[d.Name]; ok && d.Source == model.SourceManual {
+				d.RDAP = info
+			}
+			domains = append(domains, d)
+		}
+		cur.Accounts = make([]model.AccountStatus, 0, len(results))
+		for _, r := range results {
+			fetched := r.domains
+			if r.failed {
+				fetched = previousDomains(cur.Domains, r.status.ID)
+			}
+			r.status.Domains = len(fetched)
+			domains = append(domains, fetched...)
+			cur.Accounts = append(cur.Accounts, r.status)
+		}
+		cur.Domains = domains
+		return nil
+	})
+	res.Accounts = ds.Accounts
+	res.Domains = len(ds.Domains)
+	res.Finished = s.now()
+
+	outcome := audit.OutcomeSuccess
+	detail := map[string]any{"accounts": len(res.Accounts), "failed": res.Failed(), "domains": res.Domains, "duration_ms": res.Finished.Sub(res.Started).Milliseconds()}
+	if err != nil {
+		outcome = audit.OutcomeFailure
+		detail["error"] = err.Error()
+	}
+	s.emit(ctx, audit.Event{Time: res.Finished, Action: "sync.run", Outcome: outcome, Detail: detail})
+	return res, err
+}
+
+func (s *Syncer) fetch(ctx context.Context, account model.RegistrarAccount) ([]model.Domain, error) {
+	timeout := s.AccountTimeout
+	if timeout <= 0 {
+		timeout = DefaultAccountTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	reader, err := s.Registry.New(ctx, account, s.Deps)
+	if err != nil {
+		return nil, err
+	}
+	list, err := reader.ListDomains(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Ein Adapter darf nur Datensätze seines eigenen Kontos liefern
+	out := make([]model.Domain, 0, len(list))
+	for _, d := range list {
+		if d.Name == "" {
+			continue
+		}
+		d.Account = account.ID
+		d.Source = model.SourceRegistrar
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// enrichManual fragt RDAP für alle manuellen Domains ab, nacheinander, damit
+// ein RDAP-Server nicht viele Anfragen auf einmal bekommt.
+func (s *Syncer) enrichManual(ctx context.Context, domains []model.Domain, now time.Time) map[string]*model.RDAPInfo {
+	if s.Manual == nil {
+		return nil
+	}
+	out := map[string]*model.RDAPInfo{}
+	failed := 0
+	for _, d := range domains {
+		if d.Source != model.SourceManual || ctx.Err() != nil {
+			continue
+		}
+		info := s.Manual.Enrich(ctx, d)
+		if info == nil {
+			continue
+		}
+		if info.Error != "" {
+			failed++
+		}
+		out[d.Name] = info
+	}
+	if len(out) > 0 {
+		s.emit(ctx, audit.Event{Time: now, Action: "sync.manual", Outcome: audit.OutcomeSuccess, Detail: map[string]any{"domains": len(out), "rdap_errors": failed}})
+	}
+	return out
+}
+
+func previousDomains(domains []model.Domain, accountID string) []model.Domain {
+	var out []model.Domain
+	for _, d := range domains {
+		if d.Source == model.SourceRegistrar && d.Account == accountID {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func shorten(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) <= maxErrorLength {
+		return s
+	}
+	// An einer Rune-Grenze kürzen, damit kein ungültiges UTF-8 entsteht
+	cut := maxErrorLength
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
+}
+
+func (s *Syncer) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// logDomainChanges schreibt auf DEBUG je Domain eines Kontos, was sich
+// gegenüber dem letzten Bestand geändert hat: added, removed, changed (mit
+// den Feldern) oder unchanged.
+func (s *Syncer) logDomainChanges(ctx context.Context, accountID string, before, after []model.Domain) {
+	log := s.logger()
+	if !log.Enabled(ctx, slog.LevelDebug) {
+		return
+	}
+	old := make(map[string]model.Domain, len(before))
+	for _, d := range before {
+		old[d.Name] = d
+	}
+	for _, d := range after {
+		prev, existed := old[d.Name]
+		delete(old, d.Name)
+		switch fields := ChangedFields(prev, d); {
+		case !existed:
+			log.Debug("domain synced", "account", accountID, "domain", d.Name, "change", "added")
+		case len(fields) > 0:
+			log.Debug("domain synced", "account", accountID, "domain", d.Name, "change", "changed", "fields", fields)
+		default:
+			log.Debug("domain synced", "account", accountID, "domain", d.Name, "change", "unchanged")
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(old)) {
+		log.Debug("domain synced", "account", accountID, "domain", name, "change", "removed")
+	}
+}
+
+// ChangedFields nennt die Felder aus Registrar-Daten, in denen sich a und b
+// unterscheiden, mit ihren JSON-Namen. Zeitstempel des Abrufs zählen nicht.
+func ChangedFields(a, b model.Domain) []string {
+	var out []string
+	add := func(name string, differs bool) {
+		if differs {
+			out = append(out, name)
+		}
+	}
+	add("status", a.Status != b.Status)
+	add("locked", !equalPtr(a.Locked, b.Locked))
+	add("expires", !equalTime(a.Expires, b.Expires))
+	add("created", !equalTime(a.Created, b.Created))
+	add("auto_renew", !equalPtr(a.AutoRenew, b.AutoRenew))
+	add("cost", !equalPtr(a.Cost, b.Cost))
+	add("prices", !slices.Equal(a.Prices, b.Prices))
+	return out
+}
+
+func equalPtr[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func equalTime(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
+}
+
+func (s *Syncer) logger() *slog.Logger {
+	if s.Logger != nil {
+		return s.Logger
+	}
+	return slog.New(slog.DiscardHandler)
+}
+
+// durationMillis rundet auf Mikrosekunden, damit kurze Läufe nicht als 0 erscheinen.
+func durationMillis(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
+}
+
+// FailureHint sagt, wo bei einem fehlgeschlagenen Konto zu suchen ist. Die
+// Adapter hängen eigene Hinweise an ihre API-Fehler an; dies deckt die
+// Fehler ab, die bei allen Adaptern gleich sind.
+func FailureHint(err error) string {
+	var netErr net.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "the registrar did not answer in time; check that the container can reach the registrar API over HTTPS"
+	case errors.Is(err, secret.ErrNotFound):
+		return "set the environment variable named in the error, or its _FILE variant, and restart the container"
+	case errors.Is(err, context.Canceled):
+		return "the sync was stopped, for example because the container shut down"
+	case errors.As(err, &netErr):
+		return "the registrar API could not be reached; check DNS and outbound HTTPS from the container"
+	}
+	return "check the error and the account at the registrar; DOMAINHAVEN_LOG_LEVEL=debug logs every API request, without secrets"
+}
+
+func (s *Syncer) emit(ctx context.Context, e audit.Event) {
+	if s.Audit != nil {
+		s.Audit.Emit(ctx, e)
+	}
+}
+
+// ErrBusy meldet, dass schon ein Sync läuft oder wartet.
+var ErrBusy = errors.New("sync already running")

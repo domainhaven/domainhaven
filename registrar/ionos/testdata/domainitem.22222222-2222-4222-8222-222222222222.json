@@ -1,0 +1,17 @@
+{
+  "id": "22222222-2222-4222-8222-222222222222",
+  "name": "bücher.example",
+  "encodedName": "xn--bcher-kva.example",
+  "tld": "example",
+  "authInfo": "FIXTURE-AUTH-CODE",
+  "transferLock": "false",
+  "autoRenew": true,
+  "cancelOnExpire": true,
+  "expirationDate": "2027-01-15T00:00:00Z",
+  "domainType": "DOMAIN",
+  "status": {
+    "provisioningStatus": {"type": "ACTIVE"},
+    "processStatus": {"type": "TRANSFER_OUT_IN_PROGRESS", "foa2EmailAddress": "erika@example.org"},
+    "complianceStatus": {"type": "EMAIL_VERIFICATION_RUNNING", "registrantEmail": "erika@example.org"}
+  }
+}

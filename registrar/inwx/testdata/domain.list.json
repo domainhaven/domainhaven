@@ -1,0 +1,32 @@
+{
+  "code": 1000,
+  "msg": "Command completed successfully",
+  "resData": {
+    "count": "5",
+    "domain": [
+      {
+        "roId": 1001, "domain": "example.org", "domain-ace": "example.org", "status": "OK",
+        "transferLock": 1, "renewalMode": "AUTORENEW", "authCode": "TOP-SECRET-AUTH",
+        "crDate": {"scalar": "2015-10-01T12:15:47+00:00", "timestamp": 1443701747, "xmlrpc_type": "datetime"},
+        "exDate": {"scalar": "2027-10-30T23:00:00+00:00", "timestamp": 1824937200, "xmlrpc_type": "datetime"},
+        "upDate": {"timestamp": 1793406033, "xmlrpc_type": "datetime"},
+        "contact": {"registrant": {"name": "Erika Mustermann", "street": "Musterweg 1", "email": "erika@example.org"}},
+        "extData": {"BIRTH-DATE": "1970-01-01"}
+      },
+      {
+        "roId": 1002, "domain": "bücher.example", "domainAce": "xn--bcher-kva.example", "status": "OK",
+        "transferLock": false, "renewalMode": "AUTOEXPIRE",
+        "crDate": "2020-01-15 10:00:00", "exDate": "20270115T00:00:00"
+      },
+      {
+        "roId": 1003, "domain": "EXAMPLE.NET", "status": "TRANSFER PENDING",
+        "renewalMode": "DEFAULT", "exDate": "0000-00-00"
+      },
+      {"roId": 1004, "domain": "", "status": "OK"},
+      {
+        "roId": 1005, "domain": "example.com", "domain-ace": "example.com", "status": "<b>OK</b> | [x](javascript:alert(1))",
+        "transferLock": "1", "renewalMode": "AUTORENEW", "exDate": "2026-12-10"
+      }
+    ]
+  }
+}

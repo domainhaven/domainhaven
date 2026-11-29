@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+  <title id="t">DomainHaven</title>
+  <!-- Bildmarke für dunkle Hintergründe, mit derselben Kontur wie wordmark-dark.svg -->
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="#0B2A3C" stroke="#4FB8C1" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M20 47 V17 H32 A15 15 0 0 1 45 39.5" fill="none" stroke="#F6F4EF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M20 47 H31" fill="none" stroke="#4FB8C1" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="45" cy="39.5" r="4.5" fill="#E8A33D"/>
+</svg>

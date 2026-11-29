@@ -1,0 +1,8 @@
+{
+  "main": [
+    { "title": "overview", "href": "." },
+    { "title": "domains", "page": "domains" },
+    { "title": "stats", "page": "stats" },
+    { "title": "registrars", "page": "registrars" }
+  ]
+}
