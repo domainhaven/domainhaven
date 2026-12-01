@@ -519,6 +519,10 @@ for the API details and the points not yet verified against a live account.
 Where a registrar returns no registration date, expiry date or status,
 DomainHaven fills the gap from RDAP (see [Sync](#sync)).
 
+netcup has been researched but has no adapter yet: its domain data is
+available to domain resellers only. Add netcup domains as manual entries; see
+[docs/registrars/netcup.md](docs/registrars/netcup.md).
+
 ## Sync
 
 `serve` syncs all accounts when it starts and then every `sync_interval`
