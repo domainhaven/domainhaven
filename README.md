@@ -560,7 +560,9 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   lock status, auto-renew, registrar status, renewal cost and the source of
   each row (`API`, `manual` or `manual, RDAP`). Its tabs lead to
   **by expiry** (`?page=deadlines`) and **entered by hand**
-  (`?page=manual`, with the RDAP data).
+  (`?page=manual`, with the RDAP data). On **all** and **by expiry** you can
+  search, filter and sort the table; see
+  [Search, filter and sort the domains](#search-filter-and-sort-the-domains).
 - **Stats** (`?page=stats`): one sentence with the number of domains and
   how many expire in the next 12 months, then expiries per month for the
   next 12 months (expired and due-soon months marked), domains per registrar
@@ -579,6 +581,45 @@ After each sync, DomainHaven writes `domains.json` and these pages:
 
 The interface follows the system's light or dark mode. Its design is
 described in [docs/ui-design.md](docs/ui-design.md).
+
+### Search, filter and sort the domains
+
+Above the tables on **Domains** and **by expiry**:
+
+- **Search** finds domains by name (also in Unicode, such as `bücher`),
+  account and the notes of domains entered by hand. Several words must all
+  match. Press `/` anywhere on the page to jump to the search field.
+- **Filters** narrow the table to one account, one top-level domain, one
+  source (`API`, `manual` or `manual, RDAP`) and domains with or without a
+  known renewal price. Under *Show only* you can tick *due soon* (within 30
+  days), *expired*, *unlocked* and *auto-renew off*; with several ticked, a
+  domain appears if it has at least one of them.
+- **Sort** by clicking a column heading: domain, account, expiry, days left
+  and renewal price. A second click reverses the order. Domains without a
+  value come last either way; prices in different currencies are grouped by
+  currency.
+
+A line under the filters says how many domains are shown, such as
+"4 of 11 domains", and screen readers announce it. The search, filters and
+sort order are kept in the address, so you can bookmark or share a view:
+
+```text
+?page=domains&q=shop&tld=de&status=soon,expired&sort=days&order=desc
+```
+
+| Parameter | Values |
+| --- | --- |
+| `q` | search text |
+| `account` | an account id, for example `inwx-main` |
+| `tld` | a top-level domain without the dot, for example `de` |
+| `source` | `api`, `manual` or `manual-rdap` |
+| `price` | `yes` (known) or `no` (not known) |
+| `status` | comma-separated: `soon`, `expired`, `unlocked`, `renew-off` |
+| `sort` | `name`, `account`, `expiry`, `days` or `price` |
+| `order` | `desc` for the reverse order; ascending is the default |
+
+Values that do not occur in the table are ignored. Everything runs in the
+browser; without JavaScript the pages show the full table.
 
 ## Add domains without an API
 
