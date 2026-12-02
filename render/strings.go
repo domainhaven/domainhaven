@@ -87,6 +87,9 @@ type messages struct {
 	ConfiguredLead    string
 	AccountsUI        accountsUI
 
+	// Suche, Filter und Sortierung der Domainliste (Domains, Deadlines)
+	ListUI listUI
+
 	// Spalten und Zeilen der Tabellen
 	ColDomain, ColAccount, ColAdapter, ColDomains, ColExpires, ColDaysLeft string
 	ColLock, ColAutoRenew, ColStatus, ColRenewal, ColSource                string
@@ -268,6 +271,31 @@ var enGB = messages{
 		},
 	},
 
+	ListUI: listUI{
+		Region:         "Search and filter the domains",
+		Search:         "Search",
+		SearchHint:     "Name, account or note. Press / to jump here.",
+		Account:        "Account",
+		AnyAccount:     "all accounts",
+		TLD:            "Top-level domain",
+		AnyTLD:         "all",
+		Source:         "Source",
+		AnySource:      "all",
+		Price:          "Renewal price",
+		AnyPrice:       "any",
+		PriceKnown:     "known",
+		PriceUnknown:   "not known",
+		Status:         "Show only",
+		StatusSoon:     "due soon",
+		StatusExpired:  "expired",
+		StatusUnlocked: "unlocked",
+		StatusRenewOff: "auto-renew off",
+		Clear:          "Clear search and filters",
+		Count:          "{n} of {total} domains",
+		CountOne:       "{n} of 1 domain",
+		NoMatch:        "No domain matches the search and filters.",
+	},
+
 	ColDomain: "Domain", ColAccount: "Account", ColAdapter: "Adapter", ColDomains: "Domains",
 	ColExpires: "Expires", ColDaysLeft: "Days left", ColLock: "Lock", ColAutoRenew: "Auto-renew",
 	ColStatus: "Status", ColRenewal: "Renewal", ColSource: "Source",
@@ -378,6 +406,37 @@ type accountsUI struct {
 	Unreachable   string            `json:"unreachable"`
 	RequestFailed string            `json:"requestFailed"`
 	SecretLabels  map[string]string `json:"secretLabels"`
+}
+
+// listUI sind die Texte für Suche, Filter und Sortierung der Domainliste.
+// domain-list.js baut damit die Bedienelemente und bekommt sie als JSON im
+// Attribut data-dh-list; wie accountsUI Klartext, kein HTML. {n} und
+// {total} setzt das Skript ein. Sources ergänzt die Seite aus den
+// Quellen-Texten der Tabellen, damit Filter und Spalte gleich heißen.
+type listUI struct {
+	Region         string            `json:"region"`
+	Search         string            `json:"search"`
+	SearchHint     string            `json:"searchHint"`
+	Account        string            `json:"account"`
+	AnyAccount     string            `json:"anyAccount"`
+	TLD            string            `json:"tld"`
+	AnyTLD         string            `json:"anyTld"`
+	Source         string            `json:"source"`
+	AnySource      string            `json:"anySource"`
+	Sources        map[string]string `json:"sources"`
+	Price          string            `json:"price"`
+	AnyPrice       string            `json:"anyPrice"`
+	PriceKnown     string            `json:"priceKnown"`
+	PriceUnknown   string            `json:"priceUnknown"`
+	Status         string            `json:"status"`
+	StatusSoon     string            `json:"statusSoon"`
+	StatusExpired  string            `json:"statusExpired"`
+	StatusUnlocked string            `json:"statusUnlocked"`
+	StatusRenewOff string            `json:"statusRenewOff"`
+	Clear          string            `json:"clear"`
+	Count          string            `json:"count"`
+	CountOne       string            `json:"countOne"`
+	NoMatch        string            `json:"noMatch"`
 }
 
 // msg ist die Sprache der erzeugten Seiten.

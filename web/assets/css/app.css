@@ -485,6 +485,144 @@ thead:has(th:empty:first-child + th:empty:last-child) {
   display: none;
 }
 
+/* Suche, Filter und Sortierung der Domainliste, gebaut von domain-list.js */
+.dh-row-data {
+  display: none;
+}
+
+.dh-list-controls {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border);
+  border-radius: var(--dh-radius-small);
+}
+
+.dh-list-field {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.dh-list-field label,
+.dh-list-status legend {
+  font-family: var(--dh-font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--dh-text-muted);
+}
+
+.dh-list-search {
+  max-width: 34rem;
+}
+
+.dh-list-controls input[type="search"],
+.dh-list-controls select {
+  width: 100%;
+  font: inherit;
+  font-family: var(--dh-font-mono);
+  font-size: 0.95rem;
+  padding: 0.4rem 0.6rem;
+  color: var(--dh-text);
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border-strong);
+  border-radius: var(--dh-radius-small);
+}
+
+.dh-list-selects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  max-width: 52rem;
+  gap: 0.6rem 1rem;
+}
+
+.dh-list-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dh-list-status legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.2rem;
+  padding: 0;
+}
+
+.dh-list-status label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.dh-list-status input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--dh-label);
+}
+
+.dh-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 1.25rem;
+}
+
+.dh-list-count {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* Sortierbare Spaltenköpfe: der ganze Kopf ist der Knopf */
+th:has(> .dh-sort) {
+  padding: 0;
+}
+
+.dh-sort {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.55rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+th[align="right"] .dh-sort,
+th[style*="right"] .dh-sort {
+  justify-content: flex-end;
+}
+
+.dh-sort:hover {
+  color: var(--dh-text);
+}
+
+.dh-sort-arrow {
+  min-width: 0.7em;
+  opacity: 0.45;
+}
+
+th[aria-sort] {
+  color: var(--dh-text);
+}
+
+th[aria-sort] .dh-sort-arrow {
+  opacity: 1;
+  color: var(--dh-label);
+}
+
 /* Hinweise, zum Beispiel ein fehlgeschlagener Sync */
 .dh-alert,
 blockquote {

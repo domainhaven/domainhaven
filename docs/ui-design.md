@@ -18,9 +18,9 @@ colours:
 - Data is shown in rows, lists and tables. There is no grid of cards or tiles.
 - The keyboard works throughout: `/` focuses the filter, `j` and `k` move
   between rows, `Enter` opens the details, `Esc` goes back. A footer bar lists
-  the keys of the current page. (Planned: the keys come with the filter and
-  the detail view; until then the footer bar shows a one-line summary of
-  what DomainHaven does.)
+  the keys of the current page. (Built: `/` on the Domains and by-expiry
+  pages. Planned: the other keys come with the detail view; until then the
+  footer bar shows a one-line summary of what DomainHaven does.)
 
 ## Emphasis rule
 
@@ -100,7 +100,8 @@ with four items it needs no menu yet.
 | View | Content | Status |
 | --- | --- | --- |
 | Overview | One-sentence summary, sync state per registrar, `// needs attention` rows (expired, due soon), `// all good` collapsed. Also unlocked domains, domains without an expiry date and failed syncs, each with a hint | built |
-| Domains | Table of all domains: status, name, registrar, expiry date, days left, auto-renew, lock, cost per year; filter, sort, export as CSV, JSON and iCal. Replaces the current deadlines page | planned |
+| Domains | Table of all domains: name, registrar, expiry date, days left, lock, auto-renew, status, cost per year, source; search, filter and sort (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
+| Domains: export | Export as CSV, JSON and iCal | planned |
 | Domain detail | Status headline, security hints first, then SSL, DNS (nameservers, A/AAAA, MX, SPF, DMARC, DNSSEC, CAA), registration (status, lock, auto-renew, WHOIS contact) and change history | planned |
 | Security | All SSL and DNS findings across all domains, sorted by urgency, then a matrix per domain (certificate, TLS version, DNSSEC, SPF, DMARC, CAA) | planned |
 | Stats | One-sentence summary, expiries per month for the next 12 months, domains per registrar and per top-level domain, known renewal cost per year, lock and auto-renew shares, registration dates by decade, a collapsed table per domain (registration date, age, expiry, cost) | built |
@@ -109,6 +110,42 @@ with four items it needs no menu yet.
 
 On phone width, tables become lists with two lines per domain: the name and
 the days left on the first line, registrar and date on the second.
+(Planned; for now wide tables scroll sideways.)
+
+## Search, filter and sort
+
+The Domains page and its by-expiry tab have a search field, filters and
+sortable column headings above the table:
+
+- One search field for domain name (ASCII and Unicode), account and notes.
+  Several words must all match. `/` jumps to it.
+- Select boxes for account, top-level domain, source and whether a renewal
+  price is known, each with an "all" entry first. The options come from the
+  rows in the table, so there are no empty choices.
+- *Show only* check boxes for the findings: due soon, expired, unlocked,
+  auto-renew off. Ticking several shows domains with any of them.
+- Column headings that can be sorted are buttons with an arrow (`↕`
+  unsorted, `↑` ascending, `↓` descending); the sorted column carries
+  `aria-sort`. Empty values always sort last.
+- A status line ("4 of 11 domains") is a polite live region. When nothing
+  matches, the table is replaced by one sentence and a link-style button
+  clears search and filters.
+- The state is written to the address with `history.replaceState`
+  (`?page=domains&q=…&tld=de&sort=days&order=desc`) and restored on load,
+  so a view can be bookmarked. Unknown values are dropped.
+
+It follows the emphasis rule: the controls sit in a plain white panel with
+muted labels; nothing is coloured unless it needs action. On phone width the
+select boxes sit two per row and the check boxes wrap.
+
+How it is built: the generated Markdown stays a complete table, so the page
+works without JavaScript. `render/` adds an empty `data-dh-list` element
+with the texts as JSON, a `data-dh-sort` key on sortable headings and an
+empty `data-dh-row` element per row with the values to search, filter and
+sort by (all escaped like any other value). `web/assets/js/domain-list.js`
+builds the controls from that with DOM APIs only; no inline script or style,
+so the Content Security Policy stays as it is. The texts live in
+`render/strings.go` (`ListUI`).
 
 ## Charts
 

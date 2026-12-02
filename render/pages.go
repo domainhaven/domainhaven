@@ -53,6 +53,7 @@ func domainsPage(ds model.Dataset, now time.Time) []byte {
 	if len(ds.Domains) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
 	} else {
+		writeListControls(&b)
 		writeDomainTable(&b, ds.Domains, ds.Accounts, now, true)
 	}
 	return b.Bytes()
@@ -116,11 +117,15 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
 		return b.Bytes()
 	}
-	fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", msg.ColExpires, msg.ColDaysLeft, msg.ColDomain, msg.ColAccount, msg.ColAutoRenew, msg.ColSource)
-	b.WriteString("|---|---:|---|---|---|---|\n")
+	writeListControls(&b)
+	writeTableHead(&b, []tableColumn{
+		{msg.ColExpires, sortExpiry, false}, {msg.ColDaysLeft, sortDays, true}, {msg.ColDomain, sortName, false},
+		{msg.ColAccount, sortAccount, false}, {msg.ColAutoRenew, "", false}, {msg.ColSource, "", false},
+	})
 	for _, d := range sorted {
 		expires, _ := d.ExpiryDate()
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n",
+		b.WriteString("| " + rowData(d, ds.Accounts, now))
+		fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s |\n",
 			mono(date(expires)), daysLeft(d, now), domainCell(d), accountRef(d.Account, ds.Accounts), yesNo(d.AutoRenew), sourceText(d))
 	}
 	return b.Bytes()
@@ -158,22 +163,17 @@ func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte
 }
 
 func writeDomainTable(b *bytes.Buffer, domains []model.Domain, accounts []model.AccountStatus, now time.Time, withAccount bool) {
-	cols := []string{msg.ColDomain}
+	cols := []tableColumn{{msg.ColDomain, sortName, false}}
 	if withAccount {
-		cols = append(cols, msg.ColAccount)
+		cols = append(cols, tableColumn{msg.ColAccount, sortAccount, false})
 	}
-	cols = append(cols, msg.ColExpires, msg.ColDaysLeft, msg.ColLock, msg.ColAutoRenew, msg.ColStatus, msg.ColRenewal, msg.ColSource)
-	b.WriteString("| " + strings.Join(cols, " | ") + " |\n|")
-	for _, c := range cols {
-		if c == msg.ColDaysLeft || c == msg.ColRenewal {
-			b.WriteString("---:|")
-		} else {
-			b.WriteString("---|")
-		}
-	}
-	b.WriteString("\n")
+	cols = append(cols, tableColumn{msg.ColExpires, sortExpiry, false}, tableColumn{msg.ColDaysLeft, sortDays, true},
+		tableColumn{msg.ColLock, "", false}, tableColumn{msg.ColAutoRenew, "", false}, tableColumn{msg.ColStatus, "", false},
+		tableColumn{msg.ColRenewal, sortPrice, true}, tableColumn{msg.ColSource, "", false})
+	writeTableHead(b, cols)
 	for _, d := range domains {
-		b.WriteString("| " + domainCell(d) + " | ")
+		b.WriteString("| " + rowData(d, accounts, now))
+		b.WriteString(domainCell(d) + " | ")
 		if withAccount {
 			b.WriteString(accountRef(d.Account, accounts) + " | ")
 		}
