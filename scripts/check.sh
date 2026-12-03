@@ -24,11 +24,11 @@ set -eu
 # Werkzeug-Versionen. Die Go-Version kommt aus go.mod. Dependabot sieht diese
 # nicht; von Hand aktualisieren (docs/checks.md).
 GOLANGCI_LINT_VERSION=v2.15.0
-GOVULNCHECK_VERSION=v1.9.0
-NODE_IMAGE=node:22-alpine
+GOVULNCHECK_VERSION=v1.10.0
+NODE_IMAGE=node:26-alpine
 ACTIONLINT_VERSION=1.7.12
 ZIZMOR_VERSION=1.33.1
-TRIVY_VERSION=0.76.2
+TRIVY_VERSION=0.77.0
 
 CHECK_IMAGE=${CHECK_IMAGE:-domainhaven:check}
 

@@ -1149,7 +1149,7 @@ request and on pushes to `main`; it can also be started by hand
 | golangci-lint | `scripts/check.sh lint`: golangci-lint with `gosec` and the linters in [`.golangci.yml`](../.golangci.yml) |
 | Workflows (actionlint, zizmor) | `scripts/check.sh workflows`: actionlint and zizmor on `.github/`; on `main` the zizmor findings go to code scanning |
 | govulncheck | `govulncheck ./...` (pinned version) |
-| JavaScript tests | Node.js 22 from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
+| JavaScript tests | Node.js 26 (LTS) from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
 | Container image | `docker build` with the build cache of GitHub Actions, then a smoke test ([`.github/scripts/smoke-test.sh`](../.github/scripts/smoke-test.sh)): start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it. Then Trivy on the image and the `Dockerfile` (`scripts/check.sh image`): fixable `CRITICAL`/`HIGH` vulnerabilities or serious misconfigurations fail the job |
 
 When only documentation changed, *Format, vet, test*, *golangci-lint*,

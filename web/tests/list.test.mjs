@@ -302,6 +302,24 @@ describe('sorting', () => {
 		]);
 	});
 
+	test('puts missing values last whichever row comes first', () => {
+		// Arrange: jede Kombination fehlender Werte, damit kein Zweig von der
+		// Vergleichsreihenfolge des Sortieralgorithmus der Engine abhängt
+		const present = row(0, { dhName: 'p.de', dhDays: '1' });
+		const missing = row(1, { dhName: 'm.de' });
+		const alsoMissing = row(2, { dhName: 'n.de' });
+
+		// Act
+		const got = [
+			[present, missing],
+			[missing, present],
+			[alsoMissing, missing],
+		].map((pair) => names(list.orderRows(pair, state({ sort: 'days' }))));
+
+		// Assert
+		assert.deepEqual(got, [['p.de', 'm.de'], ['p.de', 'm.de'], ['m.de', 'n.de']]);
+	});
+
 	test('sorts by account name, then by domain, without account last', () => {
 		// Act
 		const got = list.orderRows(rows, state({ sort: 'account' }));
