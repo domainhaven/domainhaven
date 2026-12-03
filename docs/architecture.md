@@ -1099,10 +1099,16 @@ request and on pushes to `main`; it can also be started by hand
 
 | Job | Steps |
 |-----|-------|
+| Detect code changes | [`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh) compares the pull request with its base, or a push with the previous state of `main`, and reports whether code or the image changed (Go files, `go.mod`/`go.sum`, `web/`, `Dockerfile`, `.dockerignore`, `examples/preview/`, `.github/workflows/`, `.github/scripts/`). Without a usable base, everything counts as changed |
 | Format, vet, test | `gofmt -l`, `go vet ./...`, `go test -race ./...` |
 | govulncheck | `govulncheck ./...` (pinned version) |
 | JavaScript tests | Node.js 22 from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
-| Container image | `docker build` with the build cache of GitHub Actions, then a smoke test: start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it |
+| Container image | `docker build` with the build cache of GitHub Actions, then a smoke test ([`.github/scripts/smoke-test.sh`](../.github/scripts/smoke-test.sh)): start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it |
+
+When only documentation changed, *Format, vet, test*, *JavaScript tests*
+and *Container image* are skipped (shown as skipped, not failed);
+`govulncheck` always runs, since new advisories appear without code
+changes. Started by hand, every job runs.
 
 CI publishes no image: the container image job only builds and tests it.
 Merges are collected on `main` until a version is tagged (see
@@ -1145,13 +1151,38 @@ cosign verify ghcr.io/domainhaven/domainhaven:<version> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+### Nightly
+
+[`.github/workflows/nightly.yml`](../.github/workflows/nightly.yml) runs at
+02:17 UTC and by hand, from `main` only. It publishes the tag `nightly` when
+code on `main` changed since the last nightly, and otherwise ends
+successfully without building:
+
+1. reads `org.opencontainers.image.revision` of the current `nightly` image
+   (`docker buildx imagetools inspect`). The image is the record of what was
+   published: no Git ref or tag has to be kept in step with it, and the
+   workflow needs no write access to the repository;
+2. compares that commit with `main` through `code-changed.sh`, the same
+   paths as CI. No image yet, or a commit that is no longer in the history,
+   counts as changed; *force* builds regardless;
+3. runs the release checks (format, vet, tests, `govulncheck`, JavaScript
+   tests), builds the image for `linux/amd64` and runs the smoke test;
+4. builds for `linux/amd64` and `linux/arm64`, pushes `nightly` with the
+   OCI labels, SBOM and provenance, and signs the digest with cosign. The
+   binary reports the version `nightly`, the commit and the commit date.
+
+It creates no Git tag and no release and never moves `latest`. See
+[Releases](releases.md#nightly-image).
+
 ### Supply chain
 
 - Every third-party action is pinned by its full commit SHA, with the
   version in a comment. Base images are pinned by digest.
 - Each workflow has the `contents: read` permission by default. Only the
-  image job of the release workflow gets `packages: write` (push to GHCR)
-  and `id-token: write` (keyless signing); only its release job gets
+  image jobs of the release and nightly workflows get `packages: write`
+  (push to GHCR) and `id-token: write` (keyless signing); the nightly
+  change check gets `packages: read` to read the current `nightly` image.
+  Only the release job of the release workflow gets
   `contents: write`, `issues: write` (close the milestone) and
   `pull-requests: read`. `actions/checkout` does not keep the token.
 - Values from the GitHub context reach shell steps only through environment
