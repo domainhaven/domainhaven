@@ -957,6 +957,111 @@ main form button.dh-button-secondary {
   margin-bottom: 1rem;
 }
 
+/* Dashboard auf der Übersicht: Ablaufbalken, Zeitleiste, nächste Abläufe.
+   Farbe nur für abgelaufen (Alarmrot) und bald (Beacon). */
+.dh-fill-later {
+  fill: var(--dh-later-fill);
+}
+
+.dh-fill-axis {
+  fill: var(--dh-border-strong);
+}
+
+.dh-fill-today {
+  fill: var(--dh-text);
+}
+
+.dh-expiry {
+  max-width: 52rem;
+}
+
+.dh-expiry-bar {
+  height: 1.25rem;
+  margin-bottom: 0.6rem;
+}
+
+.dh-buckets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dh-bucket {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+}
+
+.dh-bucket-empty {
+  color: var(--dh-text-muted);
+}
+
+.dh-swatch {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.dh-timeline {
+  max-width: 52rem;
+}
+
+.dh-timeline-strip {
+  display: block;
+  width: 100%;
+  height: 3rem;
+}
+
+.dh-timeline-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--dh-font-mono);
+}
+
+.dh-timeline-month {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: 0.15rem;
+}
+
+/* Zahl über dem Monat; im DOM steht der Monat zuerst, für Screenreader */
+.dh-timeline-count {
+  order: -1;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.dh-timeline-count .dh-mark {
+  padding: 0 0.25rem;
+}
+
+.dh-timeline-empty .dh-timeline-count {
+  color: var(--dh-text-muted);
+  font-weight: 400;
+}
+
+.dh-timeline-label {
+  font-size: 0.85rem;
+}
+
+.dh-timeline-year {
+  display: block;
+  color: var(--dh-text-muted);
+  font-size: 0.75rem;
+}
+
+.dh-rows-plain .dh-row-soon {
+  border-left-width: 4px;
+}
+
 th.dh-num,
 td.dh-num {
   text-align: right;
@@ -1050,6 +1155,29 @@ footer {
 
   .dh-month-year {
     font-size: 0.65rem;
+  }
+
+  .dh-timeline-label,
+  .dh-timeline-year {
+    font-size: 0.65rem;
+  }
+
+  .dh-timeline-count {
+    font-size: 0.75rem;
+  }
+
+  .dh-timeline-months {
+    column-gap: 0.15rem;
+  }
+
+  .dh-timeline-month {
+    padding-left: 0;
+  }
+
+  .dh-timeline-count .dh-mark {
+    padding: 0 0.05rem;
+    font-size: 0.65rem;
+    letter-spacing: -0.04em;
   }
 }
 

@@ -111,6 +111,10 @@ func overview(ds model.Dataset, now time.Time) []byte {
 	}
 	b.WriteString("</p>\n\n")
 
+	if len(ds.Domains) > 0 {
+		writeDashboard(&b, ds.Domains, ds.Accounts, now)
+	}
+
 	// Sync-Stand je Registrar; Fehler zählen zu dem, was Handlung braucht.
 	if len(ds.Accounts) > 0 {
 		fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n", msg.SectionSyncs)

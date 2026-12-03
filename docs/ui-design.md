@@ -48,6 +48,7 @@ Contrast ratios are WCAG 2.x.
 | Text | Deep Sea | `#0B2A3C` | 14.89:1 on white |
 | Secondary text | Fog | `#5B6B75` | 5.52:1 on white |
 | Section labels, links, bars in charts | Deep Lagoon | `#0B6E77` | 5.98:1 on white |
+| Expiry after 90 days in the dashboard (fill only) | Light Lagoon | `#4FB8C1` | – |
 | Text and keys in the top bar | Sand, Light Fog, Light Lagoon | `#F6F4EF`, `#9FB0BA`, `#4FB8C1` | 6.35:1 or more on Deep Sea |
 | Due soon (fill under Deep Sea text, left edge) | Beacon | `#E8A33D` | 6.90:1 with Deep Sea text |
 | Expired, failed, alarm (text and left edge) | Alarm red | `#B42318` | 6.57:1 on white |
@@ -99,7 +100,7 @@ with four items it needs no menu yet.
 
 | View | Content | Status |
 | --- | --- | --- |
-| Overview | One-sentence summary, sync state per registrar, `// needs attention` rows (expired, due soon), `// all good` collapsed. Also unlocked domains, domains without an expiry date and failed syncs, each with a hint | built |
+| Overview | One-sentence summary, the dashboard (see below), sync state per registrar, `// needs attention` rows (expired, due soon), `// all good` collapsed. Also unlocked domains, domains without an expiry date and failed syncs, each with a hint | built |
 | Domains | Table of all domains: name, registrar, expiry date, days left, lock, auto-renew, status, cost per year, source; search, filter and sort (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
 | Domains: export | Export as CSV, JSON and iCal | planned |
 | Domain detail | Registration (account, dates, status codes with explanations, lock, auto-renew) with the source of each value, name servers, prices and price history, notes, contacts from RDAP, links to external check tools (see below), and `// archive` with a plain button to archive or restore the domain; an archived domain says so in a muted note at the top, not in the alarm colour | built |
@@ -112,6 +113,39 @@ with four items it needs no menu yet.
 On phone width, tables become lists with two lines per domain: the name and
 the days left on the first line, registrar and date on the second.
 (Planned; for now wide tables scroll sideways.)
+
+## Dashboard
+
+The overview is the home page, so the dashboard sits on it, between the
+summary sentence and the sync state, instead of on a page of its own. It
+has three sections, all rows and lines, no tiles:
+
+- `// expiry`: one horizontal bar of all domains with a known expiry date,
+  split into expired (alarm red), within 30 days (Beacon), in 31–90 days
+  (Deep Lagoon) and after 90 days (Light Lagoon). Below it, one line per
+  group with a colour swatch, the glyph and the count as text. Expired and
+  within 30 days are links to the *by expiry* list with the matching *Show
+  only* filter (`?page=deadlines&status=expired`, `…&status=soon`). The
+  expired group appears only when a domain is expired; an empty group keeps
+  a colourless swatch and muted text. Domains without a known expiry date
+  are not in the bar; a muted note below counts them.
+- `// next 12 months`: a timeline from the start of the current month,
+  one column per month. Each expiry is a short mark at its date, stacked
+  when marks are close; a dark line marks today. Marks take the colour of
+  their group. Under the strip, each month shows its count and its name;
+  months with a domain due within 30 days carry `▲` on Beacon. A note
+  counts the expiries after the twelfth month and links to the stats.
+- `// next to expire`: the next five domains that have not expired, as
+  plain rows with date, days left and account; a domain due within 30 days
+  gets the Beacon edge and the `▲ n days left` mark. A link leads to the
+  full *by expiry* list.
+
+The thresholds are named constants in `render/dashboard.go`
+(`ImminentDays` = `SoonDays` = 30, `ComingDays` = 90). Archived domains are
+left out. Bar and strip are inline SVG without `style` attributes and are
+hidden from screen readers; the counts next to them carry the same
+information as text (each month reads "Dec 2026, 2 expiring"). The page
+needs no script.
 
 ## Search, filter and sort
 
@@ -193,7 +227,9 @@ contact) carry no prefix.
 Charts use a single colour (Deep Lagoon) for amounts. Only status uses other
 colours: Beacon for the due-soon part of a month, alarm red for expired
 domains and unlocked domains. Auto-renew off is shown in Fog, not as a
-finding. Charts are HTML lists with inline SVG bars: sizes are SVG
+finding. The expiry bar on the dashboard adds Light Lagoon for domains that
+expire after 90 days, so that the calm groups differ from each other
+without a warning colour. Charts are HTML lists with inline SVG bars: sizes are SVG
 attributes in a `viewBox`, colours are classes from `app.css`, so they need
 no `style` attribute and no script, and follow dark mode. Labels and values
 are HTML text next to the bar, so they keep their size on phone width; there

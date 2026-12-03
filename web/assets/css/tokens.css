@@ -39,6 +39,7 @@
   --dh-soon-text: var(--dh-tiefsee);
   --dh-soon-line: var(--dh-leuchtfeuer);
   --dh-tip: var(--dh-lagune-tief);
+  --dh-later-fill: var(--dh-lagune-hell); /* Ablauf nach 90 Tagen: ruhig, kein Befund */
 
   /* Schriften: selbst gehostet, sobald die Dateien im Repository liegen;
      bis dahin greifen die Systemschriften. Keine externen Font-Dienste (CSP). */
@@ -68,6 +69,7 @@
     --dh-alarm: #FF9B91;                 /* abgeleitet, 6.1:1 auf surface */
     --dh-soon-line: var(--dh-leuchtfeuer);
     --dh-tip: var(--dh-lagune-hell);
+    --dh-later-fill: var(--dh-lagune);
   }
 }
 
@@ -88,4 +90,5 @@
   --dh-alarm: #FF9B91;
   --dh-soon-line: var(--dh-leuchtfeuer);
   --dh-tip: var(--dh-lagune-hell);
+  --dh-later-fill: var(--dh-lagune);
 }

@@ -557,7 +557,15 @@ registration date, so such a gap stays empty. `"rdap_enabled": false` in
 After each sync, DomainHaven writes `domains.json` and these pages:
 
 - **Overview** (home page): one sentence such as "3 domains need a look.",
-  the sync state of each registrar, then `// needs attention` with every
+  then the dashboard: `// expiry` is one bar with the domains grouped by
+  expiry (expired, within 30 days, in 31–90 days, after 90 days) and the
+  count of each group as text; expired and within 30 days link to the
+  filtered **by expiry** list, and domains without a known expiry date are
+  counted in a quiet note below. `// next 12 months` is a timeline with a
+  mark for each expiry, a line for today and the number of expiries per
+  month, and `// next to expire` lists the next five domains with a link to
+  their detail pages. Archived domains are left out. Below the dashboard
+  follow the sync state of each registrar, then `// needs attention` with every
   domain that is expired, due within 30 days, unlocked or has no known expiry
   date, each with a hint what to do at the registrar. Domains without a
   finding are collapsed under `// all good`.
