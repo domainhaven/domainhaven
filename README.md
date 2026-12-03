@@ -838,7 +838,7 @@ Test the JavaScript of the user interface with the test runner built into
 Node.js, without any packages:
 
 ```sh
-docker run --rm -v "$PWD:/src" -w /src node:22-alpine \
+docker run --rm -v "$PWD:/src" -w /src node:26-alpine \
   node --test --experimental-test-coverage \
   --test-coverage-include=web/assets/js/core.js \
   --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \

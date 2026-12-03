@@ -37,7 +37,7 @@ jobs:
       - run: go vet ./...
       - run: scripts/check.sh lint
       - run: go test -race ./...
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
   js-test:
     name: JavaScript tests
@@ -49,7 +49,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           package-manager-cache: false
       - run: >-
           node --test --experimental-test-coverage
@@ -115,7 +115,7 @@ jobs:
           CHECK_SARIF_DIR: ${{ runner.temp }}
         run: scripts/check.sh image
       - if: always()
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: ${{ runner.temp }}/trivy-image.sarif
           category: trivy-image
