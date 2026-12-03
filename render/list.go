@@ -125,6 +125,9 @@ func rowData(d model.Domain, accounts []model.AccountStatus, now time.Time) stri
 		}
 	}
 	attr("notes", d.Notes)
+	if d.Archived() {
+		attr("archived", "yes")
+	}
 	b.WriteString("></span>")
 	return b.String()
 }

@@ -95,9 +95,12 @@
 			['tld', texts.tld, texts.anyTld],
 			['source', texts.source, texts.anySource],
 			['price', texts.price, texts.anyPrice],
+			['show', texts.show, texts.showCurrent],
 		].forEach(function (spec) {
 			controls[spec[0]] = select(spec[0], spec[2], options[spec[0]]);
-			selects.appendChild(field('dh-list-' + spec[0], spec[1], controls[spec[0]]));
+			var wrap = selects.appendChild(field('dh-list-' + spec[0], spec[1], controls[spec[0]]));
+			// Ohne archivierte Domains gibt es nichts umzuschalten
+			wrap.hidden = options[spec[0]].length === 0;
 		});
 
 		var status = el('fieldset', null, 'dh-list-status');
@@ -140,6 +143,7 @@
 				tld: options.tld.map(valueOf),
 				source: options.source.map(valueOf),
 				price: list.PRICE_KEYS,
+				show: options.show.map(valueOf),
 			},
 		};
 	}
@@ -235,7 +239,7 @@
 				h.button.querySelector('.dh-sort-arrow').textContent = mark.arrow;
 			});
 			controls.clear.hidden = !list.isFiltered(state);
-			controls.count.textContent = list.countText(texts, shown, rows.length);
+			controls.count.textContent = list.countText(texts, shown, list.viewTotal(rows, state));
 			noMatch.hidden = shown > 0;
 			table.hidden = shown === 0;
 		}

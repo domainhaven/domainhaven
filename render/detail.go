@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -81,6 +82,10 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 		lead += " <span class=\"dh-mono dh-muted\">" + Text(name) + "</span>"
 	}
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">%s</p>\n\n", lead)
+	archivedAt, archived := archivedSince(records)
+	if archived {
+		fmt.Fprintf(&b, "<p class=\"dh-note dh-archived\">"+t.ArchivedNote+"</p>\n\n", mono(dateTime(archivedAt)))
+	}
 
 	for i, d := range records {
 		if len(records) > 1 {
@@ -92,8 +97,49 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 	writePrices(&b, records, ds.Prices[name])
 	writeContacts(&b, name, rec, hasRec)
 	writeCheckTools(&b, name)
+	writeArchive(&b, name, archived)
 	fmt.Fprintf(&b, "\n<p class=\"dh-more\">"+t.Back+"</p>\n", PageDomains)
 	return b.Bytes()
+}
+
+// archivedSince meldet, ob alle Datensätze archiviert sind, mit dem
+// frühesten Zeitpunkt. Ist einer nicht archiviert, gilt die Domain als
+// aktiv; der Knopf archiviert dann alle.
+func archivedSince(records []model.Domain) (*time.Time, bool) {
+	var first *time.Time
+	for _, d := range records {
+		if !d.Archived() {
+			return nil, false
+		}
+		if first == nil || d.ArchivedAt.Before(*first) {
+			first = d.ArchivedAt
+		}
+	}
+	return first, first != nil
+}
+
+// archiveData ist der Inhalt von data-dh-archive; archive.js baut daraus
+// den Knopf.
+type archiveData struct {
+	Domain   string    `json:"domain"`
+	Archived bool      `json:"archived"`
+	Texts    archiveUI `json:"texts"`
+}
+
+// writeArchive schreibt den Abschnitt zum Archivieren oder Wiederherstellen.
+// Den Knopf setzt archive.js ein, weil die Seite kein Skript enthalten darf
+// (CSP). name ist durch DomainPage geprüft; die Daten laufen trotzdem durch
+// Text, damit Showdown im Attribut nichts als Markdown liest.
+func writeArchive(b *bytes.Buffer, name string, archived bool) {
+	t := msg.Detail
+	data, err := json.Marshal(archiveData{Domain: name, Archived: archived, Texts: t.Archive})
+	if err != nil {
+		// Feste Strings und ein geprüfter Name; Marshal kann hier nicht scheitern
+		panic(err)
+	}
+	fmt.Fprintf(b, "\n<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionArchive)
+	fmt.Fprintf(b, "<p class=\"dh-hint\">%s</p>\n\n", t.ArchiveLead)
+	fmt.Fprintf(b, "<div class=\"dh-archive\" data-dh-archive=\"%s\"></div>\n", Text(string(data)))
 }
 
 // writeRegistration schreibt Registrar, Daten, Status, Sperre und
@@ -117,9 +163,14 @@ func writeRegistration(b *bytes.Buffer, d model.Domain, accounts []model.Account
 
 	expires, expiresFrom := d.ExpiryDate()
 	expiry := mono(date(expires))
-	if dl, ok := model.DeadlineFor(d, now); ok && dl.DaysLeft > SoonDays {
+	// Eine archivierte Domain braucht keinen Blick: Frist ohne Marke
+	dl, ok := model.DeadlineFor(d, now)
+	switch {
+	case ok && d.Archived() && dl.DaysLeft < 0:
+		expiry += " · " + fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft))
+	case ok && (dl.DaysLeft > SoonDays || d.Archived()):
 		expiry += " · " + mono(fmt.Sprintf(msg.DaysLeft, countDays(dl.DaysLeft)))
-	} else if ok {
+	case ok:
 		expiry += " · " + daysLeft(d, now)
 	}
 	row(msg.ColExpires, expiry, expiresFrom)

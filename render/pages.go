@@ -44,11 +44,23 @@ func writeDomainViews(b *bytes.Buffer, current string) {
 	b.WriteString("</nav>\n\n")
 }
 
+// domainsPage zeigt alle Domains, auch die archivierten: domain-list.js
+// blendet sie aus, bis der Filter "Show: archived domains" gewählt ist.
+// Die Zahl im Satz oben zählt nur die übrigen.
 func domainsPage(ds model.Dataset, now time.Time) []byte {
+	archived := 0
+	for _, d := range ds.Domains {
+		if d.Archived() {
+			archived++
+		}
+	}
 	var b bytes.Buffer
 	writeCommand(&b, msg.DomainsTitle, "domainhaven domains", now)
 	writeDomainViews(&b, PageDomains)
-	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DomainsLead+"</p>\n\n", countDomains(len(ds.Domains)), countAccounts(len(ds.Accounts)))
+	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DomainsLead+"</p>\n\n", countDomains(len(ds.Domains)-archived), countAccounts(len(ds.Accounts)))
+	if archived > 0 {
+		fmt.Fprintf(&b, "<p class=\"dh-hint\">"+msg.ArchivedHidden+"</p>\n\n", countDomains(archived))
+	}
 	writeFailures(&b, ds.Accounts)
 	if len(ds.Domains) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
@@ -147,16 +159,25 @@ func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte
 	fmt.Fprintf(&b, "| %s | %s |\n\n", msg.ColDomains, mono(fmt.Sprint(st.Domains)))
 
 	var own []model.Domain
+	archived := 0
 	for _, d := range ds.Domains {
-		if d.Account == st.ID && d.Source == model.SourceRegistrar {
-			own = append(own, d)
+		if d.Account != st.ID || d.Source != model.SourceRegistrar {
+			continue
 		}
+		if d.Archived() {
+			archived++
+			continue
+		}
+		own = append(own, d)
 	}
 	fmt.Fprintf(&b, "<h2 class=\"dh-label\">// %s</h2>\n\n", strings.ToLower(msg.ColDomains))
 	if len(own) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoAccountDomain)
 	} else {
 		writeDomainTable(&b, own, ds.Accounts, now, false)
+	}
+	if archived > 0 {
+		fmt.Fprintf(&b, "\n<p class=\"dh-hint\">"+msg.AccountArchived+"</p>\n", countDomains(archived), PageDomains)
 	}
 	fmt.Fprintf(&b, "\n<p class=\"dh-more\">"+msg.BackToAccounts+"</p>\n", PageRegistrars)
 	return b.Bytes()
@@ -401,15 +422,18 @@ func dateTime(t *time.Time) string {
 	return t.UTC().Format(msg.DateTimeLayout)
 }
 
-// daysLeft hebt nur hervor, was Handlung braucht: abgelaufen und bald.
+// daysLeft hebt nur hervor, was Handlung braucht: abgelaufen und bald,
+// außer bei archivierten Domains.
 func daysLeft(d model.Domain, now time.Time) string {
 	dl, ok := model.DeadlineFor(d, now)
 	switch {
 	case !ok:
 		return "–"
+	case dl.DaysLeft < 0 && d.Archived():
+		return fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft))
 	case dl.DaysLeft < 0:
 		return mark("problem", "✕", fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft)))
-	case dl.DaysLeft <= SoonDays:
+	case dl.DaysLeft <= SoonDays && !d.Archived():
 		return mark("soon", "▲", fmt.Sprintf(msg.Soon, countDays(dl.DaysLeft)))
 	}
 	return mono(fmt.Sprint(dl.DaysLeft))
@@ -466,6 +490,9 @@ func snapshotText(s *model.PriceSnapshot) string {
 }
 
 func domainCell(d model.Domain) string {
+	if d.Archived() {
+		return domainLink(d.Name) + " <span class=\"dh-muted\">" + msg.ArchivedTag + "</span>"
+	}
 	return domainLink(d.Name)
 }
 
@@ -499,13 +526,14 @@ func Pages(ds model.Dataset, now time.Time) map[string][]byte {
 // PagesWithContacts erzeugt alle Seiten mit den Kontakten und Nameservern
 // aus dem Kontakt-Cache auf den Detailseiten; contacts darf nil sein.
 func PagesWithContacts(ds model.Dataset, contacts map[string]model.ContactRecord, now time.Time) map[string][]byte {
+	active := ActiveDataset(ds)
 	pages := map[string][]byte{
-		PageOverview:   overview(ds, now),
+		PageOverview:   overview(active, now),
 		PageDomains:    domainsPage(ds, now),
 		PageRegistrars: registrarsPage(ds, now),
-		PageDeadlines:  deadlines(ds, now),
-		PageManual:     manualPage(ds, now),
-		PageStats:      statsPage(ds, now),
+		PageDeadlines:  deadlines(active, now),
+		PageManual:     manualPage(active, now),
+		PageStats:      statsPage(active, now),
 	}
 	for _, st := range ds.Accounts {
 		if accountID.MatchString(st.ID) {
@@ -514,6 +542,39 @@ func PagesWithContacts(ds model.Dataset, contacts map[string]model.ContactRecord
 	}
 	addDetailPages(pages, ds, contacts, now)
 	return pages
+}
+
+// ActiveDataset ist ds ohne archivierte Domains, für Übersicht, Fristen und
+// Statistik und künftige Erinnerungen. Der Preisverlauf eines Namens, dessen
+// Datensätze alle archiviert sind, fehlt ebenfalls; der Verlauf von Domains,
+// die nicht mehr im Bestand stehen, bleibt wie bisher.
+func ActiveDataset(ds model.Dataset) model.Dataset {
+	archived := map[string]bool{}
+	for _, d := range ds.Domains {
+		if d.Archived() {
+			archived[d.Name] = true
+		}
+	}
+	if len(archived) == 0 {
+		return ds
+	}
+	out := ds
+	out.Domains = make([]model.Domain, 0, len(ds.Domains))
+	for _, d := range ds.Domains {
+		if !d.Archived() {
+			out.Domains = append(out.Domains, d)
+			delete(archived, d.Name)
+		}
+	}
+	if ds.Prices != nil {
+		out.Prices = make(map[string][]model.PriceSnapshot, len(ds.Prices))
+		for name, history := range ds.Prices {
+			if !archived[name] {
+				out.Prices[name] = history
+			}
+		}
+	}
+	return out
 }
 
 // AccountPage ist der Seitenname eines Kontos.

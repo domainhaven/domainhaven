@@ -56,7 +56,8 @@ func (s *Syncer) fillFromRDAP(ctx context.Context, results []accountResult, prev
 		for j := range results[i].domains {
 			d := &results[i].domains[j]
 			carryFilled(d, known[d.Account+"\x00"+d.Name])
-			if s.needsLookup(*d, now) {
+			// Archivierte Domains behalten die ergänzten Werte, ohne neue Abfrage
+			if !d.Archived() && s.needsLookup(*d, now) {
 				jobs = append(jobs, fillJob{domain: d})
 			}
 		}

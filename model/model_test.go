@@ -83,3 +83,16 @@ func TestExpiryDateKeepsTheRegistrarDateAndNamesAFilledSource(t *testing.T) {
 		t.Errorf("filled = %v, %s", got2, src2)
 	}
 }
+
+func TestArchivedFollowsArchivedAt(t *testing.T) {
+	// Arrange
+	at := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
+
+	// Act and assert
+	if (Domain{}).Archived() {
+		t.Error("a domain without archived_at is archived")
+	}
+	if !(Domain{ArchivedAt: &at}).Archived() {
+		t.Error("a domain with archived_at is not archived")
+	}
+}

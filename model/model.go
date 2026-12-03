@@ -50,7 +50,16 @@ type Domain struct {
 	// RDAPCheckedAt ist die letzte RDAP-Abfrage zum Ergänzen, auch wenn sie
 	// nichts ergab; sie bestimmt, wann wieder gefragt wird.
 	RDAPCheckedAt *time.Time `json:"rdap_checked_at,omitempty"`
+	// ArchivedAt ist der Zeitpunkt, zu dem der Benutzer die Domain
+	// archiviert hat. Archivierte Domains fehlen in Übersicht, Fristen und
+	// Statistik und werden nicht mehr über RDAP abgefragt; ihre Daten und
+	// ihr Preisverlauf bleiben stehen. Das Feld ist optional, deshalb
+	// bleibt die Schemaversion 2.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 }
+
+// Archived meldet, ob der Benutzer die Domain archiviert hat.
+func (d Domain) Archived() bool { return d.ArchivedAt != nil }
 
 // JSON-Namen der Felder, die aus RDAP ergänzt werden können.
 const (

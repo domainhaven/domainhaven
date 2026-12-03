@@ -17,12 +17,13 @@ import (
 // hält die Zahl der Anfragen an die Registries klein.
 const DefaultContactsTTL = 7 * 24 * time.Hour
 
-// refreshContacts holt für jede Domain im Bestand Kontakte und Nameserver
+// refreshContacts holt für jede Domain in names Kontakte und Nameserver
 // aus RDAP, wenn der Eintrag im Cache fehlt oder älter als die TTL ist, und
-// entfernt Einträge von Domains, die es nicht mehr gibt. Eine Domain, die
+// entfernt Einträge von Domains, die es nicht mehr gibt. Einträge der
+// archivierten Domains in keep bleiben unverändert stehen. Eine Domain, die
 // beim Ergänzen gerade abgefragt wurde, kommt aus dem Speicher des
 // RDAP-Clients, ohne neue Anfrage.
-func (s *Syncer) refreshContacts(ctx context.Context, names []string, now time.Time) {
+func (s *Syncer) refreshContacts(ctx context.Context, names, keep []string, now time.Time) {
 	if s.Contacts == nil || s.Fill == nil {
 		return
 	}
@@ -43,8 +44,11 @@ func (s *Syncer) refreshContacts(ctx context.Context, names []string, now time.T
 			due = append(due, name)
 		}
 	}
+	slices.Sort(keep)
 	for name := range cache.Domains {
-		if _, found := slices.BinarySearch(names, name); !found {
+		_, found := slices.BinarySearch(names, name)
+		_, kept := slices.BinarySearch(keep, name)
+		if !found && !kept {
 			delete(cache.Domains, name)
 		}
 	}

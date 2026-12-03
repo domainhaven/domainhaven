@@ -71,6 +71,10 @@ type messages struct {
 	ManualCount     string // %s: Anzahl
 	NoDomainsYet    string
 	NoManualDomains string
+	// Archivierte Domains: Hinweis in der Liste und Marke am Namen
+	ArchivedHidden  string // %s: Anzahl archivierter Domains
+	ArchivedTag     string
+	AccountArchived string // %s: Anzahl archivierter Domains, %s: Link-Ziel der Domains-Seite
 
 	// Registrare und Kontoseiten
 	RegistrarsTitle string
@@ -213,6 +217,9 @@ var enGB = messages{
 	ManualCount:     "%s.",
 	NoDomainsYet:    "No domains yet. They appear here after the first successful sync.",
 	NoManualDomains: "No manual domains yet.",
+	ArchivedHidden:  "%s archived: hidden here and in the overview, the deadlines and the statistics. Choose <em>Show: archived</em> to see them.",
+	ArchivedTag:     "archived",
+	AccountArchived: "%s of this account archived; you find them on the <a href=\"?page=%s\">domain list</a> under <em>Show: archived</em>.",
 
 	RegistrarsTitle: "Registrars",
 	RegistrarsLead:  "%s with an API. <em>Origin</em> says whether an account is set up in <code>config.json</code> or was <em>detected</em> from its credential variables. Registrars without an API, such as Hetzner, appear as accounts of the domains <a href=\"?page=%s\">entered by hand</a>.",
@@ -297,6 +304,9 @@ var enGB = messages{
 		Count:          "{n} of {total} domains",
 		CountOne:       "{n} of 1 domain",
 		NoMatch:        "No domain matches the search and filters.",
+		Show:           "Show",
+		ShowCurrent:    "current",
+		ShowArchived:   "archived",
 	},
 
 	ColDomain: "Domain", ColAccount: "Account", ColAdapter: "Adapter", ColDomains: "Domains",
@@ -416,7 +426,17 @@ var enGB = messages{
 			"de": "The .de registry (DENIC) publishes no contact data for domain holders and offers no RDAP service. The holder is known to the registrar.",
 			"eu": "The .eu registry (EURid) publishes no contact data of private registrants and offers no RDAP service. The registrant is known to the registrar.",
 		},
-		ToolsLead: "Plain links to each service with this domain filled in. The check starts when you open the link.",
+		ToolsLead:      "Plain links to each service with this domain filled in. The check starts when you open the link.",
+		SectionArchive: "// archive",
+		ArchiveLead:    "Archive: hide this domain from lists and reminders. You can restore it at any time.",
+		ArchivedNote:   "<strong>Archived on %s.</strong> This domain is hidden from the overview, the deadlines and the statistics, and DomainHaven keeps its data and price history as they are. Restore it to show it again.",
+		Archive: archiveUI{
+			Archive:     "Archive domain",
+			Restore:     "Restore domain",
+			Saving:      "Saving …",
+			Unreachable: "The server could not be reached.",
+			Failed:      "Request failed (HTTP {status}).",
+		},
 		Tools: map[string]string{
 			"SSL Labs":           "TLS certificate and configuration",
 			"VirusTotal":         "reputation and malware reports",
@@ -531,6 +551,9 @@ type listUI struct {
 	Count          string            `json:"count"`
 	CountOne       string            `json:"countOne"`
 	NoMatch        string            `json:"noMatch"`
+	Show           string            `json:"show"`
+	ShowCurrent    string            `json:"showCurrent"`
+	ShowArchived   string            `json:"showArchived"`
 }
 
 // msg ist die Sprache der erzeugten Seiten.
@@ -598,6 +621,20 @@ type detailUI struct {
 	ContactsPrivacy                        string
 	ContactsRegistry                       map[string]string // je Endung, deren Registry keine Kontakte veröffentlicht
 	ToolsLead                              string
+	SectionArchive, ArchiveLead            string
+	ArchivedNote                           string // %s: Zeitpunkt des Archivierens
+	Archive                                archiveUI
 	Tools                                  map[string]string
 	StatusCodes                            map[string]string
+}
+
+// archiveUI sind die Texte des Knopfs zum Archivieren auf der Detailseite.
+// archive.js bekommt sie als JSON im Attribut data-dh-archive; Klartext,
+// kein HTML. {status} setzt das Skript ein.
+type archiveUI struct {
+	Archive     string `json:"archive"`
+	Restore     string `json:"restore"`
+	Saving      string `json:"saving"`
+	Unreachable string `json:"unreachable"`
+	Failed      string `json:"failed"`
 }

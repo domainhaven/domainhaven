@@ -15,6 +15,7 @@ const options = {
 	tld: ['de', 'com'],
 	source: ['api', 'manual'],
 	price: ['yes', 'no'],
+	show: ['archived'],
 	sort: ['name', 'expiry', 'price'],
 };
 
@@ -45,21 +46,21 @@ describe('fold', () => {
 describe('readState', () => {
 	test('reads every known value from the address', () => {
 		// Arrange
-		const search = '?page=domains&q=shop&account=inwx-main&tld=de&source=api&price=no&status=soon,expired&sort=expiry&order=desc';
+		const search = '?page=domains&q=shop&account=inwx-main&tld=de&source=api&price=no&show=archived&status=soon,expired&sort=expiry&order=desc';
 
 		// Act
 		const got = list.readState(search, options);
 
 		// Assert
 		assert.deepEqual(got, {
-			q: 'shop', account: 'inwx-main', tld: 'de', source: 'api', price: 'no',
+			q: 'shop', account: 'inwx-main', tld: 'de', source: 'api', price: 'no', show: 'archived',
 			status: ['soon', 'expired'], sort: 'expiry', order: 'desc',
 		});
 	});
 
 	test('ignores values the table does not offer', () => {
 		// Arrange
-		const search = '?account=other&tld=xyz&source=csv&price=maybe&status=bogus&sort=registrar&order=desc';
+		const search = '?account=other&tld=xyz&source=csv&price=maybe&show=all&status=bogus&sort=registrar&order=desc';
 
 		// Act
 		const got = list.readState(search, options);
@@ -119,7 +120,7 @@ describe('stateUrl', () => {
 
 	test('round-trips through readState', () => {
 		// Arrange
-		const s = state({ q: 'a b', account: 'ionos-main', source: 'manual', price: 'yes', status: ['unlocked'], sort: 'price', order: 'desc' });
+		const s = state({ q: 'a b', account: 'ionos-main', source: 'manual', price: 'yes', show: 'archived', status: ['unlocked'], sort: 'price', order: 'desc' });
 
 		// Act
 		const got = list.readState(list.stateUrl(s, '?page=domains', ''), options);
@@ -135,7 +136,7 @@ describe('rowData', () => {
 		const data = {
 			dhName: 'xn--bcher-kva.de', dhDisplay: 'Bücher.de', dhAccount: 'inwx-main', dhAccountName: 'INWX',
 			dhTld: 'de', dhSource: 'api', dhStatus: 'soon  unlocked', dhDays: '12', dhPrice: '9.5',
-			dhCurrency: 'EUR', dhNotes: 'Shop',
+			dhCurrency: 'EUR', dhNotes: 'Shop', dhArchived: 'yes',
 		};
 
 		// Act
@@ -144,7 +145,7 @@ describe('rowData', () => {
 		// Assert
 		assert.deepEqual(got, {
 			index: 3, name: 'xn--bcher-kva.de', display: 'Bücher.de', account: 'inwx-main', accountName: 'INWX',
-			tld: 'de', source: 'api', status: ['soon', 'unlocked'], days: 12, price: 9.5, currency: 'EUR', notes: 'Shop',
+			tld: 'de', source: 'api', status: ['soon', 'unlocked'], days: 12, price: 9.5, currency: 'EUR', notes: 'Shop', archived: true,
 			haystack: 'xn--bcher-kva.de\nbücher.de\ninwx-main\ninwx\nshop',
 		});
 	});
@@ -156,7 +157,7 @@ describe('rowData', () => {
 		// Assert
 		assert.deepEqual(got, {
 			index: 0, name: 'example.com', display: 'example.com', account: 'manual', accountName: 'manual',
-			tld: '', source: '', status: [], days: null, price: null, currency: '', notes: '',
+			tld: '', source: '', status: [], days: null, price: null, currency: '', notes: '', archived: false,
 			haystack: 'example.com\nexample.com\nmanual\nmanual\n',
 		});
 	});
@@ -245,11 +246,11 @@ describe('isFiltered', () => {
 		// Act
 		const got = [
 			state({ q: 'x' }), state({ account: 'a' }), state({ tld: 'de' }), state({ source: 'api' }),
-			state({ price: 'no' }), state({ status: ['soon'] }),
+			state({ price: 'no' }), state({ status: ['soon'] }), state({ show: 'archived' }),
 		].map(list.isFiltered);
 
 		// Assert
-		assert.deepEqual(got, [true, true, true, true, true, true]);
+		assert.deepEqual(got, [true, true, true, true, true, true, true]);
 	});
 });
 
@@ -407,6 +408,7 @@ describe('filterOptions', () => {
 			tld: [{ value: 'com', label: '.com' }, { value: 'de', label: '.de' }],
 			source: [{ value: 'api', label: 'Registrar API' }, { value: 'manual-rdap', label: 'manual-rdap' }],
 			price: [{ value: 'yes', label: 'Known' }, { value: 'no', label: 'Unknown' }],
+			show: [],
 		});
 	});
 
@@ -466,5 +468,70 @@ describe('isSearchShortcut', () => {
 
 		// Assert
 		assert.deepEqual(got, [false, false, false, false]);
+	});
+});
+
+describe('archived domains', () => {
+	const active = row(0, { dhName: 'shop.de', dhSource: 'api' });
+	const archived = row(1, { dhName: 'old.de', dhSource: 'api', dhArchived: 'yes' });
+
+	test('shows archived rows only in the archived view and the others only in the default view', () => {
+		// Act
+		const got = [
+			list.matches(active, list.emptyState(), []),
+			list.matches(archived, list.emptyState(), []),
+			list.matches(active, state({ show: 'archived' }), []),
+			list.matches(archived, state({ show: 'archived' }), []),
+		];
+
+		// Assert
+		assert.deepEqual(got, [true, false, false, true]);
+	});
+
+	test('combines the archived view with search and filters', () => {
+		// Act
+		const got = [
+			list.matches(archived, state({ show: 'archived', source: 'api' }), ['old']),
+			list.matches(archived, state({ show: 'archived' }), ['shop']),
+		];
+
+		// Assert
+		assert.deepEqual(got, [true, false]);
+	});
+
+	test('counts the rows of the current view as the total', () => {
+		// Arrange
+		const rows = [active, archived, row(2, { dhName: 'blog.de' })];
+
+		// Act
+		const got = [list.viewTotal(rows, list.emptyState()), list.viewTotal(rows, state({ show: 'archived' }))];
+
+		// Assert
+		assert.deepEqual(got, [2, 1]);
+	});
+
+	test('offers the archived view only when a row is archived', () => {
+		// Arrange
+		const texts = { showArchived: 'archived domains' };
+
+		// Act
+		const withArchived = list.filterOptions([active, archived], texts).show;
+		const without = list.filterOptions([active], texts).show;
+
+		// Assert
+		assert.deepEqual([withArchived, without], [[{ value: 'archived', label: 'archived domains' }], []]);
+	});
+
+	test('reads the archived view from the address only when the table offers it', () => {
+		// Act
+		const offered = list.readState('?show=archived', options).show;
+		const notOffered = list.readState('?show=archived', Object.assign({}, options, { show: [] })).show;
+
+		// Assert
+		assert.deepEqual([offered, notOffered], ['archived', '']);
+	});
+
+	test('clearing search and filters returns to the default view', () => {
+		assert.equal(list.clearedState(state({ show: 'archived', sort: 'name' })).show, '');
 	});
 });
