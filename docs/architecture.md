@@ -50,18 +50,20 @@ contributors. Parts of it describe the planned design; the
 
 Figure 1: Components inside the single `domainhaven` process. Arrows show
 the direction of calls. All outbound traffic goes to registrar APIs, to RDAP
-servers listed in the IANA bootstrap file, and to the two reference files
-(IANA bootstrap and public suffix list) only.
+servers listed in the IANA bootstrap file, to the two reference files
+(IANA bootstrap and public suffix list), and, with notifications on, to the
+configured ntfy server only.
 
 ## Components
 
-DomainHaven is one Go binary, `domainhaven`, with four subcommands:
+DomainHaven is one Go binary, `domainhaven`, with five subcommands:
 
 | Subcommand | Purpose |
 |------------|---------|
 | `serve` | Runs permanently: HTTP server, UI, API and the sync scheduler. This is the container's default command. `serve -no-sync` starts without the scheduler and renders the pages once from `domains.json`, for example for a preview. |
 | `sync` | Runs one sync of all accounts and exits. Useful for testing and for manual runs. |
 | `healthcheck` | Calls `/healthz` of the local server and exits with `0` or `1`. The container health check uses it, since the image has no shell or `curl`. |
+| `notify-test` | Sends a test message to the configured ntfy topic and exits with `0` or `1` (see [Notifications](#notifications)). |
 | `version` | Prints version, commit and build date. |
 
 `serve` contains:
@@ -75,6 +77,9 @@ DomainHaven is one Go binary, `domainhaven`, with four subcommands:
   the `Reader` interface, merges the result with manually added domains and
   writes `domains.json`. A sync is idempotent: running it twice with the same
   registrar data gives the same files, apart from the time stamps.
+- **Notifications.** After a sync has written `domains.json`, sends due
+  expiry reminders and sync failures to ntfy (see
+  [Notifications](#notifications)). `sync` does the same.
 - **Renderer.** Turns `domains.json` into Markdown pages after every sync.
 - **HTTP server.** Serves the UI, the generated pages and the JSON API.
 
@@ -551,6 +556,74 @@ look-up does not ask them. When a domain is added by hand with such an
 account's id or label as the account, it is stored with the account's label,
 so the spelling stays the same.
 
+### Notifications
+
+Notifications are off until a topic is set (`DOMAINHAVEN_NTFY_TOPIC` or
+`ntfy_topic`; see [Configuration and secrets](#configuration-and-secrets)).
+With a topic, `cmd/domainhaven` builds a `notify.Ntfy` and hands a
+`notify.Service` to the syncer as its `Observer`. After every sync that has
+saved `domains.json`, the syncer passes the new dataset to `Observe`; a
+failed save sends nothing. `Observe` never returns an error, so a
+notification problem never fails a sync.
+
+```
+sync.Syncer --Observe(dataset)--> notify.Service --Notify(message)--> notify.Notifier
+                                       |                                (notify.Ntfy -> HTTPS -> ntfy)
+                                       v
+                             store.NotifyStore (notifications.json)
+```
+
+Figure 2: A sync hands the saved dataset to the notification service, which
+decides what is due, sends it through the `Notifier` interface and records
+what was sent. Further channels are further `Notifier` implementations.
+
+**Expiry reminders.** For each domain name that is not archived and has a
+known expiry date (`Domain.ExpiryDate`, so RDAP wins for manual domains),
+the earliest expiry among its records counts. Days left are counted as on
+the pages: a started day counts as a whole one. The thresholds are
+`notify_days` (default 30, 14, 7, 1; 30 is the same limit as "due soon" on
+the pages); after expiry one more threshold, "expired", is reached. A
+reminder is due when the smallest reached threshold has not been sent for
+this expiry date. Sending it marks every reached threshold as sent, so after
+a pause only the nearest one comes. A new expiry date, for example after a
+renewal, starts again. Names that are gone or archived are dropped from
+the state. More than five due reminders in one run become one message with
+a list of up to 20 domains, so a first run with a large portfolio does not
+flood the topic.
+
+**Sync failures.** For each account in the dataset's account status: an
+error with no recorded alert sends "Sync failed" and records the alert; no
+error with a recorded alert sends "Sync working again" and removes it. So
+each failure streak gives two messages at most. The message names the
+account, its adapter and the time of the attempt, never the error text, so
+neither credentials nor registrar responses reach ntfy. Alerts of removed
+accounts are dropped silently.
+
+**State.** `notifications.json` (schema version 1) lives next to
+`domains.json`, written atomically by `store.NotifyJSON`. Only what was sent
+successfully is recorded; anything else is tried again at the next sync.
+The state is kept apart from `domains.json` so that it is not part of the
+dataset or the API.
+
+**ntfy.** `notify.Ntfy` publishes JSON (`topic`, `title`, `message`,
+`priority`, `tags`, `click`) with `POST` to the server's base URL, keeping a
+path behind a reverse proxy. The client is the shared registrar HTTP client
+restricted to the ntfy host and HTTPS, with its timeouts and TLS 1.2 or
+newer. Network errors, `429` and `5xx` are tried three times in all, with a
+pause of 1 s and then 2 s; other statuses are not retried. Errors name the
+status only, with a hint for `401`, `403` and `404`; the response body is
+read and discarded. An optional token is sent as `Authorization: Bearer` and
+comes from `DOMAINHAVEN_NTFY_TOKEN` or its `_FILE` variant like any secret.
+The texts are plain British English in `render/strings.go`
+(`render.NotifyText`), next to the texts of the pages, so a translation
+covers both. With `base_url`, `click` opens the detail page of the domain,
+the account page or the by-expiry list.
+
+**Test message.** `domainhaven notify-test` sends one message with the
+current configuration and prints the result. A subcommand instead of a
+button in the UI: it runs in the container with `docker exec`, shows the
+error where it was started and needs no new API endpoint.
+
 ### Registrar access
 
 The registrar adapter interface is a `Reader`. It has methods to list
@@ -582,7 +655,8 @@ their own.
 | `domainname/` | Punycode, normalisation and the public suffix check |
 | `refdata/` | Reference files with a fixed URL, refreshed rarely and cached in `/data/cache/` |
 | `secret/` | Secret interface and the environment variable backend |
-| `store/` | Storage interface and JSON file implementation with atomic writes |
+| `store/` | Storage interfaces and JSON file implementations with atomic writes (`domains.json`, `contacts.json`, `notifications.json`) |
+| `notify/` | `Notifier` interface, the ntfy implementation and the `Service` that turns a synced dataset into expiry reminders and sync failure messages |
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
 | `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
@@ -691,6 +765,7 @@ Everything lives in the `/data` volume:
 | `/data/config.json` | Registrar accounts, sync interval and other settings; no secrets |
 | `/data/domains.json` | Source of truth for all domains, with a `schema_version` field |
 | `/data/contacts.json` | Cache of contacts and name servers from RDAP per domain, refreshed weekly; can be deleted at any time (see [Detail pages and contacts](#detail-pages-and-contacts)) |
+| `/data/notifications.json` | Which notifications were sent: reminder days per domain and expiry date, accounts whose sync failure was reported; written only with notifications on, can be deleted (reminders that are due then come once more) |
 | `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
 | `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; can be deleted at any time |
 
@@ -878,6 +953,12 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `rdap_enabled` | – | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
 | `price_history` | – | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
 | `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
+| `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications |
+| `ntfy_topic` | `DOMAINHAVEN_NTFY_TOPIC` | none; notifications are off without it |
+| `ntfy_url` | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh`; HTTPS only |
+| `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
+| `ntfy_tags` | `DOMAINHAVEN_NTFY_TAGS` | none; comma-separated |
+| `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off |
 | `accounts` | – | none |
 
 The data directory is set with `serve -data-dir`, `DOMAINHAVEN_DATA_DIR` or
@@ -1068,6 +1149,7 @@ and `msg`, for log collectors.
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
 | Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |
 | Sync errors | `WARN`, `ERROR` | `account sync failed` (`err`, `hint`), `sync failed` when `domains.json` or the pages could not be written, `sync stopped` at shutdown |
+| Notifications | `INFO`, `WARN`, `ERROR` | At start `notifications on` (`channel`, `server`, `days`, `token` and `links` as booleans; never the topic) or `notifications off`. After a sync `expiry reminder sent` (`domain`, `days_left`), `expiry reminders sent` (`domains`, `summary`), `sync failure notification sent`, `sync recovery notification sent` (`account`); the same with `not sent` at `WARN` with `err`; `notifications skipped` and `notification state not saved` at `ERROR` |
 | HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`; `/healthz` only at `DEBUG` |
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
@@ -1281,8 +1363,8 @@ It creates no Git tag and no release and never moves `latest`. See
 6. **Third registrar** (done). OVHcloud reader for the OVHcloud API, EU and
    Canada, with request signing and rate-limit back-off.
 7. **OpenBao (optional).** OpenBao as an alternative secret backend.
-8. **Notifications.** Notifications through ntfy, for example expiry
-   reminders and sync failures.
+8. **Notifications** (done). Expiry reminders and sync failures through
+   ntfy, behind a `Notifier` interface for further channels.
 
 ## Ideas
 

@@ -168,12 +168,17 @@ What the log shows at the default level `info`:
   variable names, and at `WARN` `incomplete credentials` with the missing
   ones or `variable not recognised` for a name that matches no secret. Then
   one line per
-  account with its id, adapter, endpoint and origin. With
-  `DOMAINHAVEN_AUTH=none` a warning follows.
+  account with its id, adapter, endpoint and origin, and
+  `notifications on` with the ntfy server, the reminder days and whether a
+  token and a base URL are set (never the topic or the token), or
+  `notifications off`. With `DOMAINHAVEN_AUTH=none` a warning follows.
 - **Sync:** `sync started` with the reason (`start`, `schedule` or
   `request`), one line per account (`account synced` with the number of
   domains and the duration, or `account sync failed` at `WARN` with the
   error and a `hint`), and `sync finished` with the totals and `next_run`.
+  With notifications on, `expiry reminder sent`, `sync failure notification
+  sent` and `sync recovery notification sent`, or the same with `not sent`
+  at `WARN` and the reason.
 - **HTTP:** one `http request` line per request with method, path, status,
   bytes, duration in milliseconds and the remote address. The query string,
   headers, credentials and request bodies are never logged. `/healthz`,
@@ -261,6 +266,13 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_AUTH` | `basic` | `basic` requires the sign-in below; `none` switches it off |
 | `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
 | `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`) |
+| `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications (see [Notifications](#notifications)) |
+| `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; notifications are off until it is set |
+| `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh` | ntfy server |
+| `DOMAINHAVEN_NTFY_TOKEN` | – | ntfy access token (secret) |
+| `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
+| `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
+| `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders, or `none` |
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
@@ -712,6 +724,75 @@ curl -u admin:change-me -H 'Content-Type: application/json' -d '{}' \
 ```
 
 Use the Punycode form of the name, as in the address of its detail page.
+
+## Notifications
+
+DomainHaven can send notifications to an [ntfy](https://ntfy.sh) topic, so
+your phone or desktop tells you when a domain is about to expire or a
+registrar sync fails. They are off until you set a topic:
+
+```sh
+docker run ... \
+  -e DOMAINHAVEN_NTFY_TOPIC=domainhaven-k8x2q7wz \
+  -e DOMAINHAVEN_BASE_URL=https://domains.example.com \
+  ghcr.io/domainhaven/domainhaven:0.1.0
+```
+
+Subscribe to the same topic in the ntfy app or web app. On the public
+server `ntfy.sh`, anyone who knows a topic name can read it, so choose a
+long, hard-to-guess name, or use a topic with access control and a token.
+DomainHaven does not log the topic.
+
+| Variable | `config.json` key | Default | Purpose |
+|----------|-------------------|---------|---------|
+| `DOMAINHAVEN_NTFY_TOPIC` | `ntfy_topic` | – | Topic to publish to: 1 to 64 letters, digits, `-` or `_`. Without it, notifications are off |
+| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | Your ntfy server, with `https://`; a path such as `https://example.com/ntfy` works behind a reverse proxy |
+| `DOMAINHAVEN_NTFY_TOKEN` | – | – | Access token for a protected topic (`tk_...`), also as `DOMAINHAVEN_NTFY_TOKEN_FILE`. Environment only, never logged |
+| `DOMAINHAVEN_NTFY_PRIORITY` | `ntfy_priority` | by message | One priority for every message: `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
+| `DOMAINHAVEN_NTFY_TAGS` | `ntfy_tags` | – | Extra tags for every message, comma-separated, for example `domains,homelab` |
+| `DOMAINHAVEN_NOTIFY_DAYS` | `notify_days` | `30,14,7,1` | Days before expiry at which a reminder comes, comma-separated; `none` switches expiry reminders off |
+| `DOMAINHAVEN_BASE_URL` | `base_url` | – | Address of the UI as your browser opens it, with `https://` or `http://`. With it, a tap on a notification opens the domain or account page |
+
+The environment overrides `config.json`, as for the other settings. An
+invalid value stops `serve` and `sync` at start with the reason.
+
+**What is sent.** After each sync:
+
+- **Expiry reminders** for every domain whose expiry date reaches one of the
+  days in `DOMAINHAVEN_NOTIFY_DAYS`, for example "example.com expires in 14
+  days", with the expiry date, the registrar account or "Entered by hand",
+  and whether auto-renew is on. Each day comes once per domain and expiry
+  date. If several are reached at once, for example after the container was
+  stopped for a while, only the nearest one comes. One more message says
+  when a domain has expired. A renewal changes the expiry date and starts
+  the reminders again. Archived domains and domains without a known expiry
+  date get none. Reminders within 7 days and after expiry have high
+  priority. If more than five are due in one sync, for example the first
+  time with a large portfolio, they come as one message with a list.
+- **Sync failures:** "Sync failed: INWX" when an account fails, once until
+  its sync works again, and then "Sync working again: INWX" at low
+  priority. The message names the account, the registrar and the time; the
+  error itself is on the account page, so no credential and no registrar
+  response leave DomainHaven.
+
+What was sent is kept in `notifications.json` in the data directory. A
+message that could not be sent is tried again at the next sync.
+
+**Check your setup** with a test message:
+
+```sh
+docker exec domainhaven domainhaven notify-test       # docker run
+docker compose exec domainhaven domainhaven notify-test
+```
+
+It prints `test notification sent to https://ntfy.sh` or the reason it
+failed, for example a token without access to the topic. This is a command
+rather than a button so that it works without the UI and shows errors right
+where you run it.
+
+ntfy is reached over HTTPS only, with a timeout, and a failed request is
+tried up to three times within a few seconds. For a self-hosted ntfy
+server, put it behind TLS, as you would for DomainHaven itself.
 
 ## Add domains without an API
 

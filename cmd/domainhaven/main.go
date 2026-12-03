@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -29,6 +30,7 @@ import (
 	"github.com/domainhaven/domainhaven/domainname"
 	"github.com/domainhaven/domainhaven/httpapi"
 	"github.com/domainhaven/domainhaven/model"
+	"github.com/domainhaven/domainhaven/notify"
 	"github.com/domainhaven/domainhaven/rdap"
 	"github.com/domainhaven/domainhaven/refdata"
 	"github.com/domainhaven/domainhaven/registrar"
@@ -75,6 +77,7 @@ Commands:
   serve        run the web server and the sync scheduler (default command in the container)
   sync         run one sync of all registrar accounts and exit
   healthcheck  check that the local server answers on /healthz (container health check)
+  notify-test  send a test notification to the configured ntfy topic and exit
   version      print version information
 `
 
@@ -123,6 +126,12 @@ func run(ctx context.Context, args []string, e env) int {
 			return 1
 		}
 		return 0
+	case "notify-test":
+		if err := notifyTest(ctx, args[1:], e); err != nil {
+			fmt.Fprintln(e.stderr, "domainhaven notify-test:", err)
+			return 1
+		}
+		return 0
 	case "version":
 		fmt.Fprintf(e.stdout, "domainhaven %s (commit %s, built %s)\n", version, commit, date)
 		return 0
@@ -153,6 +162,8 @@ type app struct {
 	domains   *manual.Service
 	archiver  *dhsync.Archiver
 	secrets   secret.Backend
+	// notifier ist nil, solange Benachrichtigungen aus sind
+	notifier notify.Notifier
 }
 
 // setup liest Flags und Konfiguration und baut alle Komponenten. extra
@@ -244,7 +255,20 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 		syncer.Fill = rdapClient
 		syncer.Contacts = contacts
 	}
+	notifier, err := newNotifier(cfg.Notify, secrets, httpClient)
+	if err != nil {
+		return app{}, err
+	}
+	if notifier != nil {
+		days := cfg.Notify.Days
+		if days == nil {
+			days = notify.DefaultDays
+		}
+		syncer.Observer = &notify.Service{Notifier: notifier, State: store.NewNotifyJSON(dataDir), Days: days,
+			BaseURL: cfg.BaseURL, Logger: log, Now: now}
+	}
 	return app{
+		notifier:   notifier,
 		cfg:        cfg,
 		accounts:   accounts,
 		accountSet: accountSet,
@@ -266,6 +290,44 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 			Now:      now,
 		},
 	}, nil
+}
+
+// newNotifier baut den Kanal für Benachrichtigungen, oder nil, solange
+// kein Topic gesetzt ist. Das Token ist optional; eine Datei hinter _FILE,
+// die sich nicht lesen lässt, ist aber ein Fehler.
+func newNotifier(cfg config.Notify, secrets secret.Backend, httpClient *registrar.HTTP) (notify.Notifier, error) {
+	if !cfg.Enabled() {
+		return nil, nil
+	}
+	u, err := url.Parse(cfg.NtfyURL)
+	if err != nil {
+		return nil, fmt.Errorf("config: ntfy URL: %w", err)
+	}
+	token, err := secrets.Lookup(context.Background(), config.EnvNtfyToken)
+	if err != nil && !errors.Is(err, secret.ErrNotFound) {
+		return nil, fmt.Errorf("ntfy token: %w", err)
+	}
+	return &notify.Ntfy{URL: cfg.NtfyURL, Topic: cfg.Topic, Token: token, Priority: cfg.Priority, Tags: cfg.Tags,
+		Client: httpClient.Client(u.Host)}, nil
+}
+
+// notifyTest schickt eine Testnachricht an das eingestellte Topic. Ein
+// Unterbefehl statt eines Knopfs in der Oberfläche: er läuft im Container
+// mit docker exec, zeigt einen Fehler direkt an und braucht keinen neuen
+// Endpunkt in der API.
+func notifyTest(ctx context.Context, args []string, e env) error {
+	a, err := setup("notify-test", args, e, nil)
+	if err != nil {
+		return err
+	}
+	if a.notifier == nil {
+		return fmt.Errorf("notifications are off; set %s (see README.md)", config.EnvNtfyTopic)
+	}
+	if err := notify.Test(ctx, a.notifier, version, a.cfg.BaseURL); err != nil {
+		return err
+	}
+	fmt.Fprintf(e.stdout, "test notification sent to %s\n", a.cfg.Notify.NtfyURL)
+	return nil
 }
 
 // newLogger schreibt nach w, im Container stderr: Docker sammelt stdout und
@@ -296,6 +358,19 @@ func logStartup(log *slog.Logger, cfg config.Config, accounts []model.RegistrarA
 		log.Info("no registrar accounts configured; set credential variables such as " +
 			config.EnvPrefix + "INWX_MAIN_USER and " + config.EnvPrefix + "INWX_MAIN_PASSWORD, " +
 			"or add accounts on the registrars page or to config.json in the data directory")
+	}
+	// Das Topic ist bei öffentlichen Servern so geheim wie ein Passwort und
+	// steht deshalb nicht im Log, das Token ohnehin nicht
+	if cfg.Notify.Enabled() {
+		days := "default"
+		if cfg.Notify.Days != nil {
+			days = fmt.Sprint(cfg.Notify.Days)
+		}
+		log.Info("notifications on", "channel", "ntfy", "server", cfg.Notify.NtfyURL, "days", days,
+			"token", strings.TrimSpace(getenv(config.EnvNtfyToken+"_FILE")) != "" || getenv(config.EnvNtfyToken) != "",
+			"links", cfg.BaseURL != "")
+	} else {
+		log.Info("notifications off; set " + config.EnvNtfyTopic + " to send expiry reminders and sync failures to ntfy")
 	}
 	if cfg.Auth == config.AuthNone {
 		log.Warn("AUTHENTICATION IS OFF: anyone who can reach this address can use the UI and the API; "+
@@ -340,7 +415,10 @@ func logEffectiveConfig(log *slog.Logger, cfg config.Config, accounts []model.Re
 	log.Debug("effective config", "listen_addr", cfg.ListenAddr, "data_dir", cfg.DataDir,
 		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT, "auth", string(cfg.Auth),
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat),
-		slog.Group("auth_secrets", "user", secretSource(getenv, envAuthUser), "password", secretSource(getenv, envAuthPassword)))
+		slog.Group("auth_secrets", "user", secretSource(getenv, envAuthUser), "password", secretSource(getenv, envAuthPassword)),
+		"base_url", cfg.BaseURL,
+		slog.Group("notify", "ntfy_url", cfg.Notify.NtfyURL, "topic_set", cfg.Notify.Enabled(), "priority", cfg.Notify.Priority,
+			"tags", strings.Join(cfg.Notify.Tags, ","), "days", fmt.Sprint(cfg.Notify.Days), "token", secretSource(getenv, config.EnvNtfyToken)))
 	for _, a := range accounts {
 		secrets := make([]any, 0, 2*len(a.Secrets))
 		for _, name := range slices.Sorted(maps.Keys(a.Secrets)) {

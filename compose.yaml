@@ -23,6 +23,12 @@ services:
       # Logs gehen nach stderr, also in docker compose logs; json für Log-Sammler
       DOMAINHAVEN_LOG_LEVEL: ${DOMAINHAVEN_LOG_LEVEL:-info}
       DOMAINHAVEN_LOG_FORMAT: ${DOMAINHAVEN_LOG_FORMAT:-text}
+      # Benachrichtigungen über ntfy, aus ohne Topic (siehe README.md, Notifications)
+      DOMAINHAVEN_NTFY_TOPIC: ${DOMAINHAVEN_NTFY_TOPIC:-}
+      DOMAINHAVEN_NTFY_URL: ${DOMAINHAVEN_NTFY_URL:-https://ntfy.sh}
+      DOMAINHAVEN_BASE_URL: ${DOMAINHAVEN_BASE_URL:-}
+      # Token für ein geschütztes Topic als Docker Secret, wie die Anmeldung:
+      # DOMAINHAVEN_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
     secrets:
       - auth_user
       - auth_password
