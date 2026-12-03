@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -562,5 +563,50 @@ func TestInfoAccessLogHasNoRequestDetails(t *testing.T) {
 	// Assert
 	if out := f.logs.String(); strings.Contains(out, "header_names") || strings.Contains(out, "user_agent") {
 		t.Fatalf("details at info:\n%s", out)
+	}
+}
+
+func TestAccessLogNeutralisesLineBreaksInThePath(t *testing.T) {
+	// Arrange
+	logs := &strings.Builder{}
+	h, err := NewHandler(Options{
+		Store: stubStore{}, Auth: NoAuth{}, UI: testUI(),
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/%0D%0Aforged", nil)
+
+	// Act
+	h.ServeHTTP(httptest.NewRecorder(), req)
+
+	// Assert
+	out := logs.String()
+	if strings.Count(out, "\n") != 1 || !strings.Contains(out, `"path":"/api/\\r\\nforged"`) {
+		t.Fatalf("access log = %q", out)
+	}
+}
+
+func TestBasicAuthKeyDiffersPerInstance(t *testing.T) {
+	// Arrange
+	c := Credentials{User: testUser, Password: secret.NewValue(testPassword)}
+	a, errA := NewBasicAuth(c)
+	b, errB := NewBasicAuth(c)
+	if errA != nil || errB != nil {
+		t.Fatal(errA, errB)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.SetBasicAuth(testUser, testPassword)
+
+	// Act
+	same := bytes.Equal(a.passwordMAC, b.passwordMAC)
+
+	// Assert
+	if same {
+		t.Error("two instances share the same password MAC; the key is not random")
+	}
+	if !a.Authenticate(req) || !b.Authenticate(req) {
+		t.Error("both instances must accept the right credentials")
 	}
 }
