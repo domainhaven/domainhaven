@@ -47,6 +47,8 @@ type Renderer struct {
 	Dir    string
 	Now    func() time.Time
 	Logger *slog.Logger // optional: ohne ihn keine DEBUG-Zeilen
+	// Contacts liefert Kontakte und Nameserver für die Detailseiten; optional
+	Contacts store.ContactStore
 }
 
 // Publish implementiert sync.Publisher: Es schreibt alle Seiten atomar und
@@ -56,7 +58,7 @@ func (r Renderer) Publish(ctx context.Context, ds model.Dataset) error {
 	if err := os.MkdirAll(r.Dir, 0o750); err != nil {
 		return fmt.Errorf("pages directory: %w", err)
 	}
-	pages := Pages(ds, r.now())
+	pages := PagesWithContacts(ds, r.contacts(ctx), r.now())
 	var errs []error
 	for name, content := range pages {
 		if err := store.WriteFileAtomic(filepath.Join(r.Dir, name+".md"), content); err != nil {
@@ -65,7 +67,17 @@ func (r Renderer) Publish(ctx context.Context, ds model.Dataset) error {
 	}
 	errs = append(errs, r.removeStale(pages))
 	if r.Logger != nil && r.Logger.Enabled(ctx, slog.LevelDebug) {
-		r.Logger.Debug("pages rendered", "pages", slices.Sorted(maps.Keys(pages)), "count", len(pages), "domains", len(ds.Domains),
+		// Detailseiten nur zählen, sonst wächst die Zeile mit dem Bestand
+		var names []string
+		details := 0
+		for _, name := range slices.Sorted(maps.Keys(pages)) {
+			if strings.HasPrefix(name, domainPagePrefix) {
+				details++
+				continue
+			}
+			names = append(names, name)
+		}
+		r.Logger.Debug("pages rendered", "pages", names, "detail_pages", details, "count", len(pages), "domains", len(ds.Domains),
 			"duration_ms", float64(time.Since(start).Microseconds())/1000)
 	}
 	return errors.Join(errs...)
@@ -79,7 +91,8 @@ func (r Renderer) removeStale(pages map[string][]byte) error {
 	var errs []error
 	for _, e := range entries {
 		name, isMD := strings.CutSuffix(e.Name(), ".md")
-		if !isMD || !strings.HasPrefix(name, accountPagePrefix) || !e.Type().IsRegular() {
+		generated := strings.HasPrefix(name, accountPagePrefix) || strings.HasPrefix(name, domainPagePrefix)
+		if !isMD || !generated || !e.Type().IsRegular() {
 			continue
 		}
 		if _, current := pages[name]; current {
@@ -90,6 +103,22 @@ func (r Renderer) removeStale(pages map[string][]byte) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// contacts lädt den Kontakt-Cache. Ohne ihn zeigen die Detailseiten
+// "not checked yet"; die übrigen Seiten hängen nicht davon ab.
+func (r Renderer) contacts(ctx context.Context) map[string]model.ContactRecord {
+	if r.Contacts == nil {
+		return nil
+	}
+	c, err := r.Contacts.LoadContacts(ctx)
+	if err != nil {
+		if r.Logger != nil {
+			r.Logger.Warn("contacts cache unreadable, detail pages without contacts", "err", err)
+		}
+		return nil
+	}
+	return c.Domains
 }
 
 func (r Renderer) now() time.Time {

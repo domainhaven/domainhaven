@@ -256,7 +256,7 @@ func TestManualPageShowsInputRDAPDataAndSources(t *testing.T) {
 	// Assert
 	for _, want := range []string{
 		`<h2 class="dh-domain-heading">münchen&#46;de</h2>`,
-		`| Domain | <span class="dh-mono">münchen&#46;de (xn&#45;&#45;mnchen&#45;3ya&#46;de)</span> |`,
+		`| Domain | <span class="dh-mono"><a href="?page=domain-xn--mnchen-3ya.de">münchen&#46;de (xn&#45;&#45;mnchen&#45;3ya&#46;de)</a></span> |`,
 		"(entered by hand)",
 		"offers no RDAP service",
 		"| Registrar (RDAP) | Example Registrar |",
@@ -329,7 +329,7 @@ func TestPublishLogsRenderedPagesAtDebug(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `msg="pages rendered" pages="[account-inwx-main account-inwx-ote deadlines domains manual overview registrars stats]" count=8 domains=4 duration_ms=`
+	want := `msg="pages rendered" pages="[account-inwx-main account-inwx-ote deadlines domains manual overview registrars stats]" detail_pages=4 count=12 domains=4 duration_ms=`
 	if !strings.Contains(logs.String(), want) {
 		t.Fatalf("log lacks %q:\n%s", want, logs.String())
 	}

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "domains": {
+    "example.com": {
+      "checked_at": "2026-12-01T06:00:00Z",
+      "last_success": "2026-12-01T06:00:00Z",
+      "server": "rdap.registry.example",
+      "nameservers": ["a.iana-servers.net", "b.iana-servers.net"],
+      "last_changed": "2026-08-14T07:01:39Z"
+    },
+    "example.net": {
+      "checked_at": "2026-12-01T06:00:00Z",
+      "last_success": "2026-12-01T06:00:00Z",
+      "server": "rdap.registry.example",
+      "nameservers": ["ns1.hosting.example", "ns2.hosting.example"],
+      "contacts": [
+        {"role": "registrant", "organization": "Example Media Ltd", "country": "GB", "redacted": ["name", "email", "phone", "address"]},
+        {"role": "administrative", "redacted": ["name", "email", "phone"]},
+        {"role": "technical", "name": "Hostmaster", "organization": "Example Hosting Ltd", "email": "hostmaster@hosting.example", "country": "GB", "redacted": ["phone"]}
+      ]
+    },
+    "example.org": {
+      "checked_at": "2026-12-01T06:00:00Z",
+      "last_success": "2026-12-01T06:00:00Z",
+      "server": "rdap.registry.example",
+      "nameservers": ["ns1.example.org", "ns2.example.org"],
+      "contacts": [
+        {"role": "registrant", "country": "DE", "redacted": ["name", "organization", "email", "phone", "address"]}
+      ]
+    },
+    "beispiel.de": {"checked_at": "2026-12-01T06:00:00Z", "no_service": true},
+    "beispiel.eu": {"checked_at": "2026-12-01T06:00:00Z", "no_service": true},
+    "demo-blog.example": {"checked_at": "2026-12-01T06:00:00Z", "no_service": true}
+  }
+}

@@ -145,6 +145,9 @@ type messages struct {
 	RegisteredNone                           string
 	RegisteredKnown                          string // %d: Anzahl, %s: Anzahl Domains
 	PerDomainSummary                         string // %s: Anzahl Domains
+
+	// Detailseite einer Domain
+	Detail detailUI
 }
 
 // enGB ist British English, die Sprache der Oberfläche.
@@ -357,6 +360,97 @@ var enGB = messages{
 	RegisteredNone:   "No registration date is known. Not every registrar API returns one.",
 	RegisteredKnown:  "Known for %d of %s. Dates come from the registrar API or RDAP; not every registrar returns one.",
 	PerDomainSummary: "%s with registration date, age, expiry and renewal price now, when added and at the last renewal, oldest first",
+
+	Detail: detailUI{
+		RecordHeading:       "Record %d: %s",
+		Back:                "<a href=\"?page=%s\">Back to all domains</a>",
+		SectionRegistration: "// registration",
+		SectionStatus:       "// status codes",
+		SectionNotes:        "// notes",
+		SectionNameservers:  "// name servers",
+		SectionPrices:       "// prices",
+		SectionHistory:      "// price history",
+		SectionContacts:     "// contacts (RDAP)",
+		SectionTools:        "// check with external tools",
+		ColItem:             "Item", ColValue: "Value", ColFrom: "From",
+		ColCode: "Code", ColMeaning: "Meaning", ColNameserver: "Name server",
+		ColDate: "Date", ColEvent: "Event", ColKind: "Kind", ColPrice: "Price",
+		ColRole: "Role", ColContact: "Contact",
+		RowRegistrarRDAP:  "Registrar (RDAP)",
+		RowLastChanged:    "Last changed",
+		RowFetched:        "Last fetched",
+		RowEntered:        "Entered",
+		RowRDAPChecked:    "RDAP checked",
+		FromRegistrar:     "registrar API",
+		FromRDAP:          "RDAP",
+		FromManual:        "entered by hand",
+		NoNotes:           "No notes.",
+		NoStatus:          "No status codes known.",
+		StatusUnknown:     "No explanation for this code yet.",
+		NoNameservers:     "No name servers known. The registrar APIs DomainHaven uses don't return them, and RDAP has none for this domain yet.",
+		NoHistory:         "No prices recorded yet.",
+		PriceKinds:        map[string]string{"renewal": "Renewal price", "registration": "Registration price", "transfer": "Transfer price"},
+		EventAdded:        "added",
+		EventChanged:      "changed",
+		EventRenewed:      "renewed",
+		EventRenewedUntil: "renewed until %s",
+		Roles: map[string]string{
+			"registrant": "Registrant", "administrative": "Admin", "technical": "Tech",
+		},
+		ContactFields: map[string]string{
+			"name": "Name", "organization": "Organisation", "email": "E-mail",
+			"phone": "Phone", "address": "Address", "country": "Country",
+		},
+		NotPublished:       "not published",
+		Redacted:           "redacted",
+		RedactedFields:     "redacted: %s",
+		ContactsNotChecked: "Not checked yet. DomainHaven fetches the contacts from RDAP at the next sync and then once a week.",
+		ContactsNoService:  "The registry of .%s offers no RDAP service, so there are no contacts to show.",
+		ContactsNotFound:   "The registry's RDAP service does not know this domain.",
+		ContactsFailed:     "The RDAP lookup failed: %s DomainHaven tries again at the next sync.",
+		ContactsNoneShown:  "The registry publishes no personal contact data for this domain. Most registries redact it for privacy. For .com and .net, contact data is held by the registrar's own RDAP service; DomainHaven asks the registry.",
+		ContactsFrom:       "From %s, fetched %s.",
+		ContactsLastFailed: "The last lookup failed (%s); this is the data from the last successful one.",
+		ContactsPrivacy:    "Contact data is stored in <code>contacts.json</code> in the data directory and refreshed once a week.",
+		ContactsRegistry: map[string]string{
+			"de": "The .de registry (DENIC) publishes no contact data for domain holders and offers no RDAP service. The holder is known to the registrar.",
+			"eu": "The .eu registry (EURid) publishes no contact data of private registrants and offers no RDAP service. The registrant is known to the registrar.",
+		},
+		ToolsLead: "Plain links to each service with this domain filled in. The check starts when you open the link.",
+		Tools: map[string]string{
+			"SSL Labs":           "TLS certificate and configuration",
+			"VirusTotal":         "reputation and malware reports",
+			"Shodan":             "hosts and open ports",
+			"PageSpeed Insights": "loading speed of the website",
+		},
+		StatusCodes: map[string]string{
+			"ok":                       "Normal state: no pending operation and no restriction.",
+			"active":                   "Normal state: no pending operation and no restriction.",
+			"inactive":                 "No name servers are delegated, so the domain does not resolve.",
+			"locked":                   "Changes and transfers are blocked.",
+			"clienttransferprohibited": "The registrar blocks transfers to another registrar (transfer lock).",
+			"servertransferprohibited": "The registry blocks transfers to another registrar.",
+			"clientupdateprohibited":   "The registrar blocks changes to the domain's data.",
+			"serverupdateprohibited":   "The registry blocks changes to the domain's data.",
+			"clientdeleteprohibited":   "The registrar blocks deletion of the domain.",
+			"serverdeleteprohibited":   "The registry blocks deletion of the domain.",
+			"clientrenewprohibited":    "The registrar blocks renewal of the domain.",
+			"serverrenewprohibited":    "The registry blocks renewal of the domain.",
+			"clienthold":               "The registrar has taken the domain out of the DNS; it does not resolve.",
+			"serverhold":               "The registry has taken the domain out of the DNS; it does not resolve.",
+			"pendingcreate":            "A registration is in progress.",
+			"pendingdelete":            "The domain is about to be deleted.",
+			"pendingrenew":             "A renewal is in progress.",
+			"pendingrestore":           "A restore from the redemption period is in progress.",
+			"pendingtransfer":          "A transfer to another registrar is in progress.",
+			"pendingupdate":            "A change to the domain's data is in progress.",
+			"redemptionperiod":         "The domain has expired and is being deleted; it can still be restored, usually for a fee.",
+			"renewperiod":              "The domain was renewed recently.",
+			"autorenewperiod":          "The domain was renewed automatically at expiry; the registrar can still undo it for a short time.",
+			"addperiod":                "The domain was registered recently.",
+			"transferperiod":           "The domain was transferred recently.",
+		},
+	},
 }
 
 // accountsUI sind die Texte des Formulars für Konten. registrars.js baut
@@ -465,4 +559,45 @@ func Money(amount, currency string) string {
 		return sym + n
 	}
 	return currency + " " + n
+}
+
+// detailUI sind die Texte der Detailseite einer Domain. Wie messages HTML:
+// Platzhalter sind fmt-Verben, Daten von außen kommen maskiert hinein.
+// StatusCodes erklärt die Statuscodes nach RFC 5731 und RFC 8056; der
+// Schlüssel ist der Code in Kleinbuchstaben ohne Leerzeichen
+// ("clienttransferprohibited"), damit EPP- und RDAP-Schreibweise passen.
+type detailUI struct {
+	RecordHeading                          string // %d: Nummer, %s: Konto
+	Back                                   string // %s: Link-Ziel der Domains-Seite
+	SectionRegistration, SectionStatus     string
+	SectionNotes, SectionNameservers       string
+	SectionPrices, SectionHistory          string
+	SectionContacts, SectionTools          string
+	ColItem, ColValue, ColFrom             string
+	ColCode, ColMeaning, ColNameserver     string
+	ColDate, ColEvent, ColKind, ColPrice   string
+	ColRole, ColContact                    string
+	RowRegistrarRDAP, RowLastChanged       string
+	RowFetched, RowEntered, RowRDAPChecked string
+	FromRegistrar, FromRDAP, FromManual    string
+	NoNotes, NoStatus, StatusUnknown       string
+	NoNameservers, NoHistory               string
+	PriceKinds                             map[string]string
+	EventAdded, EventChanged, EventRenewed string
+	EventRenewedUntil                      string // %s: neues Ablaufdatum
+	Roles, ContactFields                   map[string]string
+	NotPublished, Redacted                 string
+	RedactedFields                         string // %s: Liste der Felder
+	ContactsNotChecked                     string
+	ContactsNoService                      string // %s: Endung
+	ContactsNotFound                       string
+	ContactsFailed                         string // %s: Fehlermeldung
+	ContactsNoneShown                      string
+	ContactsFrom                           string // %s: RDAP-Server, %s: Zeitpunkt
+	ContactsLastFailed                     string // %s: Fehlermeldung
+	ContactsPrivacy                        string
+	ContactsRegistry                       map[string]string // je Endung, deren Registry keine Kontakte veröffentlicht
+	ToolsLead                              string
+	Tools                                  map[string]string
+	StatusCodes                            map[string]string
 }

@@ -153,8 +153,8 @@ func overview(ds model.Dataset, now time.Time) []byte {
 		fmt.Fprintf(&b, msg.GoodSummary, countDomains(len(good)), Text(DisplayName(next.domain.Name)), mono(date(&next.deadline.Expires)))
 		b.WriteString("</summary>\n<ul class=\"dh-rows dh-rows-plain\">\n")
 		for _, row := range good {
-			fmt.Fprintf(&b, "<li class=\"dh-row\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span><span class=\"dh-row-meta\">%s · %s · %s</span></div></li>\n",
-				Text(DisplayName(row.domain.Name)), mono(date(&row.deadline.Expires)),
+			fmt.Fprintf(&b, "<li class=\"dh-row\"><div class=\"dh-row-line\">%s<span class=\"dh-row-meta\">%s · %s · %s</span></div></li>\n",
+				domainLink(row.domain.Name), mono(date(&row.deadline.Expires)),
 				mono(fmt.Sprintf(msg.DaysLeft, countDays(row.deadline.DaysLeft))), accountRef(row.domain.Account, ds.Accounts))
 		}
 		b.WriteString("</ul>\n</details>\n")
@@ -203,8 +203,8 @@ func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.Accoun
 	}
 	meta = append(meta, accountRef(d.Account, accounts))
 
-	fmt.Fprintf(b, "<li class=\"dh-row dh-row-%s\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
-		role, Text(DisplayName(d.Name)), tag, strings.Join(meta, " · "), hint)
+	fmt.Fprintf(b, "<li class=\"dh-row dh-row-%s\"><div class=\"dh-row-line\">%s%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
+		role, domainLink(d.Name), tag, strings.Join(meta, " · "), hint)
 }
 
 func lastSuccess(st model.AccountStatus) string {

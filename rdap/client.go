@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/domainhaven/domainhaven/model"
 	"github.com/domainhaven/domainhaven/refdata"
 	"github.com/domainhaven/domainhaven/registrar"
 )
@@ -55,6 +56,8 @@ type Result struct {
 	Expires     *time.Time
 	LastChanged *time.Time
 	Server      string // Host des RDAP-Servers
+	// Contacts sind Halter, Admin- und Tech-Kontakt, soweit die Registry sie nennt
+	Contacts []model.Contact
 }
 
 // Options sind die Einstellungen des Clients.
@@ -267,6 +270,7 @@ type domainResponse struct {
 	Nameservers []struct {
 		LDHName string `json:"ldhName"`
 	} `json:"nameservers"`
+	Redacted []redaction `json:"redacted"`
 }
 
 type entity struct {
@@ -318,6 +322,7 @@ func Parse(data []byte, name string) (Result, error) {
 	}
 	slices.Sort(r.Nameservers)
 	r.Registrar = registrarName(resp.Entities, 0)
+	r.Contacts = parseContacts(resp.Entities, resp.Redacted)
 	return r, nil
 }
 

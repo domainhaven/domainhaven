@@ -208,7 +208,8 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 	secrets := secret.Env{Getenv: e.getenv, ReadFile: e.readFile}
 	deps := registrar.Deps{Secrets: secrets, HTTP: httpClient, Logger: log, Now: now, PricesWithVAT: cfg.PricesWithVAT}
 	st := store.NewJSONFile(dataDir)
-	repo := &dhsync.Repo{Store: st, Publisher: render.Renderer{Dir: filepath.Join(dataDir, pagesDir), Now: now, Logger: log},
+	contacts := store.NewContactsJSON(dataDir)
+	repo := &dhsync.Repo{Store: st, Publisher: render.Renderer{Dir: filepath.Join(dataDir, pagesDir), Now: now, Logger: log, Contacts: contacts},
 		RecordPriceChanges: cfg.PriceHistory, Now: now}
 	auditLog := audit.Slog{Logger: log}
 	accountSet := registrar.NewAccountSet(accounts)
@@ -240,6 +241,7 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 	if enricher != nil {
 		syncer.Manual = enricher
 		syncer.Fill = rdapClient
+		syncer.Contacts = contacts
 	}
 	return app{
 		cfg:        cfg,

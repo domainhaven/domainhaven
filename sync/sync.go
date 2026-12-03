@@ -19,6 +19,7 @@ import (
 	"github.com/domainhaven/domainhaven/model"
 	"github.com/domainhaven/domainhaven/registrar"
 	"github.com/domainhaven/domainhaven/secret"
+	"github.com/domainhaven/domainhaven/store"
 )
 
 // DefaultAccountTimeout begrenzt die Zeit für ein Konto, damit ein hängender
@@ -80,7 +81,13 @@ type Syncer struct {
 	// Registrierungsdatum neu abgefragt werden; null heißt DefaultFillTTL
 	FillTTL time.Duration
 	// FillTimeout begrenzt eine Abfrage; null heißt DefaultFillTimeout
-	FillTimeout    time.Duration
+	FillTimeout time.Duration
+	// Contacts ist der Cache für Kontakte und Nameserver aus RDAP; optional,
+	// und nur mit Fill
+	Contacts store.ContactStore
+	// ContactsTTL ist das Alter, ab dem ein Eintrag neu abgefragt wird; null
+	// heißt DefaultContactsTTL
+	ContactsTTL    time.Duration
 	Audit          audit.Emitter
 	Logger         *slog.Logger
 	Now            func() time.Time
@@ -154,6 +161,7 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 		}
 	}
 	rdap := s.enrichManual(ctx, prev.Domains, now)
+	s.refreshContacts(ctx, portfolioNames(results, prev.Domains), now)
 
 	ds, err := s.Repo.Update(ctx, func(cur *model.Dataset) error {
 		// Datensätze, die nicht von einem Registrar-Adapter stammen (z. B. manuelle), bleiben stehen
@@ -248,6 +256,27 @@ func (s *Syncer) enrichManual(ctx context.Context, domains []model.Domain, now t
 		s.emit(ctx, audit.Event{Time: now, Action: "sync.manual", Outcome: audit.OutcomeSuccess, Detail: map[string]any{"domains": len(out), "rdap_errors": failed}})
 	}
 	return out
+}
+
+// portfolioNames sind die Namen aller Domains nach diesem Sync: abgerufene,
+// die letzten Domains fehlgeschlagener Konten und alle übrigen Datensätze.
+func portfolioNames(results []accountResult, prev []model.Domain) []string {
+	var names []string
+	for _, r := range results {
+		domains := r.domains
+		if r.failed {
+			domains = previousDomains(prev, r.status.ID)
+		}
+		for _, d := range domains {
+			names = append(names, d.Name)
+		}
+	}
+	for _, d := range prev {
+		if d.Source != model.SourceRegistrar {
+			names = append(names, d.Name)
+		}
+	}
+	return names
 }
 
 func previousDomains(domains []model.Domain, accountID string) []model.Domain {
