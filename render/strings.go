@@ -42,6 +42,22 @@ type messages struct {
 	SyncFailedAt     string // %s: Datum und Uhrzeit des letzten Erfolgs
 	SyncNever        string
 
+	// Dashboard oben auf der Übersicht
+	SectionExpiry    string
+	BucketsLabel     string // aria-label der Gruppenliste
+	BucketExpired    string // %d: Anzahl
+	BucketImminent   string // %d: Anzahl, %d: Tage
+	BucketComing     string // %d: Anzahl, %d: erster Tag, %d: letzter Tag
+	BucketLater      string // %d: Anzahl, %d: Tage
+	BucketUnknown    string // %s: Anzahl Domains
+	SectionTimeline  string // %d: Monate
+	TimelineLabel    string // %d: Monate; aria-label der Monatsliste
+	TimelineExpiring string // für Screenreader nach der Zahl eines Monats
+	TimelineLater    string // %d: Anzahl, %s: Link-Ziel der Statistik
+	SectionNext      string
+	NextNone         string
+	NextAll          string // %s: Link-Ziel der Fristen-Seite
+
 	// Gründe und Hinweise auf der Übersicht
 	TagExpired     string // %s: Anzahl Tage, z. B. "8 days"
 	TagSoon        string // %s: Anzahl Tage
@@ -189,6 +205,21 @@ var enGB = messages{
 	SyncedAt:         "synced %s",
 	SyncFailedAt:     "sync failed, last success %s",
 	SyncNever:        "never",
+
+	SectionExpiry:    "// expiry",
+	BucketsLabel:     "Domains by expiry",
+	BucketExpired:    "%d expired",
+	BucketImminent:   "%d within %d days",
+	BucketComing:     "%d in %d–%d days",
+	BucketLater:      "%d after %d days",
+	BucketUnknown:    "%s without a known expiry date, not counted here.",
+	SectionTimeline:  "// next %d months",
+	TimelineLabel:    "Expiries per month, next %d months",
+	TimelineExpiring: "expiring",
+	TimelineLater:    "Later: %d. More in the <a href=\"?page=%s\">stats</a>.",
+	SectionNext:      "// next to expire",
+	NextNone:         "No upcoming expiry is known.",
+	NextAll:          "<a href=\"?page=%s\">All domains by expiry</a>",
 
 	TagExpired:     "expired %s ago",
 	TagSoon:        "%s left",

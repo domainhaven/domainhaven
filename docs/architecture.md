@@ -479,7 +479,10 @@ The tests in `web/tests/*.test.mjs` use the test runner and assertions built
 into Node.js (`node --test`, `node:assert`) and need no packages and no
 `package.json`. They cover every line, branch and function of `core.js`; the
 run fails below 100 %. A further test runs `node --check` on every `.js` file
-under `web/`, the vendored libraries included. The tests sit outside the
+under `web/`, the vendored libraries included. `dashboard.test.mjs` checks
+that the filter links of the dashboard on the overview
+(`?page=deadlines&status=…`, written by `render/dashboard.go`) open the
+list with the matching filter. The tests sit outside the
 `go:embed` patterns of `web/web.go`, so they are not part of the binary.
 How the page scripts use the page is checked by hand in the browser (see
 [Ideas](#ideas) for end-to-end tests).
@@ -697,7 +700,7 @@ The renderer writes these pages after every sync:
 
 | Page | URL in the UI | Content |
 |------|---------------|---------|
-| `overview.md` | home page (`.`) | One-sentence summary, sync state per registrar, `// needs attention` (expired, due soon, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed |
+| `overview.md` | home page (`.`) | One-sentence summary, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline, `// next to expire` with the next five domains; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), sync state per registrar, `// needs attention` (expired, due soon, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed |
 | `domains.md` | `?page=domains` | Table of all domains |
 | `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last |
 | `manual.md` | `?page=manual` | Every manual domain with its input, its RDAP data and the source of its expiry date |
