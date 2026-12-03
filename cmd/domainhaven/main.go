@@ -151,6 +151,7 @@ type app struct {
 	repo      *dhsync.Repo
 	syncer    *dhsync.Syncer
 	domains   *manual.Service
+	archiver  *dhsync.Archiver
 	secrets   secret.Backend
 }
 
@@ -253,6 +254,7 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 		repo:       repo,
 		secrets:    secrets,
 		syncer:     syncer,
+		archiver:   &dhsync.Archiver{Repo: repo, Audit: auditLog, Now: now},
 		domains: &manual.Service{
 			Suffixes: suffixes,
 			Enricher: enricher,
@@ -445,6 +447,7 @@ func serve(ctx context.Context, args []string, e env) error {
 		UI:      ui,
 		Pages:   pages,
 		Domains: a.domains,
+		Archive: a.archiver,
 		Logger:  a.log,
 	}
 	accountsService := &accounts.Service{

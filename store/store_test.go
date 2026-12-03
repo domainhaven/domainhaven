@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -186,5 +187,34 @@ func TestLoadMigratesVersion1AndSeedsTheManualCost(t *testing.T) {
 	}}}
 	if !reflect.DeepEqual(ds.Prices, want) {
 		t.Errorf("prices = %+v, want %+v", ds.Prices, want)
+	}
+}
+
+func TestArchivedAtSurvivesSaveAndLoadAndIsOptional(t *testing.T) {
+	// Arrange
+	s := NewJSONFile(t.TempDir())
+	at := time.Date(2026, 11, 20, 8, 30, 0, 0, time.UTC)
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{
+		{Name: "archived.example", Source: model.SourceManual, ArchivedAt: &at},
+		{Name: "active.example", Source: model.SourceManual},
+	}
+
+	// Act
+	if err := s.Save(context.Background(), ds); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load(context.Background())
+	raw, _ := os.ReadFile(s.path)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SchemaVersion != 2 || !got.Domains[0].Archived() || !got.Domains[0].ArchivedAt.Equal(at) || got.Domains[1].Archived() {
+		t.Errorf("domains = %+v", got.Domains)
+	}
+	if n := strings.Count(string(raw), `"archived_at"`); n != 1 {
+		t.Errorf("archived_at written %d times, want only for the archived domain", n)
 	}
 }

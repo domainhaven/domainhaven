@@ -153,6 +153,8 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 		}
 		results = append(results, accountResult{status: st, domains: fetched, failed: err != nil})
 	}
+	// Vor dem Ergänzen, damit archivierte Domains nicht über RDAP abgefragt werden
+	carryArchived(results, prev.Domains)
 	s.fillFromRDAP(ctx, results, prev.Domains, now)
 	// Erst nach dem Ergänzen vergleichen, sonst gälte jedes ergänzte Feld als geändert
 	for _, r := range results {
@@ -161,9 +163,13 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 		}
 	}
 	rdap := s.enrichManual(ctx, prev.Domains, now)
-	s.refreshContacts(ctx, portfolioNames(results, prev.Domains), now)
+	active, archived := portfolioNames(results, prev.Domains)
+	s.refreshContacts(ctx, active, archived, now)
 
 	ds, err := s.Repo.Update(ctx, func(cur *model.Dataset) error {
+		// Der aktuelle Bestand entscheidet: wer während des Syncs archiviert
+		// oder wiederhergestellt hat, behält seine Wahl
+		carryArchived(results, cur.Domains)
 		// Datensätze, die nicht von einem Registrar-Adapter stammen (z. B. manuelle), bleiben stehen
 		var domains []model.Domain
 		for _, d := range cur.Domains {
@@ -240,7 +246,8 @@ func (s *Syncer) enrichManual(ctx context.Context, domains []model.Domain, now t
 	out := map[string]*model.RDAPInfo{}
 	failed := 0
 	for _, d := range domains {
-		if d.Source != model.SourceManual || ctx.Err() != nil {
+		// Archivierte Domains behalten ihre letzten RDAP-Daten
+		if d.Source != model.SourceManual || d.Archived() || ctx.Err() != nil {
 			continue
 		}
 		info := s.Manual.Enrich(ctx, d)
@@ -260,23 +267,57 @@ func (s *Syncer) enrichManual(ctx context.Context, domains []model.Domain, now t
 
 // portfolioNames sind die Namen aller Domains nach diesem Sync: abgerufene,
 // die letzten Domains fehlgeschlagener Konten und alle übrigen Datensätze.
-func portfolioNames(results []accountResult, prev []model.Domain) []string {
-	var names []string
+// archived sind die Namen, deren Datensätze alle archiviert sind; active
+// alle anderen.
+func portfolioNames(results []accountResult, prev []model.Domain) (active, archived []string) {
+	isActive := map[string]bool{}
+	add := func(d model.Domain) {
+		isActive[d.Name] = isActive[d.Name] || !d.Archived()
+	}
 	for _, r := range results {
 		domains := r.domains
 		if r.failed {
 			domains = previousDomains(prev, r.status.ID)
 		}
 		for _, d := range domains {
-			names = append(names, d.Name)
+			add(d)
 		}
 	}
 	for _, d := range prev {
 		if d.Source != model.SourceRegistrar {
-			names = append(names, d.Name)
+			add(d)
 		}
 	}
-	return names
+	for _, name := range slices.Sorted(maps.Keys(isActive)) {
+		if isActive[name] {
+			active = append(active, name)
+		} else {
+			archived = append(archived, name)
+		}
+	}
+	return active, archived
+}
+
+// carryArchived übernimmt den Archivstatus der Registrar-Domains aus
+// domains in die abgerufenen. Liefert ein Registrar eine archivierte Domain
+// weiter, bleibt sie archiviert; ihre übrigen Daten werden still
+// aktualisiert.
+func carryArchived(results []accountResult, domains []model.Domain) {
+	archivedAt := map[string]*time.Time{}
+	for _, d := range domains {
+		if d.Source == model.SourceRegistrar {
+			archivedAt[d.Account+"\x00"+d.Name] = d.ArchivedAt
+		}
+	}
+	for i := range results {
+		if results[i].failed {
+			continue
+		}
+		for j := range results[i].domains {
+			d := &results[i].domains[j]
+			d.ArchivedAt = archivedAt[d.Account+"\x00"+d.Name]
+		}
+	}
 }
 
 func previousDomains(domains []model.Domain, accountID string) []model.Domain {

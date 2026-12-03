@@ -103,6 +103,7 @@ One sync works through the accounts one after the other, first those from
 6. Merge: keep every record that does not come from a registrar adapter,
    such as manual entries, and attach the fresh RDAP data to the manual
    ones. Records of accounts that are no longer configured are dropped.
+   Archived records stay archived (see [Archived domains](#archived-domains)).
 7. Update the price history (see [Price history](#price-history)), sort
    the records by name, write `domains.json` atomically, then render the
    pages.
@@ -349,6 +350,43 @@ VirusTotal, Shodan and PageSpeed Insights. They are plain links with
 `rel="noopener noreferrer"`, built from the checked Punycode name; nothing is
 fetched from them.
 
+### Archived domains
+
+The user can archive a domain they have let go (package `sync`,
+`archive.go`). `sync.Archiver.SetArchived` sets `archived_at` on every
+record of the name, or clears it to restore, under the lock of `sync.Repo`,
+and the pages are rendered again. A record that is already archived keeps
+its first time. The detail page carries an empty element with
+`data-dh-archive` (name, state and button texts as JSON, escaped like
+external data); `web/assets/js/archive.js` turns it into the button, sends
+`POST /api/domains/{name}/archive` or `/restore` with `{}` as the body and
+reloads the page. The path is built and the answer read by functions in
+`core.js`.
+
+An archived record stays in `domains.json` with its data and price history.
+Effects:
+
+- **Pages.** `render.ActiveDataset` removes archived records, and the price
+  history of names whose records are all archived, before the overview,
+  *by expiry*, *entered by hand*, the stats and the account pages are
+  rendered; future reminders use the same view. The *Domains* page keeps all
+  rows: archived rows carry `data-dh-archived="yes"`, and `domain-list.js`
+  shows them only under *Show: archived* (`show=archived`). The
+  count above the table and the count under the filters refer to the
+  chosen view. Detail pages exist for archived domains too; a name counts as
+  archived when all its records are.
+- **Sync.** `carryArchived` copies `archived_at` from the stored records to
+  the fetched ones by account and name, once from the data loaded at the
+  start (so that RDAP is not asked) and again in the merge from the data at
+  that moment (so that an archive or restore made during the sync is kept).
+  A registrar that still returns an archived domain therefore updates its
+  data silently. The same name in another account is a new record and is
+  not archived. A domain a registrar no longer returns is removed by the
+  sync as before, its `archived_at` with it; its price history stays.
+- **RDAP.** Archived records are left out of the gap filling and of the
+  manual lookups, and keep their last RDAP data. Their entries in
+  `contacts.json` are kept as they are and not refreshed.
+
 ### Domain normalisation
 
 Every name typed into the *Add domain* page is normalised before anything
@@ -429,7 +467,8 @@ that account fail. The list marks every referenced variable as *set* or
 The logic of these scripts lives in `web/assets/js/core.js` as plain
 functions without access to the page: search, filter, sort and the address
 state of the domain list (`domain-list.js`), the rules of the account form
-(`registrars.js`) and the texts of the lookup (`add-domain.js`). The page
+(`registrars.js`), the texts of the lookup (`add-domain.js`) and the archive
+button (`archive.js`). The page
 scripts read and change the page and call these functions. `core.js` is a
 classic script, loaded before the page scripts, that sets
 `window.DomainHavenCore`; under Node.js the same file exports the functions.
@@ -591,6 +630,9 @@ in the commit message.
   Both fields are optional and were added without a new `schema_version`:
   older files read as "everything from the registrar".
 - For a manual domain, `fetched_at` is the time it was added.
+- `archived_at` is the time the user archived the record (see
+  [Archived domains](#archived-domains)). It is optional and was added
+  without a new `schema_version`; a record without it is not archived.
 - **Secret references** name a secret (for example an environment variable).
   A `RegistrarAccount` never holds secret values.
 - **Prices**: `cost` is the renewal cost entered by hand; `prices` are the
@@ -691,7 +733,8 @@ directory and renames it over the target.
 ### Statistics
 
 The stats page (`render/stats.go` for the figures, `render/statspage.go` for
-the page) is computed from `domains.json` at every render. It counts only
+the page) is computed from `domains.json` at every render, without archived
+domains (see [Archived domains](#archived-domains)). It counts only
 what is known and states how many values are missing; nothing is estimated.
 
 | Section | Source | Notes |
@@ -720,6 +763,8 @@ numbers under *Show as table*.
 | `GET /api/domains` | List all domains as JSON |
 | `POST /api/domains/lookup` | Live lookup of one domain at its registrar and through RDAP; the result is not saved |
 | `POST /api/domains` | Add a manual domain |
+| `POST /api/domains/{name}/archive` | Archive a domain (Punycode name) in DomainHaven; see [Archived domains](#archived-domains) |
+| `POST /api/domains/{name}/restore` | Restore an archived domain |
 | `POST /api/sync` | Start a sync now |
 | `GET /api/accounts` | Registrar accounts from `config.json` with the names of their variables and whether each is set, plus the adapters of the form |
 | `POST /api/accounts` | Add a registrar account to `config.json` |

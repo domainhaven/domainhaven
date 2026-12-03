@@ -1127,3 +1127,34 @@ td:has(br) {
     font-size: 0.85rem;
   }
 }
+
+/* Archivieren auf der Detailseite; den Knopf setzt archive.js ein */
+.dh-archive-button {
+  padding: 0.45rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--dh-text);
+  background: transparent;
+  border: 1px solid var(--dh-border-strong);
+  border-radius: var(--dh-radius-small);
+  cursor: pointer;
+}
+
+.dh-archive-button:hover {
+  background: var(--dh-surface);
+}
+
+.dh-archive-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.dh-archive-status {
+  margin: 0.5rem 0 0;
+  color: var(--dh-text-muted);
+  font-size: 0.9rem;
+}
+
+.dh-archive-status:empty {
+  display: none;
+}

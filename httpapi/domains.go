@@ -11,6 +11,7 @@ import (
 
 	"github.com/domainhaven/domainhaven/model"
 	"github.com/domainhaven/domainhaven/registrar/manual"
+	dhsync "github.com/domainhaven/domainhaven/sync"
 )
 
 // MaxBodyBytes begrenzt den Body der POST-Routen für Domains.
@@ -60,6 +61,35 @@ func addDomain(d Domains, log *slog.Logger) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusCreated, saved)
+	})
+}
+
+// Archiver archiviert Domains in DomainHaven und stellt sie wieder her;
+// dhsync.Archiver erfüllt das.
+type Archiver interface {
+	SetArchived(ctx context.Context, name string, archived bool) (dhsync.ArchiveResult, error)
+}
+
+// archiveDomain beantwortet POST /api/domains/{name}/archive und
+// /restore. name ist Punycode wie im Seitennamen der Detailseite. Der Body
+// ist ein leeres JSON-Objekt, damit dieselbe CSRF-Regel gilt wie bei den
+// anderen POST-Routen.
+func archiveDomain(a Archiver, archived bool, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var empty struct{}
+		if !decodeJSON(w, r, &empty) {
+			return
+		}
+		res, err := a.SetArchived(r.Context(), r.PathValue("name"), archived)
+		switch {
+		case errors.Is(err, dhsync.ErrDomainNotFound):
+			writeJSON(w, http.StatusNotFound, errorBody{Error: "this domain is not in DomainHaven"})
+		case err != nil:
+			log.Error("archive domain", "archived", archived, "err", err)
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: http.StatusText(http.StatusInternalServerError)})
+		default:
+			writeJSON(w, http.StatusOK, res)
+		}
 	})
 }
 

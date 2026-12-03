@@ -42,7 +42,7 @@
 	var STATUS_KEYS = ['soon', 'expired', 'unlocked', 'renew-off'];
 	var SOURCE_KEYS = ['api', 'manual', 'manual-rdap'];
 	var PRICE_KEYS = ['yes', 'no'];
-	var SELECT_KEYS = ['account', 'tld', 'source', 'price'];
+	var SELECT_KEYS = ['account', 'tld', 'source', 'price', 'show'];
 	var MAX_QUERY = 200;
 
 	function fold(s) {
@@ -58,7 +58,7 @@
 	}
 
 	function emptyState() {
-		return { q: '', account: '', tld: '', source: '', price: '', status: [], sort: '', order: 'asc' };
+		return { q: '', account: '', tld: '', source: '', price: '', show: '', status: [], sort: '', order: 'asc' };
 	}
 
 	// readState nimmt nur Werte an, die es in der Tabelle gibt; der Rest der
@@ -126,6 +126,7 @@
 			price: number(d.dhPrice),
 			currency: d.dhCurrency || '',
 			notes: d.dhNotes || '',
+			archived: d.dhArchived === 'yes',
 		};
 		row.haystack = fold([row.name, row.display, row.account, row.accountName, row.notes].join('\n'));
 		return row;
@@ -135,7 +136,23 @@
 		return fold(q).split(/\s+/).filter(Boolean);
 	}
 
+	// Archivierte Domains stehen nur in der Ansicht "Show: archived domains",
+	// die übrigen nur in der Standardansicht
+	function inView(row, state) {
+		return row.archived === (state.show === 'archived');
+	}
+
+	// Zahl der Zeilen in der gewählten Ansicht, vor Suche und Filtern
+	function viewTotal(rows, state) {
+		return rows.filter(function (row) {
+			return inView(row, state);
+		}).length;
+	}
+
 	function matches(row, state, words) {
+		if (!inView(row, state)) {
+			return false;
+		}
 		for (var i = 0; i < words.length; i++) {
 			if (row.haystack.indexOf(words[i]) < 0) {
 				return false;
@@ -166,7 +183,7 @@
 	}
 
 	function isFiltered(state) {
-		return Boolean(state.q.trim() || state.account || state.tld || state.source || state.price || state.status.length);
+		return Boolean(state.q.trim() || state.account || state.tld || state.source || state.price || state.show || state.status.length);
 	}
 
 	function compareText(a, b) {
@@ -279,7 +296,40 @@
 				return { value: key, label: sources[key] || key };
 			}),
 			price: [{ value: 'yes', label: texts.priceKnown }, { value: 'no', label: texts.priceUnknown }],
+			// Die Ansicht der archivierten Domains gibt es nur, wenn es welche gibt
+			show: rows.some(function (row) {
+				return row.archived;
+			}) ? [{ value: 'archived', label: texts.showArchived }] : [],
 		};
+	}
+
+	// --- Archivieren (Detailseite) ---
+
+	// Inhalt von data-dh-archive; null, wenn er nicht taugt
+	function parseArchive(json) {
+		var data;
+		try {
+			data = JSON.parse(json);
+		} catch (e) {
+			return null;
+		}
+		if (!data || typeof data.domain !== 'string' || !data.domain) {
+			return null;
+		}
+		return { domain: data.domain, archived: data.archived === true, texts: data.texts || {} };
+	}
+
+	// Archivieren, wenn die Domain aktiv ist, sonst wiederherstellen
+	function archivePath(domain, archived) {
+		return 'api/domains/' + encodeURIComponent(domain) + '/' + (archived ? 'restore' : 'archive');
+	}
+
+	function archiveLabel(texts, archived) {
+		return translate(texts, archived ? 'restore' : 'archive');
+	}
+
+	function archiveError(texts, res) {
+		return res.data && res.data.error ? res.data.error : translate(texts, 'failed', { status: res.status });
 	}
 
 	// "/" springt in die Suche, außer beim Tippen in ein Feld
@@ -483,6 +533,8 @@
 			PRICE_KEYS: PRICE_KEYS,
 			SELECT_KEYS: SELECT_KEYS,
 			MAX_QUERY: MAX_QUERY,
+			inView: inView,
+			viewTotal: viewTotal,
 			fold: fold,
 			number: number,
 			emptyState: emptyState,
@@ -516,6 +568,12 @@
 			secretFieldLabel: secretFieldLabel,
 			existingRef: existingRef,
 			fieldErrors: fieldErrors,
+		},
+		archive: {
+			parseArchive: parseArchive,
+			archivePath: archivePath,
+			archiveLabel: archiveLabel,
+			archiveError: archiveError,
 		},
 		lookup: {
 			formValue: formValue,

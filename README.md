@@ -582,6 +582,8 @@ After each sync, DomainHaven writes `domains.json` and these pages:
 - **Domain details** (`?page=domain-<name>`, for example
   `?page=domain-xn--mnchen-3ya.de`): one page per domain, reached by
   clicking a domain name anywhere; see [Domain details](#domain-details).
+  Its `// archive` section hides a domain you have let go; see
+  [Archive domains](#archive-domains).
 
 The interface follows the system's light or dark mode. Its design is
 described in [docs/ui-design.md](docs/ui-design.md).
@@ -618,6 +620,7 @@ sort order are kept in the address, so you can bookmark or share a view:
 | `tld` | a top-level domain without the dot, for example `de` |
 | `source` | `api`, `manual` or `manual-rdap` |
 | `price` | `yes` (known) or `no` (not known) |
+| `show` | `archived` for the archived domains (see [Archive domains](#archive-domains)) |
 | `status` | comma-separated: `soon`, `expired`, `unlocked`, `renew-off` |
 | `sort` | `name`, `account`, `expiry`, `days` or `price` |
 | `order` | `desc` for the reverse order; ascending is the default |
@@ -652,11 +655,49 @@ by hand*):
 - **Check with external tools:** links to SSL Labs, VirusTotal, Shodan and
   PageSpeed Insights with the domain filled in. Each check starts when you
   open its link.
+- **Archive:** hide the domain from lists and reminders, or restore it; see
+  [Archive domains](#archive-domains).
 
 The sync fetches contacts and name servers through RDAP once a week per
 domain and keeps them in `contacts.json` in the data directory, behind the
 same sign-in as the rest of the interface. The file is a cache; deleting it
 is safe. A domain added by hand gets its contacts at the next sync.
+
+### Archive domains
+
+Archive a domain you have let go, so that it stops showing up without
+losing what DomainHaven knows about it. On the domain's detail page,
+`// archive` has the button **Archive domain**: hide this domain from lists
+and reminders. You can restore it at any time with **Restore domain** on
+the same page.
+
+An archived domain:
+
+- is left out of the overview, **by expiry**, **entered by hand**, the
+  stats and the account pages, and of any future reminders;
+- stays on **Domains**, hidden until you choose *Show: archived*
+  above the table (`?page=domains&show=archived`), marked *archived* next to
+  its name;
+- keeps its data, its price history and its detail page;
+- is no longer looked up through RDAP: its last RDAP data, contacts and name
+  servers stay as they are;
+- stays archived when its registrar still returns it at the next sync. The
+  sync keeps its data up to date in the background.
+
+If a domain occurs in more than one account, archiving archives all its
+records, and restoring restores them all. DomainHaven stores the archive
+as `archived_at` in `domains.json`.
+
+The same works through the API, with an empty JSON object as the body:
+
+```sh
+curl -u admin:change-me -H 'Content-Type: application/json' -d '{}' \
+  http://localhost:8080/api/domains/old-shop.example/archive
+curl -u admin:change-me -H 'Content-Type: application/json' -d '{}' \
+  http://localhost:8080/api/domains/old-shop.example/restore
+```
+
+Use the Punycode form of the name, as in the address of its detail page.
 
 ## Add domains without an API
 

@@ -26,6 +26,8 @@ type Options struct {
 	Sync  SyncTrigger // optional: ohne Scheduler gibt es POST /api/sync nicht
 	// Domains ist optional: ohne ihn gibt es die POST-Routen für Domains nicht
 	Domains Domains
+	// Archive ist optional: ohne ihn gibt es die Routen zum Archivieren nicht
+	Archive Archiver
 	// Accounts ist optional: ohne ihn gibt es die Routen für Konten nicht
 	Accounts Accounts
 	Logger   *slog.Logger
@@ -47,6 +49,10 @@ func NewHandler(o Options) (http.Handler, error) {
 	if o.Domains != nil {
 		protected.Handle("POST /api/domains/lookup", lookupDomain(o.Domains, o.Logger))
 		protected.Handle("POST /api/domains", addDomain(o.Domains, o.Logger))
+	}
+	if o.Archive != nil {
+		protected.Handle("POST /api/domains/{name}/archive", archiveDomain(o.Archive, true, o.Logger))
+		protected.Handle("POST /api/domains/{name}/restore", archiveDomain(o.Archive, false, o.Logger))
 	}
 	if o.Accounts != nil {
 		protected.Handle("GET /api/accounts", listAccounts(o.Accounts))
