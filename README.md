@@ -750,6 +750,38 @@ docker run --rm --read-only -p 127.0.0.1:8080:8080 -v domainhaven-preview:/data 
   domainhaven:local serve -no-sync
 ```
 
+## Development
+
+Go and Node.js run in their official images; nothing needs to be installed
+besides Docker. Run the commands from the repository root.
+
+Format, vet and test the Go code:
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src golang:1.27 \
+  sh -c 'test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...'
+```
+
+Test the JavaScript of the user interface with the test runner built into
+Node.js, without any packages:
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src node:22-alpine \
+  node --test --experimental-test-coverage \
+  --test-coverage-include=web/assets/js/core.js \
+  --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
+  'web/tests/*.test.mjs'
+```
+
+The logic of the pages (search, filter, sort and the address of the domain
+list, the account form, the domain lookup) lives as plain functions in
+[`web/assets/js/core.js`](web/assets/js/core.js); the page scripts only
+connect it to the page. The tests in [`web/tests/`](web/tests/) cover every
+line and branch of `core.js`, and the run fails below that. They also run
+`node --check` on every `.js` file under `web/`. The tests are not part of
+the binary. To run one file, put its path in place of the pattern, without
+the coverage options. CI runs the same checks.
+
 ## Status
 
 Early development. There is no release yet (the first will be `v0.1.0`, see

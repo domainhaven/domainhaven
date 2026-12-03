@@ -1,0 +1,470 @@
+// Tests für Suche, Filter, Sortierung und URL-Zustand der Domainliste (core.js)
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import core from '../assets/js/core.js';
+
+const list = core.list;
+
+// Zeile wie aus data-dh-* einer generierten Seite
+function row(index, data) {
+	return list.rowData(data, index);
+}
+
+const options = {
+	account: ['inwx-main', 'ionos-main'],
+	tld: ['de', 'com'],
+	source: ['api', 'manual'],
+	price: ['yes', 'no'],
+	sort: ['name', 'expiry', 'price'],
+};
+
+function state(changes) {
+	return Object.assign(list.emptyState(), changes);
+}
+
+function names(rows) {
+	return rows.map((r) => r.name);
+}
+
+describe('number', () => {
+	test('reads a finite number', () => {
+		assert.equal(list.number('-3.5'), -3.5);
+	});
+
+	test('returns null for a missing, empty or non-numeric value', () => {
+		assert.deepEqual([list.number(undefined), list.number(''), list.number('soon'), list.number('Infinity')], [null, null, null, null]);
+	});
+});
+
+describe('fold', () => {
+	test('lowers case and treats a missing value as empty', () => {
+		assert.deepEqual([list.fold('Bücher.DE'), list.fold(undefined)], ['bücher.de', '']);
+	});
+});
+
+describe('readState', () => {
+	test('reads every known value from the address', () => {
+		// Arrange
+		const search = '?page=domains&q=shop&account=inwx-main&tld=de&source=api&price=no&status=soon,expired&sort=expiry&order=desc';
+
+		// Act
+		const got = list.readState(search, options);
+
+		// Assert
+		assert.deepEqual(got, {
+			q: 'shop', account: 'inwx-main', tld: 'de', source: 'api', price: 'no',
+			status: ['soon', 'expired'], sort: 'expiry', order: 'desc',
+		});
+	});
+
+	test('ignores values the table does not offer', () => {
+		// Arrange
+		const search = '?account=other&tld=xyz&source=csv&price=maybe&status=bogus&sort=registrar&order=desc';
+
+		// Act
+		const got = list.readState(search, options);
+
+		// Assert
+		assert.deepEqual(got, list.emptyState());
+	});
+
+	test('drops repeated status values and keeps the first order', () => {
+		// Act
+		const got = list.readState('?status=expired,soon,expired', options);
+
+		// Assert
+		assert.deepEqual(got.status, ['expired', 'soon']);
+	});
+
+	test('sorts ascending unless the order is desc', () => {
+		// Act
+		const got = list.readState('?sort=name&order=up', options);
+
+		// Assert
+		assert.deepEqual([got.sort, got.order], ['name', 'asc']);
+	});
+
+	test('cuts a long search to the maximum length', () => {
+		// Arrange
+		const search = '?q=' + 'a'.repeat(list.MAX_QUERY + 50);
+
+		// Act
+		const got = list.readState(search, options);
+
+		// Assert
+		assert.equal(got.q.length, list.MAX_QUERY);
+	});
+});
+
+describe('stateUrl', () => {
+	test('keeps page first, writes set values and keeps commas readable', () => {
+		// Arrange
+		const s = state({ q: '  shop  ', tld: 'de', status: ['soon', 'expired'], sort: 'expiry', order: 'desc' });
+
+		// Act
+		const url = list.stateUrl(s, '?tld=com&page=deadlines&x=1', '#list');
+
+		// Assert
+		assert.equal(url, '?page=deadlines&q=shop&tld=de&status=soon,expired&sort=expiry&order=desc#list');
+	});
+
+	test('writes only the page for an empty state and leaves out ascending order', () => {
+		// Act
+		const empty = list.stateUrl(list.emptyState(), '', '');
+		const ascending = list.stateUrl(state({ q: '   ', sort: 'name' }), '?page=domains', '');
+
+		// Assert
+		assert.deepEqual([empty, ascending], ['?page=', '?page=domains&sort=name']);
+	});
+
+	test('round-trips through readState', () => {
+		// Arrange
+		const s = state({ q: 'a b', account: 'ionos-main', source: 'manual', price: 'yes', status: ['unlocked'], sort: 'price', order: 'desc' });
+
+		// Act
+		const got = list.readState(list.stateUrl(s, '?page=domains', ''), options);
+
+		// Assert
+		assert.deepEqual(got, s);
+	});
+});
+
+describe('rowData', () => {
+	test('reads all values and builds a folded search text', () => {
+		// Arrange
+		const data = {
+			dhName: 'xn--bcher-kva.de', dhDisplay: 'Bücher.de', dhAccount: 'inwx-main', dhAccountName: 'INWX',
+			dhTld: 'de', dhSource: 'api', dhStatus: 'soon  unlocked', dhDays: '12', dhPrice: '9.5',
+			dhCurrency: 'EUR', dhNotes: 'Shop',
+		};
+
+		// Act
+		const got = row(3, data);
+
+		// Assert
+		assert.deepEqual(got, {
+			index: 3, name: 'xn--bcher-kva.de', display: 'Bücher.de', account: 'inwx-main', accountName: 'INWX',
+			tld: 'de', source: 'api', status: ['soon', 'unlocked'], days: 12, price: 9.5, currency: 'EUR', notes: 'Shop',
+			haystack: 'xn--bcher-kva.de\nbücher.de\ninwx-main\ninwx\nshop',
+		});
+	});
+
+	test('falls back to the name and account id and empty values', () => {
+		// Act
+		const got = row(0, { dhName: 'example.com', dhAccount: 'manual' });
+
+		// Assert
+		assert.deepEqual(got, {
+			index: 0, name: 'example.com', display: 'example.com', account: 'manual', accountName: 'manual',
+			tld: '', source: '', status: [], days: null, price: null, currency: '', notes: '',
+			haystack: 'example.com\nexample.com\nmanual\nmanual\n',
+		});
+	});
+
+	test('reads a row without data attributes as empty', () => {
+		// Act
+		const got = row(1, {});
+
+		// Assert
+		assert.deepEqual([got.name, got.display, got.accountName], ['', '', '']);
+	});
+});
+
+describe('searchWords', () => {
+	test('splits on white space, lowers case and drops empty words', () => {
+		assert.deepEqual(list.searchWords('  Shop   DE '), ['shop', 'de']);
+	});
+});
+
+describe('matches', () => {
+	const shop = row(0, {
+		dhName: 'shop.de', dhAccount: 'inwx-main', dhAccountName: 'INWX', dhTld: 'de', dhSource: 'api',
+		dhStatus: 'soon unlocked', dhPrice: '10', dhNotes: 'Online shop',
+	});
+	const blog = row(1, { dhName: 'blog.com', dhAccount: 'manual', dhTld: 'com', dhSource: 'manual' });
+
+	test('shows every row without search or filter', () => {
+		assert.equal(list.matches(blog, list.emptyState(), []), true);
+	});
+
+	test('needs every search word somewhere in the row', () => {
+		// Act
+		const both = list.matches(shop, list.emptyState(), ['online', 'inwx']);
+		const oneMissing = list.matches(shop, list.emptyState(), ['online', 'blog']);
+
+		// Assert
+		assert.deepEqual([both, oneMissing], [true, false]);
+	});
+
+	test('filters by account, TLD and source', () => {
+		// Act
+		const got = [
+			list.matches(shop, state({ account: 'inwx-main' }), []),
+			list.matches(blog, state({ account: 'inwx-main' }), []),
+			list.matches(shop, state({ tld: 'com' }), []),
+			list.matches(shop, state({ source: 'manual' }), []),
+			list.matches(blog, state({ account: 'manual', tld: 'com', source: 'manual' }), []),
+		];
+
+		// Assert
+		assert.deepEqual(got, [true, false, false, false, true]);
+	});
+
+	test('filters by known and unknown price', () => {
+		// Act
+		const got = [
+			list.matches(shop, state({ price: 'yes' }), []),
+			list.matches(blog, state({ price: 'yes' }), []),
+			list.matches(shop, state({ price: 'no' }), []),
+			list.matches(blog, state({ price: 'no' }), []),
+		];
+
+		// Assert
+		assert.deepEqual(got, [true, false, false, true]);
+	});
+
+	test('shows a row with at least one of the chosen findings', () => {
+		// Act
+		const got = [
+			list.matches(shop, state({ status: ['expired', 'unlocked'] }), []),
+			list.matches(shop, state({ status: ['expired'] }), []),
+			list.matches(blog, state({ status: ['soon'] }), []),
+		];
+
+		// Assert
+		assert.deepEqual(got, [true, false, false]);
+	});
+});
+
+describe('isFiltered', () => {
+	test('is false for an empty state, blank search and sorting alone', () => {
+		assert.equal(list.isFiltered(state({ q: '  ', sort: 'name', order: 'desc' })), false);
+	});
+
+	test('is true for any search, filter or finding', () => {
+		// Act
+		const got = [
+			state({ q: 'x' }), state({ account: 'a' }), state({ tld: 'de' }), state({ source: 'api' }),
+			state({ price: 'no' }), state({ status: ['soon'] }),
+		].map(list.isFiltered);
+
+		// Assert
+		assert.deepEqual(got, [true, true, true, true, true, true]);
+	});
+});
+
+describe('compareText', () => {
+	test('ignores case and accents and compares numbers by value', () => {
+		assert.deepEqual([list.compareText('Shop', 'shop'), list.compareText('é', 'e'), Math.sign(list.compareText('a2', 'a10'))], [0, 0, -1]);
+	});
+});
+
+describe('sorting', () => {
+	const rows = [
+		row(0, { dhName: 'b.de', dhAccount: 'inwx-main', dhAccountName: 'INWX', dhDays: '30', dhPrice: '12', dhCurrency: 'EUR' }),
+		row(1, { dhName: 'a.de', dhAccount: 'ionos-main', dhAccountName: 'IONOS', dhDays: '-2', dhPrice: '8', dhCurrency: 'EUR' }),
+		row(2, { dhName: 'c.com', dhDays: '5', dhPrice: '20', dhCurrency: 'CHF' }),
+		row(3, { dhName: 'd.net', dhAccount: 'inwx-main', dhAccountName: 'INWX' }),
+		row(4, { dhName: 'e.org' }),
+	];
+
+	test('keeps the page order without a sort key', () => {
+		// Act
+		const got = list.orderRows(rows, list.emptyState());
+
+		// Assert
+		assert.deepEqual(names(got), ['b.de', 'a.de', 'c.com', 'd.net', 'e.org']);
+		assert.notEqual(got, rows);
+	});
+
+	test('sorts by name both ways', () => {
+		// Act
+		const asc = list.orderRows(rows, state({ sort: 'name' }));
+		const desc = list.orderRows(rows, state({ sort: 'name', order: 'desc' }));
+
+		// Assert
+		assert.deepEqual([names(asc), names(desc)], [
+			['a.de', 'b.de', 'c.com', 'd.net', 'e.org'],
+			['e.org', 'd.net', 'c.com', 'b.de', 'a.de'],
+		]);
+	});
+
+	test('sorts by days with missing values last in both directions', () => {
+		// Act
+		const asc = list.orderRows(rows, state({ sort: 'days' }));
+		const desc = list.orderRows(rows, state({ sort: 'expiry', order: 'desc' }));
+
+		// Assert
+		assert.deepEqual([names(asc), names(desc)], [
+			['a.de', 'c.com', 'b.de', 'd.net', 'e.org'],
+			['b.de', 'c.com', 'a.de', 'd.net', 'e.org'],
+		]);
+	});
+
+	test('sorts by account name, then by domain, without account last', () => {
+		// Act
+		const got = list.orderRows(rows, state({ sort: 'account' }));
+
+		// Assert
+		assert.deepEqual(names(got), ['b.de', 'd.net', 'a.de', 'c.com', 'e.org']);
+	});
+
+	test('sorts prices by currency first, then by amount', () => {
+		// Act
+		const got = list.orderRows(rows, state({ sort: 'price' }));
+
+		// Assert
+		assert.deepEqual(names(got), ['c.com', 'a.de', 'b.de', 'd.net', 'e.org']);
+	});
+
+	test('keeps the page order for equal values', () => {
+		// Arrange
+		const same = [row(0, { dhName: 'x.de', dhDays: '1' }), row(1, { dhName: 'y.de', dhDays: '1' })];
+
+		// Act
+		const got = list.orderRows(same, state({ sort: 'days', order: 'desc' }));
+
+		// Assert
+		assert.deepEqual(names(got), ['x.de', 'y.de']);
+	});
+});
+
+describe('nextSort', () => {
+	test('starts ascending on a new column', () => {
+		assert.deepEqual(list.nextSort(state({ sort: 'name', order: 'desc' }), 'price'), { sort: 'price', order: 'asc' });
+	});
+
+	test('flips the order on the active column', () => {
+		// Act
+		const toDesc = list.nextSort(state({ sort: 'name', order: 'asc' }), 'name');
+		const toAsc = list.nextSort(state({ sort: 'name', order: 'desc' }), 'name');
+
+		// Assert
+		assert.deepEqual([toDesc.order, toAsc.order], ['desc', 'asc']);
+	});
+});
+
+describe('clearedState', () => {
+	test('drops search and filters but keeps the sorting', () => {
+		// Arrange
+		const s = state({ q: 'x', account: 'a', tld: 'de', source: 'api', price: 'yes', status: ['soon'], sort: 'price', order: 'desc' });
+
+		// Act
+		const got = list.clearedState(s);
+
+		// Assert
+		assert.deepEqual(got, state({ sort: 'price', order: 'desc' }));
+	});
+});
+
+describe('sortMark', () => {
+	test('marks only the active column with its direction', () => {
+		// Act
+		const got = [
+			list.sortMark(state({ sort: 'name' }), 'price'),
+			list.sortMark(state({ sort: 'name' }), 'name'),
+			list.sortMark(state({ sort: 'name', order: 'desc' }), 'name'),
+		];
+
+		// Assert
+		assert.deepEqual(got, [
+			{ ariaSort: null, arrow: '↕' },
+			{ ariaSort: 'ascending', arrow: '↑' },
+			{ ariaSort: 'descending', arrow: '↓' },
+		]);
+	});
+});
+
+describe('countText', () => {
+	const texts = { count: '{n} of {total} domains', countOne: '{n} of {total} domain' };
+
+	test('uses the singular text for a table with one domain', () => {
+		assert.equal(list.countText(texts, 0, 1), '0 of 1 domain');
+	});
+
+	test('uses the plural text otherwise', () => {
+		assert.equal(list.countText(texts, 1, 3), '1 of 3 domains');
+	});
+});
+
+describe('filterOptions', () => {
+	test('offers each value once, sorted by label, and only sources that occur', () => {
+		// Arrange
+		const rows = [
+			row(0, { dhAccount: 'ionos-main', dhAccountName: 'IONOS', dhTld: 'de', dhSource: 'manual-rdap' }),
+			row(1, { dhAccount: 'inwx-main', dhAccountName: 'INWX', dhTld: 'com', dhSource: 'api' }),
+			row(2, { dhAccount: 'inwx-main', dhAccountName: 'INWX', dhTld: 'de', dhSource: 'api' }),
+			row(3, {}),
+		];
+		const texts = { sources: { api: 'Registrar API' }, priceKnown: 'Known', priceUnknown: 'Unknown' };
+
+		// Act
+		const got = list.filterOptions(rows, texts);
+
+		// Assert
+		assert.deepEqual(got, {
+			account: [{ value: 'inwx-main', label: 'INWX' }, { value: 'ionos-main', label: 'IONOS' }],
+			tld: [{ value: 'com', label: '.com' }, { value: 'de', label: '.de' }],
+			source: [{ value: 'api', label: 'Registrar API' }, { value: 'manual-rdap', label: 'manual-rdap' }],
+			price: [{ value: 'yes', label: 'Known' }, { value: 'no', label: 'Unknown' }],
+		});
+	});
+
+	test('works without source texts', () => {
+		// Act
+		const got = list.filterOptions([row(0, { dhSource: 'manual' })], {});
+
+		// Assert
+		assert.deepEqual(got.source, [{ value: 'manual', label: 'manual' }]);
+	});
+});
+
+describe('uniqueOptions', () => {
+	test('uses the value as label when the label is empty', () => {
+		// Arrange
+		const rows = [{ id: 'x', name: '' }];
+
+		// Act
+		const got = list.uniqueOptions(rows, 'id', 'name');
+
+		// Assert
+		assert.deepEqual(got, [{ value: 'x', label: 'x' }]);
+	});
+});
+
+describe('isSearchShortcut', () => {
+	const page = { tagName: 'BODY', isContentEditable: false };
+
+	test('reacts to a plain slash outside of fields', () => {
+		// Act
+		const onPage = list.isSearchShortcut({ key: '/', target: page });
+		const noTarget = list.isSearchShortcut({ key: '/', target: null });
+
+		// Assert
+		assert.deepEqual([onPage, noTarget], [true, true]);
+	});
+
+	test('ignores other keys, modifiers and handled events', () => {
+		// Act
+		const got = [
+			{ key: 'a', target: page },
+			{ key: '/', ctrlKey: true, target: page },
+			{ key: '/', metaKey: true, target: page },
+			{ key: '/', altKey: true, target: page },
+			{ key: '/', defaultPrevented: true, target: page },
+		].map(list.isSearchShortcut);
+
+		// Assert
+		assert.deepEqual(got, [false, false, false, false, false]);
+	});
+
+	test('leaves typing in fields and editable content alone', () => {
+		// Act
+		const got = [
+			{ tagName: 'INPUT' }, { tagName: 'TEXTAREA' }, { tagName: 'SELECT' }, { tagName: 'DIV', isContentEditable: true },
+		].map((target) => list.isSearchShortcut({ key: '/', target }));
+
+		// Assert
+		assert.deepEqual(got, [false, false, false, false]);
+	});
+});
