@@ -426,6 +426,25 @@ suggestion, because a referenced variable that is not set makes the sync of
 that account fail. The list marks every referenced variable as *set* or
 *not set*, the latter in the alarm colour.
 
+The logic of these scripts lives in `web/assets/js/core.js` as plain
+functions without access to the page: search, filter, sort and the address
+state of the domain list (`domain-list.js`), the rules of the account form
+(`registrars.js`) and the texts of the lookup (`add-domain.js`). The page
+scripts read and change the page and call these functions. `core.js` is a
+classic script, loaded before the page scripts, that sets
+`window.DomainHavenCore`; under Node.js the same file exports the functions.
+ES modules would also pass the Content Security Policy, but they run only
+after the document is parsed and could miss the first `mdp:rendered` event.
+
+The tests in `web/tests/*.test.mjs` use the test runner and assertions built
+into Node.js (`node --test`, `node:assert`) and need no packages and no
+`package.json`. They cover every line, branch and function of `core.js`; the
+run fails below 100 %. A further test runs `node --check` on every `.js` file
+under `web/`, the vendored libraries included. The tests sit outside the
+`go:embed` patterns of `web/web.go`, so they are not part of the binary.
+How the page scripts use the page is checked by hand in the browser (see
+[Ideas](#ideas) for end-to-end tests).
+
 ### Registrar accounts from the UI
 
 `accounts.Service` validates the form on the server, writes `config.json`
@@ -1082,6 +1101,7 @@ request and on pushes to `main`; it can also be started by hand
 |-----|-------|
 | Format, vet, test | `gofmt -l`, `go vet ./...`, `go test -race ./...` |
 | govulncheck | `govulncheck ./...` (pinned version) |
+| JavaScript tests | Node.js 22 from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
 | Container image | `docker build` with the build cache of GitHub Actions, then a smoke test: start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it |
 
 CI publishes no image: the container image job only builds and tests it.
@@ -1097,7 +1117,7 @@ when a version tag `v*` is pushed. Setting such a tag is the decision to
 publish a version; no workflow creates tags. How versions, milestones and
 labels work is described in [Releases](releases.md). The workflow:
 
-1. runs the same checks as CI, `govulncheck` included;
+1. runs the same checks as CI, `govulncheck` and the JavaScript tests included;
 2. builds the image for `linux/amd64` and `linux/arm64` with Buildx and
    pushes it to `ghcr.io/domainhaven/domainhaven` with the tags `X.Y.Z`,
    `X.Y` and `latest` (for example `0.1.0`, `0.1` and `latest`); a
@@ -1178,6 +1198,11 @@ sketched in [ui-design.md](ui-design.md#views).
   contacts sit with the registrar's RDAP service, linked from the registry's
   answer. Following that link needs a separate allowlist of registrar RDAP
   servers, because URLs from an RDAP answer are not requested today.
+- **End-to-end tests of the UI.** Drive the pages in a headless browser
+  against `serve -no-sync` with the sample data, for example with
+  Playwright or chromedp, to cover what the unit tests of `core.js` leave
+  out: how the page scripts read and change the page. Recorded 3 December
+  2026, not built; today this is a manual check in the browser.
 - **DNS view.** Show the DNS zones of a registrar account, for
   OVHcloud through `GET /domain/zone` and `GET /domain/zone/*`; the
   recommended OVHcloud key already has these rights.

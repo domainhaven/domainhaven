@@ -7,12 +7,17 @@
 (function () {
 	'use strict';
 
+	// Regeln für IDs, Verweise und Texte stehen als reine Funktionen in core.js
+	var core = window.DomainHavenCore;
+	var accounts = core.accounts;
+	var defaultRef = accounts.defaultRef;
+	var freeId = accounts.freeId;
+	var findSpec = accounts.findSpec;
+
 	var texts = {};
 
-	// Ohne Zugangsdaten in der URL: Wurde die Seite als http://user:pass@host/
-	// geöffnet, lehnt fetch relative URLs sonst ab
 	function apiUrl(path) {
-		return new URL(path, location.origin + location.pathname).href;
+		return core.apiUrl(path, location);
 	}
 
 	function request(method, path, body) {
@@ -35,11 +40,7 @@
 	}
 
 	function t(key, vars) {
-		var s = typeof texts[key] === 'string' ? texts[key] : key;
-		Object.keys(vars || {}).forEach(function (name) {
-			s = s.split('{' + name + '}').join(String(vars[name]));
-		});
-		return s;
+		return core.translate(texts, key, vars);
 	}
 
 	function el(tag, text, className) {
@@ -53,81 +54,26 @@
 		return node;
 	}
 
-	// Gleiche Regel wie registrar.DefaultRef in Go
-	function defaultRef(adapter, id, name) {
-		var prefix = 'DOMAINHAVEN_' + adapter + '_';
-		if (id !== adapter) {
-			var rest = id.indexOf(adapter + '-') === 0 ? id.slice(adapter.length + 1) : id;
-			prefix += (rest || 'main').replace(/-/g, '_') + '_';
-		}
-		return (prefix + name).toUpperCase();
-	}
-
-	// Erste freie ID: inwx-main, dann inwx-2, inwx-3 …
-	function freeId(data, adapter) {
-		var taken = {};
-		data.accounts.forEach(function (a) {
-			taken[a.id] = true;
-		});
-		var candidate = adapter + '-main';
-		for (var n = 2; taken[candidate]; n++) {
-			candidate = adapter + '-' + n;
-		}
-		return candidate;
-	}
-
 	function secretLabel(name) {
-		var labels = texts.secretLabels || {};
-		return labels[name] || name;
-	}
-
-	function findSpec(data, adapter) {
-		for (var i = 0; i < data.adapters.length; i++) {
-			if (data.adapters[i].adapter === adapter) {
-				return data.adapters[i];
-			}
-		}
-		return null;
+		return accounts.secretLabel(texts, name);
 	}
 
 	function syncText(sync) {
-		switch (sync) {
-			case 'started':
-				return t('syncStarted');
-			case 'running':
-				return t('syncRunning');
-			case 'off':
-				return t('syncOff');
-			case 'failed':
-				return t('syncFailed');
-		}
-		return '';
+		return accounts.syncText(texts, sync);
 	}
 
 	function errorText(res) {
-		return res.data && res.data.error ? res.data.error : t('requestFailed', { status: res.status });
+		return accounts.errorText(texts, res);
 	}
 
 	// --- Liste der Konten ---
 
 	function accountRow(account, root, data) {
-		var missing = account.secrets.some(function (s) {
-			return !s.set;
-		});
+		var missing = accounts.hasMissingSecret(account);
 		var row = el('li', null, 'dh-row' + (missing ? ' dh-row-problem' : ''));
 		var line = el('div', null, 'dh-row-line');
 		line.appendChild(el('span', account.label || account.id, 'dh-domain'));
-		var meta = [account.id, account.adapter];
-		if (account.endpoint) {
-			meta.push(account.endpoint);
-		}
-		if (!account.api) {
-			meta.push(t('noApi'));
-		}
-		if (account.origin === 'detected') {
-			meta.push(t('detected'));
-		}
-		line.appendChild(el('span', meta.join(' · '), 'dh-row-meta dh-mono'));
+		line.appendChild(el('span', accounts.accountMeta(texts, account), 'dh-row-meta dh-mono'));
 		row.appendChild(line);
 
 		if (account.secrets.length > 0) {
@@ -296,13 +242,7 @@
 		container.textContent = '';
 		var prefilled = account !== null;
 		var editing = mode === 'edit';
-		var title = t('addTitle');
-		if (editing) {
-			title = t('editTitle', { id: account.id });
-		} else if (prefilled) {
-			title = t('adoptTitle', { id: account.id });
-		}
-		container.appendChild(el('h3', title, 'dh-label'));
+		container.appendChild(el('h3', accounts.formTitle(texts, account, mode), 'dh-label'));
 		if (prefilled && !editing) {
 			container.appendChild(el('p', t('adoptHint'), 'dh-field-hint'));
 		}
@@ -417,14 +357,7 @@
 				input.maxLength = 128;
 				input.setAttribute('data-dh-secret', s.name);
 				input.setAttribute('data-dh-required', s.required ? '1' : '0');
-				var existing = null;
-				if (current && current.adapter === spec.adapter) {
-					current.secrets.forEach(function (x) {
-						if (x.name === s.name) {
-							existing = x.ref;
-						}
-					});
-				}
+				var existing = accounts.existingRef(current, spec.adapter, s.name);
 				if (existing !== null) {
 					input.value = existing;
 					input.setAttribute('data-dh-auto', '0');
@@ -434,8 +367,7 @@
 				input.addEventListener('input', function () {
 					input.setAttribute('data-dh-auto', '0');
 				});
-				var text = secretLabel(s.name) + (s.required ? '*' : ' (' + t('optional') + ')');
-				field(secretsBox, text, input, null, 'secrets.' + s.name);
+				field(secretsBox, accounts.secretFieldLabel(texts, s), input, null, 'secrets.' + s.name);
 			});
 			refreshSecrets();
 		}
@@ -497,7 +429,7 @@
 	}
 
 	function showFieldErrors(form, data) {
-		var fields = (data && data.fields) || (data && data.field ? [{ field: data.field, error: data.error }] : []);
+		var fields = accounts.fieldErrors(data);
 		var first = null;
 		fields.forEach(function (f) {
 			var input = form.querySelector('[data-dh-field="' + CSS.escape(f.field) + '"]');

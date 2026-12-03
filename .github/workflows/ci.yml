@@ -57,11 +57,31 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
+  js-test:
+    name: JavaScript tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Nur Node selbst: keine Pakete, kein package.json, also kein Cache
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Tests, node --check für jede .js-Datei unter web/ und volle Abdeckung von core.js
+      - name: node --test
+        run: >-
+          node --test --experimental-test-coverage
+          --test-coverage-include=web/assets/js/core.js
+          --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
+          'web/tests/*.test.mjs'
+
   image:
     name: Container image
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: test
+    needs: [test, js-test]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
