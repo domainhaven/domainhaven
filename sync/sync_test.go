@@ -419,3 +419,42 @@ func TestRunSkipsAccountsWithoutAPIAndReadsTheCurrentAccounts(t *testing.T) {
 		t.Errorf("second = %+v, domains = %+v", second, ds.Domains)
 	}
 }
+
+type recordingObserver struct{ seen []model.Dataset }
+
+func (o *recordingObserver) Observe(_ context.Context, ds model.Dataset) { o.seen = append(o.seen, ds) }
+
+func TestRunHandsTheSavedDatasetToTheObserver(t *testing.T) {
+	// Arrange
+	st := store.NewJSONFile(t.TempDir())
+	readers := fakeReaders{domains: map[string][]model.Domain{"a": {domain("alpha.example")}}, errs: map[string]error{"b": errors.New("down")}}
+	s, _, _ := newSyncer(t, readers, accounts("a", "b"), st)
+	obs := &recordingObserver{}
+	s.Observer = obs
+
+	// Act
+	_, err := s.Run(context.Background())
+
+	// Assert
+	if err != nil || len(obs.seen) != 1 {
+		t.Fatalf("err = %v, observed = %d", err, len(obs.seen))
+	}
+	if ds := obs.seen[0]; len(ds.Domains) != 1 || len(ds.Accounts) != 2 || ds.Accounts[1].Error == "" {
+		t.Errorf("observed = %+v", ds)
+	}
+}
+
+func TestRunDoesNotObserveAFailedSave(t *testing.T) {
+	// Arrange
+	s, _, _ := newSyncer(t, fakeReaders{}, accounts(), failingStore{})
+	obs := &recordingObserver{}
+	s.Observer = obs
+
+	// Act
+	_, err := s.Run(context.Background())
+
+	// Assert
+	if err == nil || len(obs.seen) != 0 {
+		t.Fatalf("err = %v, observed = %d", err, len(obs.seen))
+	}
+}

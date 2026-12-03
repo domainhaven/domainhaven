@@ -32,12 +32,22 @@ const (
 	// Zugangsdaten der Oberfläche, jeweils auch mit _FILE
 	EnvAuthUser     = EnvPrefix + "AUTH_USER"
 	EnvAuthPassword = EnvPrefix + "AUTH_PASSWORD"
+	// Adresse der Oberfläche für Links in Benachrichtigungen
+	EnvBaseURL = EnvPrefix + "BASE_URL"
+	// Benachrichtigungen über ntfy; das Token auch mit _FILE
+	EnvNtfyURL      = EnvPrefix + "NTFY_URL"
+	EnvNtfyTopic    = EnvPrefix + "NTFY_TOPIC"
+	EnvNtfyToken    = EnvPrefix + "NTFY_TOKEN"
+	EnvNtfyPriority = EnvPrefix + "NTFY_PRIORITY"
+	EnvNtfyTags     = EnvPrefix + "NTFY_TAGS"
+	EnvNotifyDays   = EnvPrefix + "NOTIFY_DAYS"
 )
 
 // ReservedEnv sind die Variablen der Instanz selbst. Ein Registrar-Konto aus
 // der Oberfläche darf sie nicht als Secret nennen, sonst ginge etwa das
 // Passwort der Oberfläche an einen Registrar.
-var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvAuthUser, EnvAuthPassword}
+var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvAuthUser, EnvAuthPassword,
+	EnvBaseURL, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays}
 
 // LogFormat bestimmt das Format der Logzeilen.
 type LogFormat string
@@ -86,7 +96,31 @@ type Config struct {
 	// unterscheidet (Default).
 	PricesWithVAT bool
 	Auth          AuthMode
+	// BaseURL ist die Adresse der Oberfläche, wie der Browser sie aufruft;
+	// leer heißt keine Links in Benachrichtigungen
+	BaseURL string
+	Notify  Notify
 }
+
+// DefaultNtfyURL ist der öffentliche ntfy-Server.
+const DefaultNtfyURL = "https://ntfy.sh"
+
+// Notify sind die Einstellungen der Benachrichtigungen. Sie sind aus,
+// solange kein Topic gesetzt ist. Das Zugriffstoken steht nicht hier: es
+// ist ein Secret und kommt aus EnvNtfyToken.
+type Notify struct {
+	NtfyURL string
+	Topic   string
+	// Priority ist 1 bis 5 für alle Nachrichten; null heißt je nach Art
+	Priority int
+	Tags     []string
+	// Days sind die Schwellen der Erinnerungen in Tagen vor dem Ablauf;
+	// nil heißt Default, leer heißt keine Erinnerungen
+	Days []int
+}
+
+// Enabled meldet, ob Benachrichtigungen verschickt werden.
+func (n Notify) Enabled() bool { return n.Topic != "" }
 
 // file ist das Format von config.json. Alle Felder sind optional.
 type file struct {
@@ -98,6 +132,12 @@ type file struct {
 	RDAPEnabled   *bool                    `json:"rdap_enabled,omitempty"`
 	PriceHistory  *bool                    `json:"price_history,omitempty"`
 	PricesWithVAT *bool                    `json:"prices_with_vat,omitempty"`
+	BaseURL       string                   `json:"base_url,omitempty"`
+	NtfyURL       string                   `json:"ntfy_url,omitempty"`
+	NtfyTopic     string                   `json:"ntfy_topic,omitempty"`
+	NtfyPriority  string                   `json:"ntfy_priority,omitempty"`
+	NtfyTags      string                   `json:"ntfy_tags,omitempty"`
+	NotifyDays    string                   `json:"notify_days,omitempty"`
 }
 
 // DataDir bestimmt das Datenverzeichnis: Flag vor Umgebungsvariable vor Default.
@@ -178,7 +218,7 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 		cfg.PricesWithVAT = *f.PricesWithVAT
 	}
 
-	errs = append(errs, cfg.Validate())
+	errs = append(errs, loadNotify(&cfg, f, getenv), cfg.Validate())
 	return cfg, errors.Join(errs...)
 }
 

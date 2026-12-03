@@ -92,6 +92,15 @@ type Syncer struct {
 	Logger         *slog.Logger
 	Now            func() time.Time
 	AccountTimeout time.Duration
+	// Observer bekommt nach jedem gespeicherten Sync den neuen Bestand,
+	// etwa für Benachrichtigungen; optional
+	Observer Observer
+}
+
+// Observer wertet den Bestand nach einem Sync aus. Er meldet keinen Fehler:
+// was er tut, darf den Sync nicht scheitern lassen.
+type Observer interface {
+	Observe(ctx context.Context, ds model.Dataset)
 }
 
 // accountResult ist das Ergebnis eines Kontos vor dem Zusammenführen.
@@ -197,6 +206,9 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 	res.Accounts = ds.Accounts
 	res.Domains = len(ds.Domains)
 	res.Finished = s.now()
+	if s.Observer != nil && err == nil && ctx.Err() == nil {
+		s.Observer.Observe(ctx, ds)
+	}
 
 	outcome := audit.OutcomeSuccess
 	detail := map[string]any{"accounts": len(res.Accounts), "failed": res.Failed(), "domains": res.Domains, "duration_ms": res.Finished.Sub(res.Started).Milliseconds()}

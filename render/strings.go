@@ -677,3 +677,77 @@ type archiveUI struct {
 	Unreachable string `json:"unreachable"`
 	Failed      string `json:"failed"`
 }
+
+// NotifyText sind die Texte der Benachrichtigungen. Anders als messages
+// sind sie Klartext, kein HTML: ntfy zeigt sie unverändert an. Platzhalter
+// sind fmt-Verben, ihre Reihenfolge steht beim Feld.
+type NotifyText struct {
+	DateLayout     string
+	DateTimeLayout string
+	// Erinnerung an einen Ablauf; %s ist der Domainname, %d die Tage
+	ExpiresToday     string
+	ExpiresTomorrow  string
+	ExpiresInDays    string
+	ExpiredDaysAgo   string
+	ExpiredYesterday string
+	// Text der Erinnerung; %s ist das Ablaufdatum, dann die Herkunft
+	ExpiryBody   string
+	FromAccount  string // %s ist die Konto-ID
+	FromManual   string
+	AutoRenewOn  string
+	AutoRenewOff string
+	ExpiryHint   string
+	// Sammelmeldung für viele Abläufe auf einmal; %d ist die Zahl
+	ExpirySummaryTitle string
+	ExpirySummaryLine  string // %s Domain, %s Frist, %s Datum
+	ExpirySummaryMore  string // %d weitere
+	ExpirySummaryHint  string
+	InDays             string // %d
+	Today              string
+	Tomorrow           string
+	DaysAgo            string // %d
+	Yesterday          string
+	// Sync eines Kontos; %s ist der Name des Kontos
+	SyncFailedTitle    string
+	SyncFailedBody     string // %s Name, %s Adapter, %s Zeit
+	SyncRecoveredTitle string
+	SyncRecoveredBody  string // %s Name, %s Adapter, %s Zeit
+	// Testnachricht von domainhaven notify-test
+	TestTitle string
+	TestBody  string // %s ist die Version
+}
+
+// notifyEnGB sind die Texte der Benachrichtigungen in British English.
+var notifyEnGB = NotifyText{
+	DateLayout:         enGB.DateLayout,
+	DateTimeLayout:     enGB.DateTimeLayout,
+	ExpiresToday:       "%s expires today",
+	ExpiresTomorrow:    "%s expires tomorrow",
+	ExpiresInDays:      "%s expires in %d days",
+	ExpiredDaysAgo:     "%s expired %d days ago",
+	ExpiredYesterday:   "%s expired yesterday",
+	ExpiryBody:         "Expiry date: %s. %s.",
+	FromAccount:        "Registrar account: %s",
+	FromManual:         "Entered by hand",
+	AutoRenewOn:        "Auto-renew is on.",
+	AutoRenewOff:       "Auto-renew is off.",
+	ExpiryHint:         "Renew it at the registrar, or archive it in DomainHaven if you let it go.",
+	ExpirySummaryTitle: "%d domains expire soon",
+	ExpirySummaryLine:  "%s: %s (%s)",
+	ExpirySummaryMore:  "…and %d more.",
+	ExpirySummaryHint:  "Open the by-expiry list in DomainHaven for all of them.",
+	InDays:             "expires in %d days",
+	Today:              "expires today",
+	Tomorrow:           "expires tomorrow",
+	DaysAgo:            "expired %d days ago",
+	Yesterday:          "expired yesterday",
+	SyncFailedTitle:    "Sync failed: %s",
+	SyncFailedBody:     "DomainHaven could not fetch the domains of %s (%s) at %s. The domains from the last successful sync are kept. The account page shows the error and what to check.",
+	SyncRecoveredTitle: "Sync working again: %s",
+	SyncRecoveredBody:  "DomainHaven fetched the domains of %s (%s) again at %s.",
+	TestTitle:          "DomainHaven test notification",
+	TestBody:           "Notifications from DomainHaven %s reach this topic. You will hear from it when a domain is about to expire or a registrar sync fails.",
+}
+
+// Notifications liefert die Texte der Benachrichtigungen.
+func Notifications() NotifyText { return notifyEnGB }
