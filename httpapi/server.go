@@ -14,6 +14,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/domainhaven/domainhaven/logsafe"
 	"github.com/domainhaven/domainhaven/store"
 )
 
@@ -90,12 +91,12 @@ func accessLog(log *slog.Logger, next http.Handler) http.Handler {
 			return
 		}
 		attrs := []slog.Attr{
-			slog.String("method", r.Method),
-			slog.String("path", r.URL.Path),
+			slog.String("method", logsafe.String(r.Method)),
+			slog.String("path", logsafe.String(r.URL.Path)),
 			slog.Int("status", rec.statusCode()),
 			slog.Int64("bytes", rec.bytes),
 			slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
-			slog.String("remote", r.RemoteAddr),
+			slog.String("remote", logsafe.String(r.RemoteAddr)),
 		}
 		if log.Enabled(r.Context(), slog.LevelDebug) {
 			attrs = append(attrs, requestDetails(r)...)
@@ -110,10 +111,10 @@ func accessLog(log *slog.Logger, next http.Handler) http.Handler {
 func requestDetails(r *http.Request) []slog.Attr {
 	names := slices.Sorted(maps.Keys(r.Header))
 	return []slog.Attr{
-		slog.String("proto", r.Proto),
+		slog.String("proto", logsafe.String(r.Proto)),
 		slog.Int64("request_bytes", r.ContentLength),
-		slog.String("user_agent", r.UserAgent()),
-		slog.Any("header_names", names),
+		slog.String("user_agent", logsafe.String(r.UserAgent())),
+		slog.Any("header_names", logsafe.Strings(names)),
 		slog.Bool("query", r.URL.RawQuery != ""),
 	}
 }

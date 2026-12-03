@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/domainhaven/domainhaven/logsafe"
 	"github.com/domainhaven/domainhaven/model"
 	"github.com/domainhaven/domainhaven/rdap"
 )
@@ -157,7 +158,7 @@ func (e Enricher) Enrich(ctx context.Context, d model.Domain) *model.RDAPInfo {
 		info.CheckedAt = now
 		info.Error = errorText(err)
 		if e.Logger != nil && !errors.Is(err, rdap.ErrNoServer) {
-			e.Logger.Warn("rdap lookup failed", "domain", d.Name, "err", err)
+			e.Logger.Warn("rdap lookup failed", "domain", logsafe.String(d.Name), "err", logsafe.Err(err))
 		}
 		return info
 	}

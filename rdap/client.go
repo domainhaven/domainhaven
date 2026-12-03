@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/domainhaven/domainhaven/logsafe"
 	"github.com/domainhaven/domainhaven/model"
 	"github.com/domainhaven/domainhaven/refdata"
 	"github.com/domainhaven/domainhaven/registrar"
@@ -127,8 +128,9 @@ func (c *Client) Domain(ctx context.Context, name string) (Result, error) {
 	if len(name) > 253 || !asciiName.MatchString(name) {
 		return Result{}, fmt.Errorf("rdap: invalid domain name %q", name)
 	}
+	logDomain := logsafe.String(name)
 	if r, ok := c.cached(name); ok {
-		c.log.Debug("rdap cache hit", "domain", name, "server", r.Server)
+		c.log.Debug("rdap cache hit", "domain", logDomain, "server", logsafe.String(r.Server))
 		return r, nil
 	}
 	bootstrap, err := c.bootstrap.Get(ctx)
@@ -137,12 +139,13 @@ func (c *Client) Domain(ctx context.Context, name string) (Result, error) {
 	}
 	server, ok := bootstrap.Server(name)
 	if !ok {
-		c.log.Debug("rdap no server in bootstrap", "domain", name)
+		c.log.Debug("rdap no server in bootstrap", "domain", logDomain)
 		return Result{}, ErrNoServer
 	}
 	u := server.JoinPath("domain", name)
+	logServer := logsafe.String(u.Host)
 	if until, ok := c.blockedUntil(u.Host); ok {
-		c.log.Debug("rdap server paused after rate limit", "domain", name, "server", u.Host, "until", until)
+		c.log.Debug("rdap server paused after rate limit", "domain", logDomain, "server", logServer, "until", until)
 		return Result{}, fmt.Errorf("rdap %s: %w", u.Host, ErrRateLimited)
 	}
 
@@ -154,19 +157,19 @@ func (c *Client) Domain(ctx context.Context, name string) (Result, error) {
 	start := time.Now()
 	resp, err := c.client(u.Host).Do(req)
 	if err != nil {
-		c.log.Debug("rdap request failed", "domain", name, "server", u.Host, "duration_ms", millis(time.Since(start)), "err", err)
+		c.log.Debug("rdap request failed", "domain", logDomain, "server", logServer, "duration_ms", millis(time.Since(start)), "err", logsafe.Err(err))
 		return Result{}, fmt.Errorf("rdap %s: %w", u.Host, err)
 	}
 	defer resp.Body.Close()
 	// Die Antwort selbst nie loggen: sie kann Kontaktdaten enthalten
-	c.log.Debug("rdap request", "domain", name, "server", u.Host, "status", resp.StatusCode, "duration_ms", millis(time.Since(start)))
+	c.log.Debug("rdap request", "domain", logDomain, "server", logServer, "status", resp.StatusCode, "duration_ms", millis(time.Since(start)))
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
 		return Result{}, ErrNotFound
 	case resp.StatusCode == http.StatusTooManyRequests:
 		wait := retryAfter(resp.Header.Get("Retry-After"), c.now())
 		c.block(u.Host, wait)
-		c.log.Warn("rdap server rate limit, pausing requests to it", "server", u.Host, "pause", wait.String())
+		c.log.Warn("rdap server rate limit, pausing requests to it", "server", logServer, "pause", wait.String())
 		return Result{}, fmt.Errorf("rdap %s: %w", u.Host, ErrRateLimited)
 	case resp.StatusCode != http.StatusOK:
 		return Result{}, fmt.Errorf("rdap %s: unexpected status %d", u.Host, resp.StatusCode)

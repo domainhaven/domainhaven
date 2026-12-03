@@ -586,6 +586,7 @@ their own.
 | `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
 | `httpapi/` | Routes, Basic Auth middleware, security headers |
 | `audit/` | Audit emitter interface; default implementation uses `slog` |
+| `logsafe/` | Neutralises line breaks and control characters in external values before they are logged |
 | `web/` | UI assets, embedded into the binary with `go:embed` |
 
 ### Vendored UI
@@ -776,7 +777,10 @@ numbers under *Show as table*.
 | `GET /healthz` | Health check for the container runtime |
 
 Every route except `GET /healthz` requires authentication (HTTP Basic Auth
-over TLS terminated in front of the container).
+over TLS terminated in front of the container). User name and password are
+compared in constant time as HMAC-SHA-256 values under a key that each
+process draws at start with `crypto/rand`; the values stay in memory and are
+never stored.
 
 `DOMAINHAVEN_AUTH=none` replaces Basic Auth with `httpapi.NoAuth`, which lets
 every request through. It is meant for local development with the port on
@@ -1072,6 +1076,13 @@ and `msg`, for log collectors.
 | RDAP | `DEBUG` | `rdap request` (`domain`, `server`, `status`, `duration_ms`), `rdap request failed`, `rdap cache hit`, `rdap no server in bootstrap`; `rdap fill` (`domain`, `account`, `server`, filled `fields`), `rdap fill skipped`, `rdap fill postponed`, `rdap fill found nothing`; `rdap fill failed` and `rdap server rate limit, pausing requests to it` at `WARN`; `reference data from cache` / `reference data downloaded` for the bootstrap file and the public suffix list |
 | Pages | `DEBUG` | `pages rendered`: `pages`, `count`, `domains`, `duration_ms` |
 | HTTP details | `DEBUG` | Extra fields on `http request`: `proto`, `request_bytes`, `user_agent`, `header_names` (names only), `query` (whether a query string was present) |
+
+Values that come from a request or a remote server (paths, the user agent,
+domain names, RDAP server names, error texts and audit details) pass through
+`logsafe.String` first. It turns `\r` and `\n` into the visible escapes
+`\r` and `\n` and other control, line separator and bidi characters into
+`\uXXXX`, so a value can never start a new log line or disguise one, whatever
+the log format.
 
 `DEBUG` never adds values of secrets, headers, cookies or query strings, and
 no registrar or RDAP response bodies. Tests check this for the access log,

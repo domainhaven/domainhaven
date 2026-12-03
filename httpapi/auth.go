@@ -1,12 +1,15 @@
 package httpapi
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 	"log/slog"
 	"net/http"
 
+	"github.com/domainhaven/domainhaven/logsafe"
 	"github.com/domainhaven/domainhaven/secret"
 )
 
@@ -25,32 +28,50 @@ type Authenticator interface {
 }
 
 // BasicAuth prüft Benutzer und Passwort in konstanter Zeit.
+//
+// Verglichen werden HMAC-SHA-256-Werte mit einem Schlüssel, den jeder
+// Prozess beim Start zufällig erzeugt. Sie dienen nur dem Vergleich und
+// liegen nur im Speicher; ohne den Schlüssel lassen sie sich auch nicht
+// mit vorberechneten Tabellen zurückrechnen.
 type BasicAuth struct {
-	userHash     [sha256.Size]byte
-	passwordHash [sha256.Size]byte
+	key         []byte
+	userMAC     []byte
+	passwordMAC []byte
 }
+
+// macKeySize ist die Länge des HMAC-Schlüssels, so lang wie der Block von SHA-256.
+const macKeySize = sha256.BlockSize
 
 // NewBasicAuth verlangt Benutzer und Passwort; leere Werte sind ein Fehler.
 func NewBasicAuth(c Credentials) (*BasicAuth, error) {
 	if c.User == "" || c.Password.IsZero() {
 		return nil, ErrNoCredentials
 	}
-	return &BasicAuth{
-		userHash:     sha256.Sum256([]byte(c.User)),
-		passwordHash: sha256.Sum256([]byte(c.Password.Reveal())),
-	}, nil
+	key := make([]byte, macKeySize)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	b := &BasicAuth{key: key}
+	b.userMAC = b.mac(c.User)
+	b.passwordMAC = b.mac(c.Password.Reveal())
+	return b, nil
 }
 
-// Authenticate implementiert Authenticator. Durch die Hashes sind beide
+// Authenticate implementiert Authenticator. Durch die HMAC-Werte sind beide
 // Vergleiche gleich lang, und beide werden immer ausgeführt, damit die
 // Laufzeit nicht verrät, ob schon der Benutzername falsch war.
 func (b *BasicAuth) Authenticate(r *http.Request) bool {
 	user, password, ok := r.BasicAuth()
-	userHash := sha256.Sum256([]byte(user))
-	passwordHash := sha256.Sum256([]byte(password))
-	userOK := subtle.ConstantTimeCompare(userHash[:], b.userHash[:])
-	passwordOK := subtle.ConstantTimeCompare(passwordHash[:], b.passwordHash[:])
+	userOK := subtle.ConstantTimeCompare(b.mac(user), b.userMAC)
+	passwordOK := subtle.ConstantTimeCompare(b.mac(password), b.passwordMAC)
 	return ok && userOK&passwordOK == 1
+}
+
+// mac ist HMAC-SHA-256 von s mit dem Schlüssel dieses Prozesses.
+func (b *BasicAuth) mac(s string) []byte {
+	m := hmac.New(sha256.New, b.key)
+	m.Write([]byte(s))
+	return m.Sum(nil)
 }
 
 // NoAuth lässt jede Anfrage durch (DOMAINHAVEN_AUTH=none). Alle anderen
@@ -69,7 +90,7 @@ func requireAuth(auth Authenticator, log *slog.Logger, next http.Handler) http.H
 		}
 		// Den Benutzernamen nicht loggen: dort landen manchmal versehentlich Passwörter
 		if _, _, sent := r.BasicAuth(); sent {
-			log.Warn("authentication failed", "remote", r.RemoteAddr, "path", r.URL.Path)
+			log.Warn("authentication failed", "remote", logsafe.String(r.RemoteAddr), "path", logsafe.String(r.URL.Path))
 		}
 		w.Header().Set("WWW-Authenticate", `Basic realm="DomainHaven", charset="UTF-8"`)
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
