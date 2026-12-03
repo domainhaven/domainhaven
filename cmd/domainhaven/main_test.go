@@ -344,7 +344,7 @@ func TestHealthcheckSucceedsWhenServerAnswers(t *testing.T) {
 
 func TestHealthcheckUsesLoopbackForUnspecifiedHost(t *testing.T) {
 	// Arrange
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
 	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
 	if err != nil {

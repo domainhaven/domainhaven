@@ -199,15 +199,15 @@ type apiErrorBody struct {
 
 // clean kürzt Text aus Fehlerantworten und entfernt Steuerzeichen, bevor er
 // in Logs und domains.json landet.
-func clean(s string, max int) string {
+func clean(s string, limit int) string {
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '
 		}
 		return r
 	}, strings.TrimSpace(s))
-	if len(s) > max {
-		s = s[:max] + "…"
+	if len(s) > limit {
+		s = s[:limit] + "…"
 	}
 	return s
 }

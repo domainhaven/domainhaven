@@ -34,9 +34,9 @@ image tag `0.1.0-rc.1`, and they do not close the milestone.
 Pushes to `main` run the checks of the *CI* workflow but publish no image.
 CI builds and smoke-tests the image only when code or the image changed
 (Go files, `go.mod`/`go.sum`, `web/`, `Dockerfile`, `.dockerignore`,
-`examples/preview/`, `.github/workflows/`, `.github/scripts/`); for changes
-to documentation only, the tests and the image job are skipped. The list of
-paths lives in
+`examples/preview/`, `.github/workflows/`, `.github/scripts/`, `scripts/`,
+`.golangci.yml`); for changes to documentation only, the tests and the image
+job are skipped. The list of paths lives in
 [`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh).
 
 Merged pull requests are collected on `main` until the maintainer decides
@@ -139,6 +139,10 @@ Until `v0.1.0` is released, only `nightly` is published. Images built from
 `main` before releases were introduced keep their commit tags, but they are
 not updated any more.
 
+Before anything is pushed, the image and the `Dockerfile` are scanned with
+Trivy; a fixable critical or high vulnerability stops the release (see
+[Checks](checks.md)).
+
 Each release image carries an SPDX SBOM and build provenance and is signed
 keylessly with cosign through the identity of the *Release* workflow:
 
@@ -162,9 +166,9 @@ runs every night at 02:17 UTC and can be started by hand:
 2. If `main` has no code changes since that commit (same paths as in CI),
    the run ends successfully without building. Started by hand with
    *force*, it builds anyway.
-3. Otherwise it runs the same checks as a release (format, vet, tests,
-   `govulncheck`, JavaScript tests), builds the image and smoke-tests it,
-   then publishes it for both platforms with SBOM and provenance and signs
+3. Otherwise it runs the same checks as a release (format, vet,
+   golangci-lint, tests, `govulncheck`, JavaScript tests), builds the image,
+   smoke-tests it and scans it with Trivy, then publishes it for both platforms with SBOM and provenance and signs
    it with cosign.
 
 The nightly workflow sets no Git tag, creates no release and never moves

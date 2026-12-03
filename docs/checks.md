@@ -1,0 +1,81 @@
+# Checks
+
+Every change to DomainHaven goes through the same automated checks for code
+quality and security. Most of them run through
+[`scripts/check.sh`](../scripts/check.sh), which starts each tool in a pinned
+Docker image: the same command runs locally and in CI, and nothing needs to be
+installed besides Docker.
+
+## Run the checks locally
+
+From the repository root (Git Bash on Windows works as well):
+
+```sh
+scripts/check.sh                    # fmt, vet, lint, test, js, vuln
+scripts/check.sh lint               # one check
+scripts/check.sh workflows image    # several checks
+```
+
+| Check | Tool | What it finds |
+|---|---|---|
+| `fmt` | `gofmt` | Go code that is not formatted |
+| `vet` | `go vet` | suspicious Go constructs |
+| `lint` | [golangci-lint](https://golangci-lint.run/) with `gosec` | security problems (file permissions, weak cryptography, integer overflows), unclosed HTTP bodies, requests without a context, error handling, performance; configured in [`.golangci.yml`](../.golangci.yml) |
+| `test` | `go test -race` | failing tests and data races |
+| `js` | `node --test` | failing JavaScript tests, syntax errors in `web/`, less than 100 % coverage of `web/assets/js/core.js` |
+| `vuln` | [govulncheck](https://go.dev/doc/security/vuln/) | known vulnerabilities in the Go standard library and modules that the code actually calls |
+| `workflows` | [actionlint](https://github.com/rhysd/actionlint), [zizmor](https://docs.zizmor.sh/) | mistakes and security problems in the GitHub Actions workflows and the Dependabot configuration |
+| `image` | [Trivy](https://trivy.dev/) | fixable `CRITICAL` and `HIGH` vulnerabilities in the container image, serious misconfigurations in the `Dockerfile` |
+
+`image` builds the image as `domainhaven:check` first. Set `GH_TOKEN` to let
+zizmor also run the audits that query GitHub; without it, zizmor runs offline.
+
+Findings that are accepted on purpose are excluded where they occur, with a
+`//nolint:<linter> // reason` comment on that line, never for a whole file or
+linter. Test files are exempt from `gosec`, `noctx`, `bodyclose`, `errcheck`
+and `prealloc`.
+
+## What runs where
+
+| Workflow | When | Checks |
+|---|---|---|
+| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile` |
+| [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
+| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, without any code change: new vulnerabilities appear without a commit |
+| [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
+| [Nightly](../.github/workflows/nightly.yml) | once a night, when code changed | the CI checks, then Trivy as a gate before the image is pushed |
+| [Release](../.github/workflows/release.yml) | version tags | the CI checks, then Trivy as a gate before the image is pushed |
+
+In CI, tests, lint, workflow checks and the image job run only when code or
+the image changed (the list of paths is in
+[`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh)).
+For a change to documentation only, these jobs are reported as skipped, which
+counts as passed. govulncheck runs on every change.
+
+Trivy fails only on vulnerabilities that an update can fix: one without a fix
+would otherwise block every build until upstream acts. All findings, fixed
+or not, are uploaded to code scanning.
+
+## Results
+
+Findings of CodeQL, zizmor, Trivy and Scorecard are uploaded as SARIF to the
+repository's code scanning alerts (*Security* tab) for runs on `main`, the
+weekly runs, nightly and release builds. In pull requests the findings show
+up in the job log; CodeQL also annotates the changed lines.
+
+## Branch protection and repository settings
+
+`main` accepts changes only through pull requests. A pull request can be
+merged when the CI checks have passed; commits on `main` must be signed, and
+`main` cannot be force-pushed or deleted. Secret scanning with push
+protection, Dependabot security updates and private vulnerability reporting
+are enabled. How to report a vulnerability: [SECURITY.md](../SECURITY.md).
+
+## Updating the tools
+
+Dependabot proposes updates for the GitHub Actions, the base images in the
+`Dockerfile` and Go modules, each at the earliest seven days after their
+release; security updates come at once. The versions of golangci-lint,
+govulncheck, actionlint, zizmor and Trivy are pinned at the top of
+[`scripts/check.sh`](../scripts/check.sh) and are updated by hand.
+govulncheck is also pinned in the CI, nightly and release workflows.

@@ -1,9 +1,18 @@
+# Abhängigkeits-Updates als Pull Requests. Nicht abgedeckt, von Hand
+# aktualisiert: die Werkzeug-Versionen in scripts/check.sh (docs/checks.md).
+#
+# cooldown: ein neues Release wird erst nach 7 Tagen vorgeschlagen; ein
+# kompromittiertes Release ist bis dahin meist entdeckt und zurückgezogen.
+# Sicherheits-Updates (Einstellung "Dependabot security updates") kommen
+# ohne Wartezeit.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -11,7 +20,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

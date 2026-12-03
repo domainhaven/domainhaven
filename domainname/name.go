@@ -153,7 +153,7 @@ func convertLabel(raw string) (ascii, display string, err error) {
 // checkULabel prüft ein Unicode-Label in Kleinbuchstaben.
 func checkULabel(label string) error {
 	for _, r := range label {
-		if !(r < utf8.RuneSelf && isLDHByte(byte(r))) && !allowedLower(r) {
+		if (r >= utf8.RuneSelf || !isLDHByte(byte(r))) && !allowedLower(r) { //nolint:gosec // G115: r < utf8.RuneSelf ist geprüft, passt in ein Byte
 			return invalid("%q contains %q; only ASCII and Latin letters are supported", label, r)
 		}
 	}

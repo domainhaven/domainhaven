@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,11 +78,11 @@ func writeExpiries(b *bytes.Buffer, s stats) {
 	// Das Diagramm ist für Sehende; dieselben Zahlen stehen in der Tabelle darunter.
 	b.WriteString("<ol class=\"dh-months\" aria-hidden=\"true\">\n")
 	if s.Expired > 0 {
-		writeMonthColumn(b, "dh-month dh-month-problem", mark("problem", "✕", fmt.Sprint(s.Expired)),
+		writeMonthColumn(b, "dh-month dh-month-problem", mark("problem", "✕", strconv.Itoa(s.Expired)),
 			columnRects(top, 0, 0, s.Expired), msg.ExpiredColumn, "")
 	}
 	for i, m := range s.Months {
-		value := fmt.Sprint(m.Count)
+		value := strconv.Itoa(m.Count)
 		class := "dh-month"
 		switch {
 		case m.Count == 0:
@@ -112,10 +113,10 @@ func writeExpiries(b *bytes.Buffer, s stats) {
 	b.WriteString("<details class=\"dh-collapsed dh-chart-table\"><summary>" + msg.ShowAsTable + "</summary>\n")
 	rows := [][]string{}
 	if s.Expired > 0 {
-		rows = append(rows, []string{msg.ExpiredColumn, mono(fmt.Sprint(s.Expired)), "–"})
+		rows = append(rows, []string{msg.ExpiredColumn, mono(strconv.Itoa(s.Expired)), "–"})
 	}
 	for _, m := range s.Months {
-		rows = append(rows, []string{mono(m.Start.Format(msg.MonthYearLayout)), mono(fmt.Sprint(m.Count)), mono(fmt.Sprint(m.Soon))})
+		rows = append(rows, []string{mono(m.Start.Format(msg.MonthYearLayout)), mono(strconv.Itoa(m.Count)), mono(strconv.Itoa(m.Soon))})
 	}
 	writeHTMLTable(b, []string{msg.ColMonth, msg.ColExpiring, fmt.Sprintf(msg.ColWithinDays, SoonDays)}, []bool{false, true, true}, rows)
 	b.WriteString("</details>\n\n")
@@ -199,7 +200,7 @@ func writeCountBars(b *bytes.Buffer, buckets []countBucket, label func(key strin
 	}
 	b.WriteString("<ul class=\"dh-bars\">\n")
 	for _, bucket := range buckets {
-		writeBarRow(b, label(bucket.Key), barSVG(top, barSegment{bucket.Count, "dh-fill"}), mono(fmt.Sprint(bucket.Count)), "")
+		writeBarRow(b, label(bucket.Key), barSVG(top, barSegment{bucket.Count, "dh-fill"}), mono(strconv.Itoa(bucket.Count)), "")
 	}
 	b.WriteString("</ul>\n\n")
 }
@@ -343,7 +344,7 @@ func writeRenewals(b *bytes.Buffer, s stats) {
 		for _, m := range yr.Amounts {
 			amounts = append(amounts, mono(Text(m.String())))
 		}
-		rows = append(rows, []string{mono(fmt.Sprint(yr.Year)), mono(fmt.Sprint(yr.Count)), strings.Join(amounts, ", ")})
+		rows = append(rows, []string{mono(strconv.Itoa(yr.Year)), mono(strconv.Itoa(yr.Count)), strings.Join(amounts, ", ")})
 	}
 	writeHTMLTable(b, []string{msg.ColYear, msg.ColRenewals, msg.ColPaid}, []bool{false, true, true}, rows)
 	b.WriteString("\n")

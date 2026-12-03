@@ -2,7 +2,7 @@ package inwx
 
 import (
 	"crypto/hmac"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: RFC 6238 schreibt HMAC-SHA-1 vor, INWX erwartet genau das
 	"encoding/base32"
 	"encoding/binary"
 	"errors"
@@ -20,7 +20,7 @@ func totp(secret string, now time.Time) (string, error) {
 		return "", errors.New("TOTP secret is not valid base32")
 	}
 	var counter [8]byte
-	binary.BigEndian.PutUint64(counter[:], uint64(now.Unix()/30))
+	binary.BigEndian.PutUint64(counter[:], uint64(now.Unix()/30)) //nolint:gosec // G115: Unix-Zeit nach 1970 ist positiv
 	mac := hmac.New(sha1.New, key)
 	mac.Write(counter[:])
 	sum := mac.Sum(nil)

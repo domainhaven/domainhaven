@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -86,7 +87,7 @@ func TestFailedSaveKeepsPreviousFile(t *testing.T) {
 
 	// Assert
 	after, _ := os.ReadFile(filepath.Join(dir, DomainsFile))
-	if !errors.Is(err, ErrSchemaVersion) || string(before) != string(after) {
+	if !errors.Is(err, ErrSchemaVersion) || !bytes.Equal(before, after) {
 		t.Fatalf("err = %v, file changed: %q -> %q", err, before, after)
 	}
 }

@@ -73,6 +73,47 @@ jobs:
       - name: go test
         run: go test -race ./...
 
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # golangci-lint mit gosec und weiteren Lintern (.golangci.yml), Version
+      # in scripts/check.sh; lokal derselbe Aufruf
+      - name: golangci-lint
+        run: scripts/check.sh lint
+
+  workflows:
+    name: Workflows (actionlint, zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
+      security-events: write # SARIF hochladen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint and zizmor
+        env:
+          # Nur lesend; damit prüft zizmor Actions auch gegen GitHub
+          GH_TOKEN: ${{ github.token }}
+          CHECK_SARIF_DIR: ${{ runner.temp }}
+        run: scripts/check.sh workflows
+      # Der Security-Tab zeigt main; in Pull Requests stehen die Funde im Log
+      - if: always() && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: ${{ runner.temp }}/zizmor.sarif
+          category: zizmor
+
   # Läuft immer: neue Schwachstellen tauchen auch ohne Code-Änderung auf
   vuln:
     name: govulncheck
@@ -115,8 +156,11 @@ jobs:
     name: Container image
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [changes, test, js-test]
+    needs: [changes, test, lint, js-test]
     if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
+      security-events: write # SARIF hochladen
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -139,3 +183,16 @@ jobs:
       - name: Container logs
         if: always()
         run: docker logs dh || true
+      # Behebbare CRITICAL/HIGH-Schwachstellen im Image oder schwere
+      # Fehlkonfiguration im Dockerfile lassen den Lauf scheitern
+      - name: Trivy (image and Dockerfile)
+        env:
+          CHECK_IMAGE: domainhaven:ci
+          CHECK_IMAGE_BUILT: "1"
+          CHECK_SARIF_DIR: ${{ runner.temp }}
+        run: scripts/check.sh image
+      - if: always() && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-image.sarif
+          category: trivy-image

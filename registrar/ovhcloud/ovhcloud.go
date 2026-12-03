@@ -8,6 +8,7 @@ package ovhcloud
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -74,7 +75,7 @@ func Register(r *registrar.Registry) error {
 // Factory erzeugt den Reader eines OVHcloud-Kontos aus der Konfiguration.
 func Factory(ctx context.Context, account model.RegistrarAccount, deps registrar.Deps) (registrar.Reader, error) {
 	if deps.HTTP == nil || deps.Secrets == nil {
-		return nil, fmt.Errorf("ovhcloud: http client and secret backend are required")
+		return nil, errors.New("ovhcloud: http client and secret backend are required")
 	}
 	endpoint, err := EndpointURL(account.Endpoint)
 	if err != nil {

@@ -1,0 +1,73 @@
+name: Security
+
+# Wöchentlich und ohne Code-Änderung: neue Schwachstellen tauchen in Images,
+# Go-Versionen und Actions auf, ohne dass sich hier etwas ändert. Prüft die
+# Workflows (actionlint, zizmor), das Image und das Dockerfile (Trivy) und
+# den Go-Code (govulncheck). In Pull Requests und auf main laufen dieselben
+# Prüfungen in ci.yml; nightly.yml und release.yml wiederholen Trivy als
+# Gate vor jedem Push ins Registry.
+#
+# Lokal: scripts/check.sh workflows image vuln
+on:
+  schedule:
+    - cron: "17 5 * * 1" # montags 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workflows:
+    name: Workflows (actionlint, zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # SARIF hochladen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint and zizmor
+        env:
+          # Nur lesend; damit prüft zizmor Actions auch gegen GitHub
+          GH_TOKEN: ${{ github.token }}
+          CHECK_SARIF_DIR: ${{ runner.temp }}
+        run: scripts/check.sh workflows
+      - if: always()
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: ${{ runner.temp }}/zizmor.sarif
+          category: zizmor
+
+  image:
+    name: Trivy (image and Dockerfile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # SARIF hochladen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and scan
+        env:
+          CHECK_SARIF_DIR: ${{ runner.temp }}
+        run: scripts/check.sh image
+      - if: always()
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-image.sarif
+          category: trivy-image
+
+  vuln:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: govulncheck
+        run: scripts/check.sh vuln

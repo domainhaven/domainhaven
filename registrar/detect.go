@@ -153,7 +153,8 @@ func (r *Registry) adapterOf(name string) (adapter, rest string, ok bool) {
 // längste passende Secret gewinnt, damit ein Name wie APPLICATION_SECRET
 // nicht an einem kürzeren Secret hängen bleibt.
 func fieldOf(c Credentials, rest string) (account, field string, ok bool) {
-	candidates := []string{endpointSuffix}
+	candidates := make([]string, 0, 1+len(c.Required)+len(c.Optional))
+	candidates = append(candidates, endpointSuffix)
 	for _, s := range slices.Concat(c.Required, c.Optional) {
 		candidates = append(candidates, strings.ToUpper(s))
 	}

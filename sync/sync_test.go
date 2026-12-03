@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -216,7 +217,7 @@ func TestRunIsIdempotent(t *testing.T) {
 
 	// Assert
 	second, _ := os.ReadFile(filepath.Join(dir, store.DomainsFile))
-	if string(first) != string(second) {
+	if !bytes.Equal(first, second) {
 		t.Fatalf("second run changed the file:\n%s\n---\n%s", first, second)
 	}
 }

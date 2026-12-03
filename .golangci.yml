@@ -1,0 +1,51 @@
+# golangci-lint-Konfiguration, ausgeführt von scripts/check.sh lint (lokal und
+# in CI). Die Version steht dort.
+version: "2"
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    # Korrektheit und Sicherheit
+    - bodyclose # HTTP-Antworten werden geschlossen
+    - errorlint # Fehler mit errors.Is/As und %w vergleichen und verpacken
+    - gosec # Sicherheitsprobleme (Dateirechte, Pfade, Zufall, TLS, …)
+    - noctx # ausgehende HTTP-Anfragen tragen einen Context (Timeouts)
+    # Gute Praxis
+    - gocritic
+    - revive
+    - unconvert # überflüssige Typumwandlungen
+    # Leistung
+    - perfsprint # fmt.Sprintf, wo strconv oder Verkettung reicht
+    - prealloc # Slices, deren Endgröße vorher feststeht
+  settings:
+    gocritic:
+      enabled-tags: [diagnostic, performance]
+      settings:
+        # Ein Portfolio hat einige hundert Domains; Structs unter dieser Größe
+        # zu kopieren kostet nichts Messbares, Zeiger würden zu Aliasing-
+        # Fehlern einladen (Domain, Account und Audit-Einträge liegen bei
+        # 80 bis wenigen hundert Bytes)
+        hugeParam:
+          sizeThreshold: 1024
+        rangeValCopy:
+          sizeThreshold: 1024
+  exclusions:
+    presets:
+      - comments
+      - common-false-positives
+      - std-error-handling
+    rules:
+      # Tests lesen Fixtures und starten Testserver; Sicherheits- und
+      # Context-Regeln greifen dort nicht
+      - path: _test\.go
+        linters: [gosec, noctx, bodyclose, errcheck, prealloc]
+
+issues:
+  # Jeden Fund melden, nicht nur die ersten pro Linter
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable:
+    - gofmt

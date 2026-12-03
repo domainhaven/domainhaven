@@ -1,0 +1,46 @@
+name: Scorecard
+
+# OpenSSF Scorecard bewertet die Sicherheitspraxis des Repositorys
+# (gepinnte Abhängigkeiten, Branch-Schutz, Token-Rechte, …). Ergebnisse
+# landen im Security-Tab und in der öffentlichen Scorecard-API für das
+# Badge im README. Die Veröffentlichung signiert die Ergebnisse mit der
+# OIDC-Identität dieses Workflows; kein Secret, keine App.
+#
+# Die Regeln von scorecard-action für veröffentlichte Ergebnisse erlauben
+# in diesem Job nur Checkout, Scorecard und SARIF-Upload.
+on:
+  branch_protection_rule:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "27 6 * * 1" # montags 06:27 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analysis:
+    name: Scorecard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # Workflow-Läufe lesen (CI-Tests, SAST)
+      security-events: write # Ergebnisse hochladen
+      id-token: write # veröffentlichte Ergebnisse signieren
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: results.sarif
+          category: scorecard

@@ -3,7 +3,8 @@ name: Release
 # Läuft nur für Versions-Tags (vX.Y.Z). Ein Tag zu setzen ist die Entscheidung,
 # eine Version zu veröffentlichen; kein Workflow setzt Tags (docs/releases.md).
 #   1. dieselben Prüfungen wie CI (Go und JavaScript);
-#   2. Image X.Y.Z, X.Y und latest (latest und X.Y nicht für Vorabversionen
+#   2. Trivy-Gate auf Image und Dockerfile (scripts/check.sh image), dann
+#      Image X.Y.Z, X.Y und latest (latest und X.Y nicht für Vorabversionen
 #      wie v0.1.0-rc.1), mit SBOM, Provenance und cosign-Signatur;
 #   3. GitHub-Release mit Notizen aus Tag-Nachricht, Meilenstein, generierten
 #      Notizen (.github/release.yml) und Commit-Liste; danach wird der
@@ -30,9 +31,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.mod
+          # Kein Cache in Release-Läufen: ein vergifteter Cache könnte das Release beeinflussen (zizmor cache-poisoning)
+          cache: false
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
+      - run: scripts/check.sh lint
       - run: go test -race ./...
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
@@ -47,6 +50,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          package-manager-cache: false
       - run: >-
           node --test --experimental-test-coverage
           --test-coverage-include=web/assets/js/core.js
@@ -63,6 +67,7 @@ jobs:
       packages: write
       # Keyless-Signatur mit cosign über das OIDC-Token des Workflows
       id-token: write
+      security-events: write # SARIF des Trivy-Gates hochladen
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,6 +94,31 @@ jobs:
       - id: date
         name: Commit date
         run: echo "date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+      # Gate: erst lokal bauen und mit Trivy prüfen; gepusht wird nichts mit
+      # behebbaren CRITICAL/HIGH-Schwachstellen im Image oder schwerer
+      # Fehlkonfiguration im Dockerfile
+      - name: Build for Trivy gate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: domainhaven:release-scan
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ steps.date.outputs.date }}
+      - name: Trivy gate (image and Dockerfile)
+        env:
+          CHECK_IMAGE: domainhaven:release-scan
+          CHECK_IMAGE_BUILT: "1"
+          CHECK_SARIF_DIR: ${{ runner.temp }}
+        run: scripts/check.sh image
+      - if: always()
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-image.sarif
+          category: trivy-image
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

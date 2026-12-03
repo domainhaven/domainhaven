@@ -1,5 +1,9 @@
 # DomainHaven
 
+[![CI](https://github.com/domainhaven/domainhaven/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/domainhaven/domainhaven/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/domainhaven/domainhaven/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/domainhaven/domainhaven/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/domainhaven/domainhaven/badge)](https://scorecard.dev/viewer/?uri=github.com/domainhaven/domainhaven)
+
 DomainHaven brings a domain portfolio spread across several registrars into
 one place: expiry dates, lock status, auto-renew and costs.
 
@@ -810,7 +814,20 @@ docker run --rm --read-only -p 127.0.0.1:8080:8080 -v domainhaven-preview:/data 
 Go and Node.js run in their official images; nothing needs to be installed
 besides Docker. Run the commands from the repository root.
 
-Format, vet and test the Go code:
+Run all checks of the Go and JavaScript code the way CI runs them (gofmt,
+go vet, golangci-lint with gosec, tests with the race detector, JavaScript
+tests, govulncheck):
+
+```sh
+scripts/check.sh
+```
+
+`scripts/check.sh workflows` checks the GitHub Actions workflows (actionlint,
+zizmor), `scripts/check.sh image` builds the image and scans it and the
+`Dockerfile` with Trivy. What is checked where, and how vulnerabilities are
+reported: [Checks](docs/checks.md) and [SECURITY.md](SECURITY.md).
+
+The single steps by hand. Format, vet and test the Go code:
 
 ```sh
 docker run --rm -v "$PWD:/src" -w /src golang:1.27 \
@@ -849,4 +866,6 @@ and API may change without notice. See the milestones in
 - Website: <https://domainhaven.dev>
 - [Architecture](docs/architecture.md)
 - [Releases](docs/releases.md)
+- [Checks](docs/checks.md)
+- [Security policy](SECURITY.md)
 - [Licence](LICENSE): MIT

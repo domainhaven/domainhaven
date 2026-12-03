@@ -42,9 +42,9 @@ func punyThreshold(k, bias int) int {
 
 func punyEncodeDigit(d int) byte {
 	if d < 26 {
-		return byte('a' + d)
+		return byte('a' + d) //nolint:gosec // G115: d liegt in 0..25
 	}
-	return byte('0' + d - 26)
+	return byte('0' + d - 26) //nolint:gosec // G115: d liegt in 26..35
 }
 
 func punyDecodeDigit(c byte) (int, bool) {
@@ -160,7 +160,7 @@ func punyDecode(s string) (string, error) {
 		if n > utf8.MaxRune || (n >= 0xD800 && n <= 0xDFFF) {
 			return "", errPunycode
 		}
-		out = slices.Insert(out, i, rune(n))
+		out = slices.Insert(out, i, rune(n)) //nolint:gosec // G115: n ist oben auf utf8.MaxRune begrenzt
 		i++
 	}
 	return string(out), nil

@@ -98,7 +98,7 @@ func TestToASCIIRejectsWhatItCannotHandleCorrectly(t *testing.T) {
 		"dotted capital i":        "İstanbul.tr",
 		"long s":                  "ſtadt.de",
 		"emoji":                   "😀.com",
-		"zero width joiner":       "ex‍ample.com",
+		"zero width joiner":       "ex\u200dample.com",
 		"fake ace label":          "xn--example.com",
 		"ace label with cyrillic": "xn--e1afmkfd.xn--p1ai",
 		"ace label of ascii":      "xn--mnchen-3ya-.de",

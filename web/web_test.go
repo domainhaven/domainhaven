@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"io"
 	"io/fs"
 	"strings"
@@ -66,7 +67,7 @@ func TestWithHeaderNoteServesOtherFilesUnchanged(t *testing.T) {
 	want, errWant := fs.ReadFile(FS(), "footer.md")
 
 	// Assert
-	if errGot != nil || errWant != nil || string(got) != string(want) {
+	if errGot != nil || errWant != nil || !bytes.Equal(got, want) {
 		t.Errorf("footer.md = %q, %v; want %q, %v", got, errGot, want, errWant)
 	}
 }
