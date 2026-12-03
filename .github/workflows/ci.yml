@@ -4,8 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Manuell startbar. CI veröffentlicht kein Image; das macht nur release.yml
-  # für einen Versions-Tag (docs/releases.md)
+  # Manuell startbar. CI veröffentlicht kein Image; das machen nur release.yml
+  # für einen Versions-Tag und nightly.yml für "nightly" (docs/releases.md)
   workflow_dispatch:
 
 permissions:
@@ -17,10 +17,41 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Hat sich Code oder das Image geändert? Bei reinen Doku-Änderungen werden
+  # Tests und Image übersprungen (Status "skipped", nicht rot). Pfadliste in
+  # .github/scripts/code-changed.sh
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) code=$(.github/scripts/code-changed.sh "$PR_BASE" "$PR_HEAD") ;;
+            push) code=$(.github/scripts/code-changed.sh "$PUSH_BEFORE" HEAD) ;;
+            *) code=true ;;
+          esac
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Code changed: $code"
+
   test:
     name: Format, vet, test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,6 +73,7 @@ jobs:
       - name: go test
         run: go test -race ./...
 
+  # Läuft immer: neue Schwachstellen tauchen auch ohne Code-Änderung auf
   vuln:
     name: govulncheck
     runs-on: ubuntu-latest
@@ -61,6 +93,8 @@ jobs:
     name: JavaScript tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,7 +115,8 @@ jobs:
     name: Container image
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [test, js-test]
+    needs: [changes, test, js-test]
+    if: needs.changes.outputs.code == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,24 +135,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke test with read-only root file system
-        run: |
-          data="$(mktemp -d)"
-          cp examples/preview/config.json examples/preview/domains.json "$data/"
-          # Der Container läuft als 65532 und schreibt Seiten und Cache nach /data
-          sudo chown -R 65532:65532 "$data"
-          docker run -d --name dh --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-            -p 127.0.0.1:8080:8080 -v "$data:/data" \
-            -e DOMAINHAVEN_AUTH_USER=ci -e DOMAINHAVEN_AUTH_PASSWORD=ci-only-password \
-            domainhaven:ci serve -no-sync
-          for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:8080/healthz && break
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:8080/healthz
-          docker exec dh /usr/local/bin/domainhaven healthcheck
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" = 401
-          curl -fsS -u ci:ci-only-password http://127.0.0.1:8080/ | grep -q '<main id="main">'
-          curl -fsS -u ci:ci-only-password http://127.0.0.1:8080/pages/overview.md | grep -q 'example'
+        run: .github/scripts/smoke-test.sh domainhaven:ci
       - name: Container logs
         if: always()
         run: docker logs dh || true
