@@ -1117,7 +1117,7 @@ when a version tag `v*` is pushed. Setting such a tag is the decision to
 publish a version; no workflow creates tags. How versions, milestones and
 labels work is described in [Releases](releases.md). The workflow:
 
-1. runs the same checks as CI, `govulncheck` included;
+1. runs the same checks as CI, `govulncheck` and the JavaScript tests included;
 2. builds the image for `linux/amd64` and `linux/arm64` with Buildx and
    pushes it to `ghcr.io/domainhaven/domainhaven` with the tags `X.Y.Z`,
    `X.Y` and `latest` (for example `0.1.0`, `0.1` and `latest`); a
