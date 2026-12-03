@@ -5,14 +5,16 @@
 // Skript bleibt die vollständige Tabelle stehen. Der Zustand steht in der URL
 // (?page=domains&q=…&tld=de&sort=expiry), damit Ansichten als Lesezeichen
 // taugen. Werte von außen kommen nur über textContent und value in die Seite.
+// Filter, Sortierung und URL-Zustand stehen als reine Funktionen in core.js.
 (function () {
 	'use strict';
 
-	var SORT_KEYS = ['name', 'account', 'expiry', 'days', 'price'];
-	var STATUS_KEYS = ['soon', 'expired', 'unlocked', 'renew-off'];
-	var SOURCE_KEYS = ['api', 'manual', 'manual-rdap'];
-	var PRICE_KEYS = ['yes', 'no'];
-	var MAX_QUERY = 200;
+	var core = window.DomainHavenCore;
+	var list = core.list;
+	var SORT_KEYS = list.SORT_KEYS;
+	var STATUS_KEYS = list.STATUS_KEYS;
+	var SELECT_KEYS = list.SELECT_KEYS;
+	var MAX_QUERY = list.MAX_QUERY;
 
 	function el(tag, text, className) {
 		var node = document.createElement(tag);
@@ -25,86 +27,13 @@
 		return node;
 	}
 
-	function fill(template, vars) {
-		var s = String(template || '');
-		Object.keys(vars).forEach(function (name) {
-			s = s.split('{' + name + '}').join(String(vars[name]));
-		});
-		return s;
-	}
-
-	function fold(s) {
-		return String(s || '').toLocaleLowerCase('en-GB');
-	}
-
-	function number(s) {
-		if (s === undefined || s === '') {
-			return null;
-		}
-		var n = Number(s);
-		return isFinite(n) ? n : null;
-	}
-
-	// --- Zustand und URL ---
-
-	function emptyState() {
-		return { q: '', account: '', tld: '', source: '', price: '', status: [], sort: '', order: 'asc' };
-	}
-
-	// readState nimmt nur Werte an, die es in der Tabelle gibt; der Rest der
-	// URL wird ignoriert.
-	function readState(search, options) {
-		var params = new URLSearchParams(search);
-		var state = emptyState();
-		state.q = (params.get('q') || '').slice(0, MAX_QUERY);
-		['account', 'tld', 'source', 'price'].forEach(function (key) {
-			var value = params.get(key) || '';
-			if (options[key].indexOf(value) >= 0) {
-				state[key] = value;
-			}
-		});
-		state.status = (params.get('status') || '').split(',').filter(function (s, i, all) {
-			return STATUS_KEYS.indexOf(s) >= 0 && all.indexOf(s) === i;
-		});
-		var sort = params.get('sort') || '';
-		if (options.sort.indexOf(sort) >= 0) {
-			state.sort = sort;
-			state.order = params.get('order') === 'desc' ? 'desc' : 'asc';
-		}
-		return state;
-	}
-
-	// writeState ersetzt den Eintrag im Verlauf; page bleibt der erste
-	// Parameter, weil markdown-pages.js die Seite aus ihm liest.
+	// writeState ersetzt den Eintrag im Verlauf
 	function writeState(state) {
-		var current = new URLSearchParams(location.search);
-		var params = new URLSearchParams();
-		params.set('page', current.get('page') || '');
-		if (state.q.trim()) {
-			params.set('q', state.q.trim());
-		}
-		['account', 'tld', 'source', 'price'].forEach(function (key) {
-			if (state[key]) {
-				params.set(key, state[key]);
-			}
-		});
-		if (state.status.length) {
-			params.set('status', state.status.join(','));
-		}
-		if (state.sort) {
-			params.set('sort', state.sort);
-			if (state.order === 'desc') {
-				params.set('order', 'desc');
-			}
-		}
-		// Kommas lesbar lassen (status=soon,expired); URLSearchParams liest sie so
-		var url = '?' + params.toString().replace(/%2C/gi, ',') + location.hash;
+		var url = list.stateUrl(state, location.search, location.hash);
 		if (url !== location.search + location.hash) {
 			history.replaceState(history.state, '', url);
 		}
 	}
-
-	// --- Zeilen ---
 
 	function readRows(table) {
 		var body = table.tBodies[0];
@@ -113,115 +42,13 @@
 		}
 		return Array.prototype.map.call(body.rows, function (tr, index) {
 			var data = tr.querySelector('[data-dh-row]');
-			var d = data ? data.dataset : {};
-			var row = {
-				tr: tr,
-				index: index,
-				name: d.dhName || '',
-				display: d.dhDisplay || d.dhName || '',
-				account: d.dhAccount || '',
-				accountName: d.dhAccountName || d.dhAccount || '',
-				tld: d.dhTld || '',
-				source: d.dhSource || '',
-				status: (d.dhStatus || '').split(' ').filter(Boolean),
-				days: number(d.dhDays),
-				price: number(d.dhPrice),
-				currency: d.dhCurrency || '',
-				notes: d.dhNotes || '',
-			};
-			row.haystack = fold([row.name, row.display, row.account, row.accountName, row.notes].join('\n'));
+			var row = list.rowData(data ? data.dataset : {}, index);
+			row.tr = tr;
 			return row;
 		});
 	}
 
-	function matches(row, state, words) {
-		for (var i = 0; i < words.length; i++) {
-			if (row.haystack.indexOf(words[i]) < 0) {
-				return false;
-			}
-		}
-		if (state.account && row.account !== state.account) {
-			return false;
-		}
-		if (state.tld && row.tld !== state.tld) {
-			return false;
-		}
-		if (state.source && row.source !== state.source) {
-			return false;
-		}
-		if (state.price === 'yes' && row.price === null) {
-			return false;
-		}
-		if (state.price === 'no' && row.price !== null) {
-			return false;
-		}
-		// Mehrere Befunde: jede Domain mit mindestens einem davon
-		if (state.status.length && !state.status.some(function (s) {
-			return row.status.indexOf(s) >= 0;
-		})) {
-			return false;
-		}
-		return true;
-	}
-
-	function compareText(a, b) {
-		return a.localeCompare(b, 'en-GB', { sensitivity: 'base', numeric: true });
-	}
-
-	// Wert einer Zeile für eine Sortierung; null steht immer am Ende.
-	function sortValue(row, key) {
-		switch (key) {
-			case 'name':
-				return row.display;
-			case 'account':
-				return row.accountName || null;
-			case 'expiry':
-			case 'days':
-				return row.days;
-		}
-		return row.price;
-	}
-
-	function comparator(key, order) {
-		var sign = order === 'desc' ? -1 : 1;
-		return function (a, b) {
-			var va = sortValue(a, key);
-			var vb = sortValue(b, key);
-			if (va === null || vb === null) {
-				return va === vb ? a.index - b.index : (va === null ? 1 : -1);
-			}
-			var result;
-			if (key === 'price' && a.currency !== b.currency) {
-				// Beträge verschiedener Währungen nicht gegeneinander rechnen
-				result = compareText(a.currency, b.currency);
-			} else if (typeof va === 'string') {
-				result = compareText(va, vb);
-			} else {
-				result = va - vb;
-			}
-			if (result === 0 && key === 'account') {
-				result = compareText(a.display, b.display);
-			}
-			return result * sign || a.index - b.index;
-		};
-	}
-
 	// --- Bedienelemente ---
-
-	function uniqueOptions(rows, valueKey, labelKey) {
-		var seen = {};
-		var list = [];
-		rows.forEach(function (row) {
-			var value = row[valueKey];
-			if (value && !seen[value]) {
-				seen[value] = true;
-				list.push({ value: value, label: row[labelKey] || value });
-			}
-		});
-		return list.sort(function (a, b) {
-			return compareText(a.label, b.label);
-		});
-	}
 
 	function field(id, labelText, control, className) {
 		var wrap = el('div', null, 'dh-list-field' + (className ? ' ' + className : ''));
@@ -261,21 +88,7 @@
 		box.appendChild(searchField);
 		controls.q = search;
 
-		var sources = texts.sources || {};
-		var options = {
-			account: uniqueOptions(rows, 'account', 'accountName'),
-			tld: uniqueOptions(rows, 'tld', 'tld').map(function (o) {
-				return { value: o.value, label: '.' + o.label };
-			}),
-			source: SOURCE_KEYS.filter(function (key) {
-				return rows.some(function (row) {
-					return row.source === key;
-				});
-			}).map(function (key) {
-				return { value: key, label: sources[key] || key };
-			}),
-			price: [{ value: 'yes', label: texts.priceKnown }, { value: 'no', label: texts.priceUnknown }],
-		};
+		var options = list.filterOptions(rows, texts);
 		var selects = box.appendChild(el('div', null, 'dh-list-selects'));
 		[
 			['account', texts.account, texts.anyAccount],
@@ -326,7 +139,7 @@
 				account: options.account.map(valueOf),
 				tld: options.tld.map(valueOf),
 				source: options.source.map(valueOf),
-				price: PRICE_KEYS,
+				price: list.PRICE_KEYS,
 			},
 		};
 	}
@@ -335,8 +148,7 @@
 		return o.value;
 	}
 
-	// Spaltenköpfe mit data-dh-sort werden zu Knöpfen; aria-sort steht nur
-	// an der Spalte, nach der gerade sortiert ist.
+	// Spaltenköpfe mit data-dh-sort werden zu Knöpfen
 	function sortHeaders(table, available) {
 		var headers = {};
 		Array.prototype.forEach.call(table.querySelectorAll('thead th'), function (th) {
@@ -387,11 +199,11 @@
 		noMatch.hidden = true;
 		table.parentNode.insertBefore(noMatch, table.nextSibling);
 
-		var state = readState(location.search, ui.options);
+		var state = list.readState(location.search, ui.options);
 
 		function show() {
 			controls.q.value = state.q;
-			['account', 'tld', 'source', 'price'].forEach(function (key) {
+			SELECT_KEYS.forEach(function (key) {
 				controls[key].value = state[key];
 			});
 			STATUS_KEYS.forEach(function (key) {
@@ -400,35 +212,30 @@
 		}
 
 		function apply() {
-			var words = fold(state.q).split(/\s+/).filter(Boolean);
+			var words = list.searchWords(state.q);
 			var shown = 0;
 			rows.forEach(function (row) {
-				var visible = matches(row, state, words);
+				var visible = list.matches(row, state, words);
 				row.tr.hidden = !visible;
 				if (visible) {
 					shown++;
 				}
 			});
-			var ordered = rows.slice();
-			if (state.sort) {
-				ordered.sort(comparator(state.sort, state.order));
-			}
-			ordered.forEach(function (row) {
+			list.orderRows(rows, state).forEach(function (row) {
 				body.appendChild(row.tr);
 			});
 			Object.keys(headers).forEach(function (key) {
 				var h = headers[key];
-				var active = key === state.sort;
-				if (active) {
-					h.th.setAttribute('aria-sort', state.order === 'desc' ? 'descending' : 'ascending');
+				var mark = list.sortMark(state, key);
+				if (mark.ariaSort) {
+					h.th.setAttribute('aria-sort', mark.ariaSort);
 				} else {
 					h.th.removeAttribute('aria-sort');
 				}
-				h.button.querySelector('.dh-sort-arrow').textContent = active ? (state.order === 'desc' ? '↓' : '↑') : '↕';
+				h.button.querySelector('.dh-sort-arrow').textContent = mark.arrow;
 			});
-			var filtered = state.q.trim() || state.account || state.tld || state.source || state.price || state.status.length;
-			controls.clear.hidden = !filtered;
-			controls.count.textContent = fill(rows.length === 1 ? texts.countOne : texts.count, { n: shown, total: rows.length });
+			controls.clear.hidden = !list.isFiltered(state);
+			controls.count.textContent = list.countText(texts, shown, rows.length);
 			noMatch.hidden = shown > 0;
 			table.hidden = shown === 0;
 		}
@@ -451,7 +258,7 @@
 			state.q = controls.q.value.slice(0, MAX_QUERY);
 			changed(true);
 		});
-		['account', 'tld', 'source', 'price'].forEach(function (key) {
+		SELECT_KEYS.forEach(function (key) {
 			controls[key].addEventListener('change', function () {
 				state[key] = controls[key].value;
 				changed(false);
@@ -466,23 +273,16 @@
 			});
 		});
 		controls.clear.addEventListener('click', function () {
-			var sort = state.sort;
-			var order = state.order;
-			state = emptyState();
-			state.sort = sort;
-			state.order = order;
+			state = list.clearedState(state);
 			show();
 			changed(false);
 			controls.q.focus();
 		});
 		Object.keys(headers).forEach(function (key) {
 			headers[key].button.addEventListener('click', function () {
-				if (state.sort === key) {
-					state.order = state.order === 'asc' ? 'desc' : 'asc';
-				} else {
-					state.sort = key;
-					state.order = 'asc';
-				}
+				var next = list.nextSort(state, key);
+				state.sort = next.sort;
+				state.order = next.order;
 				changed(false);
 			});
 		});
@@ -493,13 +293,8 @@
 		writeState(state);
 	}
 
-	// "/" springt in die Suche, außer beim Tippen in ein Feld
 	document.addEventListener('keydown', function (event) {
-		if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
-			return;
-		}
-		var target = event.target;
-		if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
+		if (!list.isSearchShortcut(event)) {
 			return;
 		}
 		var search = document.getElementById('dh-list-q');

@@ -1,18 +1,15 @@
 // Seite "Add domain": Abfrage und Speichern über die JSON-API.
 // Die Formulare kommen aus :::form-Blöcken in pages/add-domain.md; showdown-forms
 // meldet das Absenden als Ereignis "mdp:form-submit". Antworten werden nur über
-// textContent eingefügt, nie als HTML.
+// textContent eingefügt, nie als HTML. Texte und Anfragedaten baut core.js.
 (function () {
 	'use strict';
 
-	// Ohne Zugangsdaten in der URL: Wurde die Seite als http://user:pass@host/
-	// geöffnet, lehnt fetch relative URLs sonst ab
-	function apiUrl(path) {
-		return new URL(path, location.origin + location.pathname).href;
-	}
+	var core = window.DomainHavenCore;
+	var lookupCore = core.lookup;
 
 	function post(path, body) {
-		return fetch(apiUrl(path), {
+		return fetch(core.apiUrl(path, location), {
 			method: 'POST',
 			credentials: 'same-origin',
 			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -24,11 +21,6 @@
 				return { ok: response.ok, status: response.status, data: data };
 			});
 		});
-	}
-
-	function value(data, name) {
-		var v = data.get(name);
-		return typeof v === 'string' ? v.trim() : '';
 	}
 
 	function el(tag, text, className) {
@@ -56,50 +48,18 @@
 		return box;
 	}
 
-	function addRow(list, label, text) {
-		if (text === undefined || text === null || text === '') {
-			return;
-		}
-		list.appendChild(el('dt', label));
-		list.appendChild(el('dd', text));
-	}
-
-	function day(iso) {
-		return iso ? String(iso).slice(0, 10) : '';
-	}
-
 	function showError(box, res) {
 		box.classList.add('dh-result-error');
-		var message = res.data && res.data.error ? res.data.error : 'Request failed (HTTP ' + res.status + ').';
-		box.appendChild(el('p', message));
+		box.appendChild(el('p', lookupCore.requestError(res)));
 	}
 
 	function showLookup(box, data) {
-		box.appendChild(el('h3', data.unicode === data.domain ? data.domain : data.unicode + ' (' + data.domain + ')'));
+		box.appendChild(el('h3', lookupCore.lookupTitle(data)));
 		var facts = el('dl');
-		(data.existing || []).forEach(function (e) {
-			addRow(facts, 'Already in DomainHaven', (e.source === 'manual' ? 'entered by hand' : 'from the registrar API') + (e.account ? ', account ' + e.account : ''));
+		lookupCore.lookupFacts(data).forEach(function (fact) {
+			facts.appendChild(el('dt', fact[0]));
+			facts.appendChild(el('dd', fact[1]));
 		});
-		(data.accounts || []).forEach(function (a) {
-			var text = a.error ? 'check failed: ' + a.error : (a.managed ? 'manages this domain; it is added by the sync' : 'does not manage this domain');
-			addRow(facts, 'Account ' + a.label, text);
-		});
-		if (!data.accounts || data.accounts.length === 0) {
-			addRow(facts, 'Registrar accounts', 'none with an API configured');
-		}
-		var rdap = data.rdap;
-		if (!rdap) {
-			addRow(facts, 'RDAP', 'switched off');
-		} else {
-			if (rdap.last_success) {
-				addRow(facts, 'Registrar (RDAP)', rdap.registrar);
-				addRow(facts, 'Expires (RDAP)', day(rdap.expires) || 'not published');
-				addRow(facts, 'Registered (RDAP)', day(rdap.registered));
-				addRow(facts, 'Status (RDAP)', (rdap.status || []).join(', '));
-				addRow(facts, 'Name servers (RDAP)', (rdap.nameservers || []).join(', '));
-			}
-			addRow(facts, 'RDAP', rdap.error || 'ok, server ' + rdap.server);
-		}
 		box.appendChild(facts);
 	}
 
@@ -117,7 +77,7 @@
 		var box = resultBox(form);
 		box.classList.remove('dh-result-error');
 		box.appendChild(el('p', 'Looking up …'));
-		return post('api/domains/lookup', { domain: value(data, 'domain') }).then(function (res) {
+		return post('api/domains/lookup', { domain: lookupCore.formValue(data, 'domain') }).then(function (res) {
 			box.textContent = '';
 			if (!res.ok) {
 				showError(box, res);
@@ -126,8 +86,9 @@
 			showLookup(box, res.data);
 			var target = saveForm();
 			var field = target && target.elements.namedItem('domain');
-			if (field && (!res.data.existing || res.data.existing.length === 0)) {
-				field.value = res.data.unicode || res.data.domain;
+			var prefill = lookupCore.lookupPrefill(res.data);
+			if (field && prefill !== null) {
+				field.value = prefill;
 			}
 		});
 	}
@@ -136,14 +97,7 @@
 		var box = resultBox(form);
 		box.classList.remove('dh-result-error');
 		box.appendChild(el('p', 'Saving …'));
-		return post('api/domains', {
-			domain: value(data, 'domain'),
-			account: value(data, 'account'),
-			expires: value(data, 'expires'),
-			renewal: value(data, 'renewal_cost'),
-			currency: value(data, 'currency'),
-			notes: value(data, 'notes'),
-		}).then(function (res) {
+		return post('api/domains', lookupCore.saveBody(data)).then(function (res) {
 			box.textContent = '';
 			if (!res.ok) {
 				showError(box, res);
