@@ -8,6 +8,8 @@ number.
 merged pull requests ──► milestone v0.1.0 ──► git tag v0.1.0 ──► release.yml:
                                                                   image 0.1.0, 0.1, latest
                                                                   GitHub release, milestone closed
+
+code changes on main ──► nightly.yml (once a night) ──► image nightly
 ```
 
 - Release notes: [GitHub releases](https://github.com/domainhaven/domainhaven/releases)
@@ -30,9 +32,17 @@ image tag `0.1.0-rc.1`, and they do not close the milestone.
 ## When a version is released
 
 Pushes to `main` run the checks of the *CI* workflow but publish no image.
+CI builds and smoke-tests the image only when code or the image changed
+(Go files, `go.mod`/`go.sum`, `web/`, `Dockerfile`, `.dockerignore`,
+`examples/preview/`, `.github/workflows/`, `.github/scripts/`); for changes
+to documentation only, the tests and the image job are skipped. The list of
+paths lives in
+[`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh).
+
 Merged pull requests are collected on `main` until the maintainer decides
 that they are worth a version. Only then is a tag set, and only the tag
-builds and publishes an image.
+builds and publishes a release image. The one exception is the `nightly`
+image (see [Nightly image](#nightly-image)).
 
 ## Milestones
 
@@ -108,7 +118,8 @@ release without highlights.
 ## Image tags
 
 Images are published to `ghcr.io/domainhaven/domainhaven` for `linux/amd64`
-and `linux/arm64`, only by the *Release* workflow:
+and `linux/arm64`. Release tags come only from the *Release* workflow,
+`nightly` only from the *Nightly* workflow:
 
 | Tag | Example | Moves |
 |-----|---------|-------|
@@ -116,20 +127,51 @@ and `linux/arm64`, only by the *Release* workflow:
 | `X.Y` | `0.1` | with every patch release of that minor version |
 | `latest` | `latest` | with every release that is not a pre-release |
 | `X.Y.Z-suffix` | `0.1.0-rc.1` | never; pre-releases get only this tag |
+| `nightly` | `nightly` | at most once a night, when code on `main` changed |
 
 Pin `X.Y.Z` for anything you keep running and update on purpose; `X.Y`
-brings patch releases automatically. `domainhaven version` reports the
-version without the `v`, the commit and the commit date.
+brings patch releases automatically. `latest` always points to a release,
+never to `nightly`. `domainhaven version` reports the version without the
+`v`, the commit and the commit date; a nightly image reports `nightly` and
+the commit it was built from.
 
-Until `v0.1.0` is released, no new image is published. Images built from
+Until `v0.1.0` is released, only `nightly` is published. Images built from
 `main` before releases were introduced keep their commit tags, but they are
 not updated any more.
 
-Each image carries an SPDX SBOM and build provenance and is signed keylessly
-with cosign through the identity of the *Release* workflow:
+Each release image carries an SPDX SBOM and build provenance and is signed
+keylessly with cosign through the identity of the *Release* workflow:
 
 ```sh
 cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
   --certificate-identity-regexp '^https://github.com/domainhaven/domainhaven/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+## Nightly image
+
+`nightly` is the newest code on `main`, for testing what comes next. It is
+not meant for production: it can break or change without notice and gets no
+release notes. The [*Nightly* workflow](../.github/workflows/nightly.yml)
+runs every night at 02:17 UTC and can be started by hand:
+
+1. It reads the revision label (`org.opencontainers.image.revision`) of the
+   current `nightly` image. The published image itself records which commit
+   it was built from, so a failed run cannot leave a marker that does not
+   match the image.
+2. If `main` has no code changes since that commit (same paths as in CI),
+   the run ends successfully without building. Started by hand with
+   *force*, it builds anyway.
+3. Otherwise it runs the same checks as a release (format, vet, tests,
+   `govulncheck`, JavaScript tests), builds the image and smoke-tests it,
+   then publishes it for both platforms with SBOM and provenance and signs
+   it with cosign.
+
+The nightly workflow sets no Git tag, creates no release and never moves
+`latest`. Verify a nightly image:
+
+```sh
+cosign verify ghcr.io/domainhaven/domainhaven:nightly \
+  --certificate-identity 'https://github.com/domainhaven/domainhaven/.github/workflows/nightly.yml@refs/heads/main' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

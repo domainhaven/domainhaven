@@ -31,8 +31,8 @@ DomainHaven is a single Go binary that runs as one container:
 ## Run with Docker
 
 Every released version is published as a signed multi-arch image
-(`linux/amd64`, `linux/arm64`) at `ghcr.io/domainhaven/domainhaven`. Images
-are built when a version is tagged, not for every commit on `main`
+(`linux/amd64`, `linux/arm64`) at `ghcr.io/domainhaven/domainhaven`. Release
+images are built when a version is tagged, not for every commit on `main`
 (see [Releases](docs/releases.md)):
 
 | Tag | Example |
@@ -40,6 +40,11 @@ are built when a version is tagged, not for every commit on `main`
 | the version | `0.1.0` |
 | major and minor, moves with patch releases | `0.1` |
 | `latest`: the newest release | `latest` |
+| `nightly`: the newest code on `main` | `nightly` |
+
+`nightly` is built at most once a night, and only when code on `main`
+changed since the last nightly. It is meant for trying out what comes next,
+not for production: it can break or change without notice.
 
 For anything you keep running, including `compose.yaml`, pin a version so
 you update on purpose. The versions are listed on the
@@ -50,8 +55,8 @@ you update on purpose. The versions are listed on the
 docker pull ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
-The first version is `v0.1.0`. Until it is released, no new image is
-published; build the image yourself as below.
+The first version is `v0.1.0`. Until it is released, use `nightly` or
+build the image yourself as below.
 
 To build the image yourself instead, run `docker build -t domainhaven:local .`
 in the repository root.
@@ -127,6 +132,15 @@ cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 docker buildx imagetools inspect ghcr.io/domainhaven/domainhaven:0.1.0 \
   --format '{{ json .SBOM }}'
+```
+
+The `nightly` image is signed through the nightly workflow on `main`
+instead:
+
+```sh
+cosign verify ghcr.io/domainhaven/domainhaven:nightly \
+  --certificate-identity 'https://github.com/domainhaven/domainhaven/.github/workflows/nightly.yml@refs/heads/main' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 ## Logs
