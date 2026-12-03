@@ -102,7 +102,8 @@ with four items it needs no menu yet.
 | Overview | One-sentence summary, sync state per registrar, `// needs attention` rows (expired, due soon), `// all good` collapsed. Also unlocked domains, domains without an expiry date and failed syncs, each with a hint | built |
 | Domains | Table of all domains: name, registrar, expiry date, days left, lock, auto-renew, status, cost per year, source; search, filter and sort (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
 | Domains: export | Export as CSV, JSON and iCal | planned |
-| Domain detail | Status headline, security hints first, then SSL, DNS (nameservers, A/AAAA, MX, SPF, DMARC, DNSSEC, CAA), registration (status, lock, auto-renew, WHOIS contact) and change history | planned |
+| Domain detail | Registration (account, dates, status codes with explanations, lock, auto-renew) with the source of each value, name servers, prices and price history, notes, contacts from RDAP, links to external check tools (see below) | built |
+| Domain detail: monitoring | Status headline, security hints first, then SSL, DNS (A/AAAA, MX, SPF, DMARC, DNSSEC, CAA) and change history | planned |
 | Security | All SSL and DNS findings across all domains, sorted by urgency, then a matrix per domain (certificate, TLS version, DNSSEC, SPF, DMARC, CAA) | planned |
 | Stats | One-sentence summary, expiries per month for the next 12 months, domains per registrar and per top-level domain, known renewal cost per year, lock and auto-renew shares, registration dates by decade, a collapsed table per domain (registration date, age, expiry, cost) | built |
 | Timeline | One lane per registrar with a dot for each registration date, a line for today, markers only for problem deadlines, and a log by year | planned |
@@ -146,6 +147,40 @@ sort by (all escaped like any other value). `web/assets/js/domain-list.js`
 builds the controls from that with DOM APIs only; no inline script or style,
 so the Content Security Policy stays as it is. The texts live in
 `render/strings.go` (`ListUI`).
+
+## Domain detail
+
+Every domain name in the overview, the tables, the stats and the account
+pages is a link to `?page=domain-<punycode>`. In tables the link keeps the
+text colour and gets a faint underline, which turns into the link colour on
+hover, so a column of names stays calm.
+
+The page follows the other pages: the command line
+(`$ domainhaven domain example.com`), then the Unicode name large in
+JetBrains Mono with the Punycode form next to it in Fog, then sections with
+comment labels:
+
+- `// registration`, `// status codes`, `// name servers`, `// prices`,
+  `// price history`, `// notes` (manual domains only),
+  `// contacts (RDAP)` and `// check with external tools`.
+- Registration and prices are three-column tables: item, value, *From*.
+  *From* is plain secondary information (*registrar API*, *RDAP*,
+  *entered by hand*) and is not coloured. Only days left keeps its marks
+  for due soon and expired.
+- Status codes are listed one per row with a one-sentence explanation in
+  plain English.
+- Contacts are a two-column table, one row per role. Published fields are
+  listed one per line with a muted label; *redacted* and *not published*
+  are muted text, because a redacted contact is the normal case, not a
+  finding. A sentence below explains registries without contact data.
+- The external check tools are a plain list of links, each with a short
+  note on what the service checks.
+
+The detail tables are HTML tables with the class `dh-detail-table`, because
+Markdown tables cannot carry a class. On phone width they become stacked
+rows: the label on top in Fog, the value below it, then the source as
+*From: registrar API*. Columns whose name adds nothing (value, meaning,
+contact) carry no prefix.
 
 ## Charts
 

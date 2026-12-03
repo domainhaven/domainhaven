@@ -96,7 +96,10 @@ One sync works through the accounts one after the other, first those from
    Only then are the changes per domain logged, so a filled field does not
    count as a change.
 5. Look up every manual domain through RDAP, one after the other (see
-   [Manual domains and RDAP](#manual-domains-and-rdap)).
+   [Manual domains and RDAP](#manual-domains-and-rdap)). Then refresh the
+   contacts and name servers of every domain whose entry in
+   `contacts.json` is missing or older than a week (see
+   [Detail pages and contacts](#detail-pages-and-contacts)).
 6. Merge: keep every record that does not come from a registrar adapter,
    such as manual entries, and attach the fresh RDAP data to the manual
    ones. Records of accounts that are no longer configured are dropped.
@@ -270,6 +273,81 @@ registrar domains whose `created`, `expires` or `status` is empty (package
 `rdap_enabled: false` switches this off together with the RDAP lookups for
 manual domains. Values filled earlier are then dropped at the next sync,
 so `domains.json` holds only what the registrars return.
+
+### Detail pages and contacts
+
+Every domain has a generated detail page, `pages/domain-<name>.md`, opened
+with `?page=domain-<name>`. `<name>` is always the Punycode form, for example
+`domain-xn--mnchen-3ya.de`; the page shows the Unicode name. A name becomes a
+file name only if it matches `^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.…)+$` and is at
+most 180 characters long (`render.DomainPage`), the same rule as the path
+check in `httpapi` and `markdown-pages.js`: no slash, no leading dot, no `..`.
+A record whose name fails the check gets no page and no link. Every domain
+name in the overview, the domain tables, the account pages, the stats and on
+the manual page links to its detail page. If a name occurs in more than one
+record (for example in two accounts), its page shows each record.
+
+The page shows the registrar account, expiry with days left, registration,
+last change, last fetch and the last RDAP check, the status codes with a
+short explanation each (RFC 5731 and RFC 8056 names; EPP and RDAP spelling
+are matched), lock, auto-renew, name servers, the current prices, the price
+when the domain was added and at the last renewal, the whole price history
+(newest first) and, for manual domains, the notes. A *From* column names the
+source of each value: *registrar API*, *RDAP* or *entered by hand*, taken
+from the record's source and its `filled_from` map.
+
+**Contacts and name servers** come from the same RDAP answer that the
+fill and the manual lookups use (package `rdap`, `contacts.go`): the
+entities with the roles `registrant`, `administrative` and `technical` and
+their jCard fields `fn`, `org`, `email`, `tel` and `adr`. A field counts as
+redacted if the registry names it in the RFC 9537 `redacted` list (such as
+`Registrant Name`) or puts a placeholder such as `REDACTED FOR PRIVACY` in
+its place; the placeholder is never stored as a value. The detail page
+shows each role as its published fields, as *redacted* or as *not
+published*. Registries without RDAP (`.de`, `.eu`) get a sentence that
+explains that their registry publishes no contact data. Thin registries
+such as `.com` and `.net` list only the registrar; their contacts sit with
+the registrar's RDAP service, which DomainHaven does not follow, because
+URLs from an RDAP answer are never requested.
+
+The sync keeps contacts and name servers in `/data/contacts.json`, separate
+from `domains.json` so that they are not part of `GET /api/domains`:
+
+```json
+{
+  "schema_version": 1,
+  "domains": {
+    "example.org": {
+      "checked_at": "2026-12-03T08:00:00Z",
+      "last_success": "2026-12-03T08:00:00Z",
+      "server": "rdap.publicinterestregistry.org",
+      "nameservers": ["ns1.example.net"],
+      "contacts": [{"role": "registrant", "country": "GB", "redacted": ["name", "email"]}]
+    }
+  }
+}
+```
+
+- **TTL.** An entry is refreshed after a week (`sync.DefaultContactsTTL`).
+  A domain that the fill or the manual lookup just asked comes from the
+  RDAP client's ten-minute memory, without a second request.
+- **Errors.** A registry without RDAP is stored as `no_service`, an unknown
+  domain as `not_found`. A failed lookup keeps the last data and records the
+  error; a `429` keeps the entry unchanged until the next sync.
+- **Cleanup.** Entries of domains that left the portfolio are dropped at the
+  next sync. The file is a cache: deleting it is safe, the next sync fills it
+  again. An unreadable file is replaced and logged as a warning.
+- **Privacy.** The file is written with mode `0600` like `domains.json`;
+  contact values are never logged, only their number at `DEBUG`. The pages
+  are behind the same authentication as the rest of the UI.
+- **Without RDAP** (`rdap_enabled: false`) the cache is not refreshed.
+  Entries from earlier syncs stay on the pages until the file is deleted;
+  domains without an entry say *not checked yet*.
+
+The detail page also links to four external check tools: SSL Labs,
+VirusTotal, Shodan and PageSpeed Insights. They are plain links with
+`rel="noopener noreferrer"`, built from the checked Punycode name; nothing is
+fetched from them.
 
 ### Domain normalisation
 
@@ -545,7 +623,8 @@ Everything lives in the `/data` volume:
 |------|---------|
 | `/data/config.json` | Registrar accounts, sync interval and other settings; no secrets |
 | `/data/domains.json` | Source of truth for all domains, with a `schema_version` field |
-| `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account |
+| `/data/contacts.json` | Cache of contacts and name servers from RDAP per domain, refreshed weekly; can be deleted at any time (see [Detail pages and contacts](#detail-pages-and-contacts)) |
+| `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
 | `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; can be deleted at any time |
 
 Configuration is JSON so that DomainHaven can read it with the standard
@@ -564,6 +643,7 @@ The renderer writes these pages after every sync:
 | `stats.md` | `?page=stats` | Summary, expiries per month, domains per registrar and top-level domain, renewal cost, lock and auto-renew, registration dates, per-domain table; see [Statistics](#statistics) |
 | `registrars.md` | `?page=registrars` | Registrar accounts and their sync state |
 | `account-<id>.md` | `?page=account-<id>` | Status, last error and domains of one account |
+| `domain-<name>.md` | `?page=domain-<name>` | Detail page of one domain (Punycode name); see [Detail pages and contacts](#detail-pages-and-contacts) |
 
 The domain tables have a *Source* column: `API` (registrar API), `manual`
 (entered by hand) or `manual, RDAP` (entered by hand and completed from
@@ -578,7 +658,8 @@ attribute or Markdown syntax. All UI strings of the generated pages, the
 date format and the plural rules live in `render/strings.go` (British
 English); a translation is a second value of the same type.
 
-Pages of accounts that are no longer configured are removed. Until the first
+Pages of accounts that are no longer configured and of domains that left
+the portfolio are removed. Until the first
 sync, embedded placeholders are shown. The *Add domain* page is embedded and
 never generated. The menu in the header (`menu.json`) links to the overview,
 the domains, the stats and the registrars; *add domain* sits on the right of
@@ -1101,6 +1182,13 @@ sketched in [ui-design.md](ui-design.md#views).
   instance: a TLS handshake on port 443 (certificate expiry, issuer, TLS
   version) and public DNS lookups (nameservers, MX, SPF, DMARC, DNSSEC, CAA,
   dangling CNAMEs). Findings are shown as hints with what to do.
+- **WHOIS over port 43.** For registries without RDAP, such as `.eu`,
+  contacts could come from their WHOIS service. Not built; the detail page
+  uses RDAP only.
+- **Registrar RDAP for thin registries.** For `.com` and `.net` the
+  contacts sit with the registrar's RDAP service, linked from the registry's
+  answer. Following that link needs a separate allowlist of registrar RDAP
+  servers, because URLs from an RDAP answer are not requested today.
 - **DNS view.** Show the DNS zones of a registrar account, for
   OVHcloud through `GET /domain/zone` and `GET /domain/zone/*`; the
   recommended OVHcloud key already has these rights.
