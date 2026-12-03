@@ -30,37 +30,28 @@ DomainHaven is a single Go binary that runs as one container:
 
 ## Run with Docker
 
-Every commit on `main` that passes CI is published as a signed multi-arch
-image (`linux/amd64`, `linux/arm64`) at `ghcr.io/domainhaven/domainhaven`.
-There are no version numbers yet: each image is tagged with its commit,
-twice, and the newest one on `main` also carries `latest`:
+Every released version is published as a signed multi-arch image
+(`linux/amd64`, `linux/arm64`) at `ghcr.io/domainhaven/domainhaven`. Images
+are built when a version is tagged, not for every commit on `main`
+(see [Releases](docs/releases.md)):
 
 | Tag | Example |
 |-----|---------|
-| `sha-` plus the first 7 characters of the commit SHA | `sha-1a2b3c4` |
-| the full 40-character commit SHA | `1a2b3c4d…` |
-| `latest`: the newest image from `main`, moves with every commit | `latest` |
+| the version | `0.1.0` |
+| major and minor, moves with patch releases | `0.1` |
+| `latest`: the newest release | `latest` |
 
-`latest` is a convenience for a quick test only. For anything you keep
-running, including `compose.yaml`, pin a `sha-` tag so you choose the exact
-commit and update on purpose. Release images (`v*`, see below) never move
-`latest`. `domainhaven version` in a commit image reports
-`0.0.0-sha-<7 characters>` and the full commit.
-
-To find the newest tag, open the
-[package page](https://github.com/domainhaven/domainhaven/pkgs/container/domainhaven),
-or ask the GitHub API (needs a `gh` login with the `read:packages` scope):
+For anything you keep running, including `compose.yaml`, pin a version so
+you update on purpose. The versions are listed on the
+[releases page](https://github.com/domainhaven/domainhaven/releases) and the
+[package page](https://github.com/domainhaven/domainhaven/pkgs/container/domainhaven).
 
 ```sh
-gh api /orgs/domainhaven/packages/container/domainhaven/versions \
-  --jq '.[0].metadata.container.tags'
+docker pull ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
-Then pull it:
-
-```sh
-docker pull ghcr.io/domainhaven/domainhaven:sha-1a2b3c4
-```
+The first version is `v0.1.0`. Until it is released, no new image is
+published; build the image yourself as below.
 
 To build the image yourself instead, run `docker build -t domainhaven:local .`
 in the repository root.
@@ -73,7 +64,7 @@ docker run -d --name domainhaven --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
   -p 127.0.0.1:8080:8080 -v domainhaven-data:/data \
   -e DOMAINHAVEN_AUTH_USER=admin -e DOMAINHAVEN_AUTH_PASSWORD=change-me \
-  ghcr.io/domainhaven/domainhaven:sha-1a2b3c4
+  ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
 Open <http://localhost:8080> and sign in. `/healthz` needs no sign-in. The
@@ -120,27 +111,23 @@ changed and the login fails. `docker run --env-file` does the opposite and
 keeps quotes as part of the value, so do not quote values there.
 
 `DOMAINHAVEN_VERSION` holds the image tag, for example
-`DOMAINHAVEN_VERSION=sha-1a2b3c4` (see [Run with Docker](#run-with-docker)).
+`DOMAINHAVEN_VERSION=0.1.0` (see [Run with Docker](#run-with-docker)).
 For a locally built image, tag it as `ghcr.io/domainhaven/domainhaven:dev`
 and set `DOMAINHAVEN_VERSION=dev`.
 
 ### Verify an image
 
 Images are signed with [cosign](https://docs.sigstore.dev/) without a key,
-through the GitHub Actions identity of the CI workflow on `main`, and carry
-an SBOM and build provenance as attestations:
+through the GitHub Actions identity of the release workflow for the version
+tag, and carry an SBOM and build provenance as attestations:
 
 ```sh
-cosign verify ghcr.io/domainhaven/domainhaven:sha-1a2b3c4 \
-  --certificate-identity https://github.com/domainhaven/domainhaven/.github/workflows/ci.yml@refs/heads/main \
+cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
+  --certificate-identity-regexp '^https://github.com/domainhaven/domainhaven/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-docker buildx imagetools inspect ghcr.io/domainhaven/domainhaven:sha-1a2b3c4 \
+docker buildx imagetools inspect ghcr.io/domainhaven/domainhaven:0.1.0 \
   --format '{{ json .SBOM }}'
 ```
-
-Images from a future version tag `v*` come from the release workflow instead;
-verify those with
-`--certificate-identity-regexp '^https://github.com/domainhaven/domainhaven/\.github/workflows/release\.yml@refs/tags/v'`.
 
 ## Logs
 
@@ -306,7 +293,7 @@ For example, these two variables make the INWX account `inwx-main`:
 docker run ... \
   -e DOMAINHAVEN_INWX_MAIN_USER_FILE=/run/secrets/inwx_user \
   -e DOMAINHAVEN_INWX_MAIN_PASSWORD_FILE=/run/secrets/inwx_password \
-  ghcr.io/domainhaven/domainhaven:sha-1a2b3c4
+  ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
 - **Account id:** the adapter, a dash and `<NAME>` in lowercase with dashes
@@ -729,7 +716,8 @@ docker run --rm --read-only -p 127.0.0.1:8080:8080 -v domainhaven-preview:/data 
 
 ## Status
 
-Early development. There is no release yet, and configuration, data format
+Early development. There is no release yet (the first will be `v0.1.0`, see
+[Releases](docs/releases.md)), and configuration, data format
 and API may change without notice. See the milestones in
 [docs/architecture.md](docs/architecture.md#milestones).
 
@@ -737,4 +725,5 @@ and API may change without notice. See the milestones in
 
 - Website: <https://domainhaven.dev>
 - [Architecture](docs/architecture.md)
+- [Releases](docs/releases.md)
 - [Licence](LICENSE): MIT

@@ -1,7 +1,13 @@
 name: Release
 
-# Läuft nur für Versions-Tags. Ein Tag zu setzen ist die Entscheidung, ein
-# Image zu veröffentlichen.
+# Läuft nur für Versions-Tags (vX.Y.Z). Ein Tag zu setzen ist die Entscheidung,
+# eine Version zu veröffentlichen; kein Workflow setzt Tags (docs/releases.md).
+#   1. dieselben Prüfungen wie CI;
+#   2. Image X.Y.Z, X.Y und latest (latest und X.Y nicht für Vorabversionen
+#      wie v0.1.0-rc.1), mit SBOM, Provenance und cosign-Signatur;
+#   3. GitHub-Release mit Notizen aus Tag-Nachricht, Meilenstein, generierten
+#      Notizen (.github/release.yml) und Commit-Liste; danach wird der
+#      Meilenstein geschlossen (nicht bei Vorabversionen).
 on:
   push:
     tags: ["v*"]
@@ -55,13 +61,14 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
-          # latest setzt nur CI auf main; ein Release würde es sonst mit setzen
-          # (metadata-action: latest=auto bei semver) und mit CI darum konkurrieren
+          # latest ausdrücklich statt latest=auto: nur für Tags ohne Vorabkennung.
+          # {{major}}.{{minor}} lässt metadata-action bei Vorabversionen ohnehin weg.
           flavor: |
             latest=false
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - id: date
         name: Commit date
         run: echo "date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
@@ -85,3 +92,138 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+  release:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Erst wenn das Image veröffentlicht ist, verweisen die Notizen darauf
+    needs: image
+    permissions:
+      contents: write # Release anlegen
+      issues: write # Meilenstein schließen
+      pull-requests: read # Pull Requests des Meilensteins
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Skip if the release exists
+        id: exists
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists already."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.exists.outputs.skip != 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # checkout lässt den Tag ohne Annotation zurück; das Tag-Objekt nachladen
+      - name: Fetch tag annotation
+        if: steps.exists.outputs.skip != 'true'
+        run: git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+
+      - name: Find milestone
+        if: steps.exists.outputs.skip != 'true'
+        id: milestone
+        run: |
+          number=$(gh api "repos/$GH_REPO/milestones?state=all&per_page=100" \
+            --jq ".[] | select(.title == \"$TAG\") | .number")
+          if [ -z "$number" ]; then
+            echo "::warning::No milestone named $TAG - release notes without milestone items."
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Create release
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          MILESTONE: ${{ steps.milestone.outputs.number }}
+        run: |
+          # Vorheriger Versions-Tag, von diesem aus erreichbar (leer beim ersten)
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+
+          # shellcheck disable=SC2016 # jq-Ausdruck, keine Shell
+          item='"- \(.title) (#\(.number))" + (if (.labels | length) > 0 then " `" + ([.labels[].name] | join("`, `")) + "`" else "" end)'
+
+          {
+            if [ "$(git cat-file -t "$TAG")" = tag ]; then
+              # Tag-Nachricht ohne erste Zeile ("DomainHaven v0.1.0") und ohne Signatur
+              highlights=$(git tag -l --format='%(contents:body)' "$TAG" | sed '/-----BEGIN/,$d')
+              if [ -n "$(echo "$highlights" | tr -d '[:space:]')" ]; then
+                echo "## Highlights"
+                echo
+                echo "$highlights"
+                echo
+              fi
+            else
+              echo "::warning::$TAG is a lightweight tag - no highlights." >&2
+            fi
+
+            if [ -n "$MILESTONE" ]; then
+              echo "## Milestone $TAG"
+              echo
+              issues=$(gh issue list --milestone "$TAG" --state closed --limit 500 \
+                --json number,title,labels --jq ".[] | $item")
+              if [ -n "$issues" ]; then
+                echo "### Closed issues"
+                echo
+                echo "$issues"
+                echo
+              fi
+              prs=$(gh pr list --milestone "$TAG" --state merged --limit 500 \
+                --json number,title,labels --jq ".[] | $item")
+              if [ -n "$prs" ]; then
+                echo "### Merged pull requests"
+                echo
+                echo "$prs"
+                echo
+              fi
+              echo "Milestone: https://github.com/$GH_REPO/milestone/$MILESTONE?closed=1"
+              echo
+            fi
+
+            echo "Container image: \`$IMAGE:${TAG#v}\`"
+            echo
+          } > notes.md
+
+          {
+            range="$TAG"; label="all commits"
+            if [ -n "$prev" ]; then range="$prev..$TAG"; label="commits since $prev"; fi
+            count=$(git rev-list --count --no-merges "$range")
+            echo
+            echo "<details><summary>$count $label</summary>"
+            echo
+            git log --no-merges --format='- %s (%h)' "$range"
+            echo
+            echo "</details>"
+          } > commits.md
+
+          pre=""
+          case "$TAG" in *-*) pre="--prerelease" ;; esac
+
+          # --generate-notes hängt die Pull Requests nach Labels und den
+          # Full-Changelog-Link an
+          gh release create "$TAG" --verify-tag --title "DomainHaven $TAG" \
+            --notes-file notes.md --generate-notes $pre
+
+          # Commit-Liste hinter den generierten Teil
+          gh release view "$TAG" --json body --jq .body > body.md
+          cat commits.md >> body.md
+          gh release edit "$TAG" --notes-file body.md
+          cat body.md
+
+      - name: Close milestone
+        if: steps.exists.outputs.skip != 'true' && steps.milestone.outputs.number != '' && !contains(github.ref_name, '-')
+        env:
+          MILESTONE: ${{ steps.milestone.outputs.number }}
+        run: |
+          open=$(gh api "repos/$GH_REPO/milestones/$MILESTONE" --jq .open_issues)
+          if [ "$open" -gt 0 ]; then
+            echo "::warning::Milestone $TAG still has $open open item(s); move them to the next milestone."
+          fi
+          gh api -X PATCH "repos/$GH_REPO/milestones/$MILESTONE" -f state=closed >/dev/null
+          echo "Closed milestone $TAG."

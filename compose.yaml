@@ -4,8 +4,8 @@ name: domainhaven
 
 services:
   domainhaven:
-    # DOMAINHAVEN_VERSION ist der Image-Tag, zum Beispiel sha-1a2b3c4
-    image: ghcr.io/domainhaven/domainhaven:${DOMAINHAVEN_VERSION:?set DOMAINHAVEN_VERSION in .env to an image tag such as sha-1a2b3c4}
+    # DOMAINHAVEN_VERSION ist der Image-Tag, zum Beispiel 0.1.0 (docs/releases.md)
+    image: ghcr.io/domainhaven/domainhaven:${DOMAINHAVEN_VERSION:?set DOMAINHAVEN_VERSION in .env to an image tag such as 0.1.0}
     environment:
       DOMAINHAVEN_AUTH_USER_FILE: /run/secrets/auth_user
       DOMAINHAVEN_AUTH_PASSWORD_FILE: /run/secrets/auth_password
