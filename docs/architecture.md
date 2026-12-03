@@ -1144,16 +1144,22 @@ request and on pushes to `main`; it can also be started by hand
 
 | Job | Steps |
 |-----|-------|
-| Detect code changes | [`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh) compares the pull request with its base, or a push with the previous state of `main`, and reports whether code or the image changed (Go files, `go.mod`/`go.sum`, `web/`, `Dockerfile`, `.dockerignore`, `examples/preview/`, `.github/workflows/`, `.github/scripts/`). Without a usable base, everything counts as changed |
+| Detect code changes | [`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh) compares the pull request with its base, or a push with the previous state of `main`, and reports whether code or the image changed (Go files, `go.mod`/`go.sum`, `web/`, `Dockerfile`, `.dockerignore`, `examples/preview/`, `.github/workflows/`, `.github/scripts/`, `scripts/`, `.golangci.yml`). Without a usable base, everything counts as changed |
 | Format, vet, test | `gofmt -l`, `go vet ./...`, `go test -race ./...` |
+| golangci-lint | `scripts/check.sh lint`: golangci-lint with `gosec` and the linters in [`.golangci.yml`](../.golangci.yml) |
+| Workflows (actionlint, zizmor) | `scripts/check.sh workflows`: actionlint and zizmor on `.github/`; on `main` the zizmor findings go to code scanning |
 | govulncheck | `govulncheck ./...` (pinned version) |
 | JavaScript tests | Node.js 22 from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
-| Container image | `docker build` with the build cache of GitHub Actions, then a smoke test ([`.github/scripts/smoke-test.sh`](../.github/scripts/smoke-test.sh)): start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it |
+| Container image | `docker build` with the build cache of GitHub Actions, then a smoke test ([`.github/scripts/smoke-test.sh`](../.github/scripts/smoke-test.sh)): start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it. Then Trivy on the image and the `Dockerfile` (`scripts/check.sh image`): fixable `CRITICAL`/`HIGH` vulnerabilities or serious misconfigurations fail the job |
 
-When only documentation changed, *Format, vet, test*, *JavaScript tests*
-and *Container image* are skipped (shown as skipped, not failed);
+When only documentation changed, *Format, vet, test*, *golangci-lint*,
+*Workflows*, *JavaScript tests* and *Container image* are skipped (shown as skipped, not failed);
 `govulncheck` always runs, since new advisories appear without code
 changes. Started by hand, every job runs.
+
+The same checks run locally through [`scripts/check.sh`](../scripts/check.sh).
+CodeQL, the weekly security scans and OpenSSF Scorecard run in their own
+workflows; what runs where is listed in [Checks](checks.md).
 
 CI publishes no image: the container image job only builds and tests it.
 Merges are collected on `main` until a version is tagged (see
@@ -1168,19 +1174,22 @@ when a version tag `v*` is pushed. Setting such a tag is the decision to
 publish a version; no workflow creates tags. How versions, milestones and
 labels work is described in [Releases](releases.md). The workflow:
 
-1. runs the same checks as CI, `govulncheck` and the JavaScript tests included;
-2. builds the image for `linux/amd64` and `linux/arm64` with Buildx and
+1. runs the same checks as CI, golangci-lint, `govulncheck` and the JavaScript tests included;
+2. builds the image for the runner's platform and scans it and the
+   `Dockerfile` with Trivy; a fixable `CRITICAL` or `HIGH` finding stops the
+   release before anything is pushed;
+3. builds the image for `linux/amd64` and `linux/arm64` with Buildx and
    pushes it to `ghcr.io/domainhaven/domainhaven` with the tags `X.Y.Z`,
    `X.Y` and `latest` (for example `0.1.0`, `0.1` and `latest`); a
    pre-release such as `v0.1.0-rc.1` gets only `0.1.0-rc.1`. The binary gets
    the version without the `v`, the commit and the commit date;
-3. attaches the OCI labels from `docker/metadata-action` (source, revision,
+4. attaches the OCI labels from `docker/metadata-action` (source, revision,
    created, licence), an SPDX SBOM and build provenance (`mode=max`) as
    BuildKit attestations;
-4. signs the image digest with cosign, keyless: the certificate is issued
+5. signs the image digest with cosign, keyless: the certificate is issued
    for the workflow's GitHub OIDC identity, and the signature is recorded in
    the public Sigstore transparency log. There is no signing key to keep;
-5. once the image is published, creates the GitHub release: highlights from
+6. once the image is published, creates the GitHub release: highlights from
    the annotated tag message, the closed issues and merged pull requests of
    the milestone named like the tag, GitHub's generated notes grouped by the
    labels in [`.github/release.yml`](../.github/release.yml), and the
@@ -1210,8 +1219,10 @@ successfully without building:
 2. compares that commit with `main` through `code-changed.sh`, the same
    paths as CI. No image yet, or a commit that is no longer in the history,
    counts as changed; *force* builds regardless;
-3. runs the release checks (format, vet, tests, `govulncheck`, JavaScript
-   tests), builds the image for `linux/amd64` and runs the smoke test;
+3. runs the release checks (format, vet, golangci-lint, tests,
+   `govulncheck`, JavaScript tests), builds the image for `linux/amd64`,
+   runs the smoke test and scans the image and the `Dockerfile` with Trivy
+   (fixable `CRITICAL`/`HIGH` findings stop the run before the push);
 4. builds for `linux/amd64` and `linux/arm64`, pushes `nightly` with the
    OCI labels, SBOM and provenance, and signs the digest with cosign. The
    binary reports the version `nightly`, the commit and the commit date.
@@ -1225,7 +1236,8 @@ It creates no Git tag and no release and never moves `latest`. See
   version in a comment. Base images are pinned by digest.
 - Each workflow has the `contents: read` permission by default. Only the
   image jobs of the release and nightly workflows get `packages: write`
-  (push to GHCR) and `id-token: write` (keyless signing); the nightly
+  (push to GHCR), `id-token: write` (keyless signing) and
+  `security-events: write` (Trivy results to code scanning); the nightly
   change check gets `packages: read` to read the current `nightly` image.
   Only the release job of the release workflow gets
   `contents: write`, `issues: write` (close the milestone) and
@@ -1233,7 +1245,10 @@ It creates no Git tag and no release and never moves `latest`. See
 - Values from the GitHub context reach shell steps only through environment
   variables, not by expansion inside the script.
 - [Dependabot](../.github/dependabot.yml) proposes weekly updates for the
-  actions, the base images and Go modules.
+  actions, the base images and Go modules, each at the earliest seven days
+  after its release; security updates come at once.
+- zizmor and actionlint check the workflows, CodeQL analyses them, and
+  OpenSSF Scorecard rates the repository's practices (see [Checks](checks.md)).
 
 ## Milestones
 

@@ -39,7 +39,7 @@ func listTexts(t *testing.T, page string) (texts map[string]any, raw string, ok 
 		return nil, "", false
 	}
 	raw = page[start+len(attr):]
-	raw = raw[:strings.Index(raw, `"`)]
+	raw, _, _ = strings.Cut(raw, `"`)
 	if err := json.Unmarshal([]byte(html.UnescapeString(raw)), &texts); err != nil {
 		t.Fatalf("data-dh-list is not JSON: %v", err)
 	}

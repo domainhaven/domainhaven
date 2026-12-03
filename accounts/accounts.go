@@ -388,7 +388,7 @@ func ValidationErrors(err error) []*ValidationError {
 	var out []*ValidationError
 	var walk func(error)
 	walk = func(err error) {
-		switch e := err.(type) {
+		switch e := err.(type) { //nolint:errorlint // packt von Hand aus, um alle ValidationErrors zu sammeln; errors.As fände nur den ersten
 		case nil:
 		case *ValidationError:
 			out = append(out, e)

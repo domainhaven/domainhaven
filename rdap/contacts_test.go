@@ -88,7 +88,7 @@ func TestParseWithoutContactsLeavesThemEmpty(t *testing.T) {
 func TestContactValuesAreCleaned(t *testing.T) {
 	// Arrange
 	data := `{"ldhName": "example.org", "entities": [{"roles": ["registrant"], "vcardArray": ["vcard", [
-	  ["fn", {}, "text", "Mallory‮<script>\n"]]]}]}`
+	  ["fn", {}, "text", "Mallory\u202e<script>\n"]]]}]}`
 
 	// Act
 	r, err := Parse([]byte(data), "example.org")

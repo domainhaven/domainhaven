@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -83,7 +84,7 @@ func registrarsPage(ds model.Dataset, now time.Time) []byte {
 		b.WriteString("|---|---|---|---:|---|---|\n")
 		for _, st := range ds.Accounts {
 			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n",
-				accountLink(st), mono(Text(st.Adapter)), accountOrigin(st), mono(fmt.Sprint(st.Domains)), mono(dateTime(st.LastSuccess)), accountStatus(st))
+				accountLink(st), mono(Text(st.Adapter)), accountOrigin(st), mono(strconv.Itoa(st.Domains)), mono(dateTime(st.LastSuccess)), accountStatus(st))
 		}
 	}
 	writeAccountsEditor(&b)
@@ -156,7 +157,7 @@ func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte
 	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColLastAttempt, mono(dateTime(&st.LastAttempt)))
 	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColLastSuccess, mono(dateTime(st.LastSuccess)))
 	fmt.Fprintf(&b, "| %s | %s |\n", msg.ColStatus, accountStatus(st))
-	fmt.Fprintf(&b, "| %s | %s |\n\n", msg.ColDomains, mono(fmt.Sprint(st.Domains)))
+	fmt.Fprintf(&b, "| %s | %s |\n\n", msg.ColDomains, mono(strconv.Itoa(st.Domains)))
 
 	var own []model.Domain
 	archived := 0
@@ -436,7 +437,7 @@ func daysLeft(d model.Domain, now time.Time) string {
 	case dl.DaysLeft <= SoonDays && !d.Archived():
 		return mark("soon", "▲", fmt.Sprintf(msg.Soon, countDays(dl.DaysLeft)))
 	}
-	return mono(fmt.Sprint(dl.DaysLeft))
+	return mono(strconv.Itoa(dl.DaysLeft))
 }
 
 func lockText(v *bool) string {

@@ -6,7 +6,7 @@ import (
 )
 
 func TestNormalizeAmountGivesOneFormPerValue(t *testing.T) {
-	cases := map[string]string{"12": "12.00", "12.5": "12.50", "12.500": "12.50", "012.34": "12.34", "0.1": "0.10", "9.9900": "9.99", "1.2345": "1.2345", " 7.10 ": "7.10"}
+	cases := map[string]string{"12": "12.00", "12.5": "12.50", "12.500": "12.50", "012.34": "12.34", "0.1": "0.10", "9.9900": "9.99", "1.2345": "1.2345", " 7.10 ": "7.10"} //nolint:gocritic // Leerzeichen um " 7.10 " sind Absicht: Eingaben werden getrimmt
 	for in, want := range cases {
 		// Act
 		got, ok := NormalizeAmount(in)

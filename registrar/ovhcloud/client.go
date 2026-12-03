@@ -3,7 +3,7 @@ package ovhcloud
 import (
 	"bytes"
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: OVHcloud schreibt SHA-1 für X-Ovh-Signature vor
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -135,7 +135,7 @@ func allowedPath(path string) bool {
 // "$1$" + SHA1_HEX(AS+"+"+CK+"+"+METHOD+"+"+URL+"+"+BODY+"+"+TIMESTAMP).
 // URL ist die vollständige URL mit Query-String, BODY bei GET leer.
 func sign(appSecret, consumerKey, method, fullURL, body string, timestamp int64) string {
-	sum := sha1.Sum([]byte(appSecret + "+" + consumerKey + "+" + method + "+" + fullURL + "+" + body + "+" + strconv.FormatInt(timestamp, 10)))
+	sum := sha1.Sum([]byte(appSecret + "+" + consumerKey + "+" + method + "+" + fullURL + "+" + body + "+" + strconv.FormatInt(timestamp, 10))) //nolint:gosec // G401: Signaturformat der OVHcloud-API, nicht frei wählbar
 	return "$1$" + hex.EncodeToString(sum[:])
 }
 
@@ -250,15 +250,15 @@ func readError(resp *http.Response, path string) *APIError {
 
 // clean kürzt Text aus Fehlerantworten und entfernt Steuerzeichen, bevor er
 // in Logs und domains.json landet.
-func clean(s string, max int) string {
+func clean(s string, limit int) string {
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '
 		}
 		return r
 	}, strings.TrimSpace(s))
-	if len(s) > max {
-		s = s[:max] + "…"
+	if len(s) > limit {
+		s = s[:limit] + "…"
 	}
 	return s
 }

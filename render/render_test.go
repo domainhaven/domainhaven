@@ -1,6 +1,7 @@
 package render
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"html"
@@ -229,7 +230,7 @@ func TestPagesAreDeterministic(t *testing.T) {
 
 	// Assert
 	for name := range first {
-		if string(first[name]) != string(second[name]) {
+		if !bytes.Equal(first[name], second[name]) {
 			t.Errorf("%s differs between runs", name)
 		}
 	}
@@ -352,7 +353,7 @@ func TestRegistrarsPageCarriesTheAccountFormTexts(t *testing.T) {
 		t.Fatalf("no %s in %s", attr, page)
 	}
 	raw := page[start+len(attr):]
-	raw = raw[:strings.Index(raw, `"`)]
+	raw, _, _ = strings.Cut(raw, `"`)
 	// Markdown-Zeichen und spitze Klammern stehen nur als Entitäten im Attribut
 	if strings.ContainsAny(raw, "<>_*`{}'") {
 		t.Errorf("attribute is not fully escaped: %s", raw)

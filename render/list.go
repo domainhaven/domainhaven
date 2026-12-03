@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,7 +58,7 @@ func writeTableHead(b *bytes.Buffer, cols []tableColumn) {
 	for _, c := range cols {
 		title := c.title
 		if c.sort != "" {
-			title = fmt.Sprintf("<span data-dh-sort=\"%s\">%s</span>", c.sort, c.title)
+			title = `<span data-dh-sort="` + c.sort + `">` + c.title + `</span>`
 		}
 		b.WriteString(" " + title + " |")
 	}
@@ -116,11 +117,11 @@ func rowData(d model.Domain, accounts []model.AccountStatus, now time.Time) stri
 		attr("expires", expires.UTC().Format(time.DateOnly))
 	}
 	if dl, ok := model.DeadlineFor(d, now); ok {
-		attr("days", fmt.Sprint(dl.DaysLeft))
+		attr("days", strconv.Itoa(dl.DaysLeft))
 	}
 	if p, ok := d.RenewalPrice(); ok {
 		if units, ok := model.AmountUnits(p.Amount); ok {
-			attr("price", fmt.Sprint(units))
+			attr("price", strconv.FormatInt(units, 10))
 			attr("currency", p.Currency)
 		}
 	}
