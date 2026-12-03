@@ -112,6 +112,7 @@ type messages struct {
 
 	// Spalten und Zeilen der Tabellen
 	ColDomain, ColAccount, ColAdapter, ColDomains, ColExpires, ColDaysLeft string
+	ColRegistrar, DaysUnknown                                              string
 	ColLock, ColAutoRenew, ColStatus, ColRenewal, ColSource                string
 	ColLastAttempt, ColLastSuccess, ColAccountID, ColNotes                 string
 	ColRegistrarRDAP, ColRegisteredRDAP, ColChangedRDAP, ColStatusRDAP     string
@@ -315,9 +316,9 @@ var enGB = messages{
 	ListUI: listUI{
 		Region:         "Search and filter the domains",
 		Search:         "Search",
-		SearchHint:     "Name, account or note. Press / to jump here.",
-		Account:        "Account",
-		AnyAccount:     "all accounts",
+		SearchHint:     "Name, registrar, account or note. Press / to jump here.",
+		Account:        "Registrar",
+		AnyAccount:     "all registrars",
 		TLD:            "Top-level domain",
 		AnyTLD:         "all",
 		Source:         "Source",
@@ -338,9 +339,13 @@ var enGB = messages{
 		Show:           "Show",
 		ShowCurrent:    "current",
 		ShowArchived:   "archived",
+		View:           "View",
+		ViewTable:      "table",
+		ViewCompact:    "compact",
 	},
 
 	ColDomain: "Domain", ColAccount: "Account", ColAdapter: "Adapter", ColDomains: "Domains",
+	ColRegistrar: "Registrar", DaysUnknown: "unknown",
 	ColExpires: "Expires", ColDaysLeft: "Days left", ColLock: "Lock", ColAutoRenew: "Auto-renew",
 	ColStatus: "Status", ColRenewal: "Renewal", ColSource: "Source",
 	ColOrigin: "Origin", OriginConfig: "<code>config.json</code>", OriginDetected: "detected",
@@ -585,6 +590,9 @@ type listUI struct {
 	Show           string            `json:"show"`
 	ShowCurrent    string            `json:"showCurrent"`
 	ShowArchived   string            `json:"showArchived"`
+	View           string            `json:"view"`
+	ViewTable      string            `json:"viewTable"`
+	ViewCompact    string            `json:"viewCompact"`
 }
 
 // msg ist die Sprache der erzeugten Seiten.

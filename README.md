@@ -11,7 +11,9 @@ one place: expiry dates, lock status, auto-renew and costs.
 
 DomainHaven is a self-hosted, open-source tool. It reads your domains from
 each registrar's API, adds domains from registrars without an API by hand,
-and shows everything in one web interface with upcoming deadlines.
+and shows everything in one web interface with upcoming deadlines. The
+domain list shows each domain with its registrar and a days-left badge, as a
+dense table or a compact two-line list, with search, filters and sorting.
 
 ## Why
 

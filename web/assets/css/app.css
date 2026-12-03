@@ -623,6 +623,223 @@ th[aria-sort] .dh-sort-arrow {
   color: var(--dh-label);
 }
 
+/* Domainnamen in Listen: Endung leiser abgesetzt; zwei Spans ohne
+   Zwischenraum, damit der Name ein Wort bleibt */
+.dh-tld {
+  color: var(--dh-label);
+  font-weight: 400;
+}
+
+a.dh-domain:hover .dh-tld {
+  color: inherit;
+}
+
+/* Registrar und daneben leise das Konto */
+.dh-registrar-account {
+  color: var(--dh-text-muted);
+  font-size: 0.85rem;
+}
+
+.dh-registrar-account a {
+  color: inherit;
+  text-decoration-color: var(--dh-border-strong);
+}
+
+.dh-registrar-account a:hover {
+  color: var(--dh-link);
+}
+
+/* Tage bis zum Ablauf, in den Gruppen des Dashboards. Abgelaufen und bald
+   fällig tragen dh-mark (Zeichen, Farbe); die ruhigen Gruppen nur ein
+   Farbfeld wie die Legende des Dashboards, der Text bleibt normal. */
+.dh-days {
+  font-family: var(--dh-font-mono);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.dh-days-expired {
+  padding: 0 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+
+.dh-days-coming::before,
+.dh-days-later::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.4em;
+  border-radius: 2px;
+  background: var(--dh-label);
+}
+
+.dh-days-later::before {
+  background: var(--dh-later-fill);
+}
+
+.dh-days-unknown {
+  color: var(--dh-text-muted);
+}
+
+/* Umschalter der Ansicht: Tabelle oder kompakt */
+.dh-list-view {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+}
+
+.dh-list-view-label {
+  margin-right: 0.35rem;
+  color: var(--dh-text-muted);
+}
+
+.dh-view-button {
+  padding: 0.15rem 0.55rem;
+  font: inherit;
+  color: var(--dh-text-muted);
+  background: transparent;
+  border: 1px solid var(--dh-border);
+  border-radius: var(--dh-radius-small);
+  cursor: pointer;
+}
+
+.dh-view-button:hover {
+  color: var(--dh-text);
+}
+
+.dh-view-button[aria-pressed="true"] {
+  color: var(--dh-text);
+  border-color: var(--dh-label);
+  box-shadow: inset 0 -2px 0 var(--dh-label);
+}
+
+/* Kompakte Ansicht: zwei Zeilen je Domain statt Spalten, keine Kacheln.
+   Oben Name und Tage, darunter leise Registrar, Ablaufdatum, Preis und
+   eine offene Sperre; die Spalten kennt das Skript aus data-dh-col.
+   Die Sortierknöpfe bleiben als Zeile über der Liste. */
+table.dh-view-compact:not([hidden]),
+.dh-view-compact thead,
+.dh-view-compact tbody {
+  display: block;
+}
+
+.dh-view-compact thead tr {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.dh-view-compact thead th {
+  border-bottom: 0;
+  background: none;
+}
+
+.dh-view-compact thead th:not(:has(> .dh-sort)) {
+  display: none;
+}
+
+.dh-view-compact thead {
+  background: var(--dh-surface-2);
+  border-bottom: 1px solid var(--dh-border);
+}
+
+.dh-view-compact tbody tr:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 8rem) minmax(0, 7rem) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name name name name days"
+    "account expiry price lock lock";
+  gap: 0.1rem 1rem;
+  align-items: baseline;
+  padding: 0.5rem 0.8rem;
+  border-bottom: 1px solid var(--dh-border);
+}
+
+.dh-view-compact tbody tr[hidden] {
+  display: none;
+}
+
+.dh-view-compact tbody td {
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dh-view-compact tbody tr:hover {
+  background: var(--dh-surface-2);
+}
+
+.dh-view-compact tbody tr:hover td {
+  background: none;
+}
+
+.dh-view-compact td[data-dh-col="name"] {
+  grid-area: name;
+}
+
+.dh-view-compact td[data-dh-col="days"] {
+  grid-area: days;
+  justify-self: end;
+  overflow: visible;
+}
+
+.dh-view-compact td[data-dh-col="account"],
+.dh-view-compact td[data-dh-col="expiry"],
+.dh-view-compact td[data-dh-col="price"],
+.dh-view-compact td[data-dh-col="lock"] {
+  color: var(--dh-text-muted);
+  font-size: 0.85rem;
+}
+
+.dh-view-compact td[data-dh-col="account"] {
+  grid-area: account;
+}
+
+.dh-view-compact td[data-dh-col="expiry"] {
+  grid-area: expiry;
+}
+
+.dh-view-compact td[data-dh-col="price"] {
+  grid-area: price;
+}
+
+.dh-view-compact td[data-dh-col="lock"] {
+  grid-area: lock;
+}
+
+/* Nur eine offene Sperre ist eine Meldung wert; Status, Quelle und
+   Auto-renew stehen in der Tabelle und auf der Detailseite */
+.dh-view-compact td[data-dh-col="lock"]:not(:has(.dh-mark)),
+.dh-view-compact td[data-dh-col="renew"],
+.dh-view-compact td[data-dh-col="status"],
+.dh-view-compact td[data-dh-col="source"],
+.dh-view-compact td[data-dh-empty] {
+  display: none;
+}
+
+/* Wie die Zeilen der Übersicht: nur Befunde bekommen eine farbige Kante */
+.dh-view-compact tbody tr:has(.dh-mark-soon) {
+  box-shadow: inset 4px 0 0 var(--dh-soon-line);
+}
+
+.dh-view-compact tbody tr:has(.dh-mark-problem) {
+  box-shadow: inset 4px 0 0 var(--dh-alarm);
+}
+
+@media (max-width: 40rem) {
+  .dh-view-compact tbody tr:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name days"
+      "account account"
+      "expiry price"
+      "lock lock";
+  }
+}
+
 /* Hinweise, zum Beispiel ein fehlgeschlagener Sync */
 .dh-alert,
 blockquote {
