@@ -17,17 +17,15 @@
 	// Page resolution (pure, unit tested)
 	// ---------------------------------------------------------------------
 
-	// one path segment: letters, digits, "_", "-", "." - no leading dot,
-	// so "..", ".git" etc. are rejected
-	var SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/;
+	// relative path of "/"-separated segments of letters, digits, "_", "-"
+	// and "." - no leading dot per segment, so "..", ".git", "//host",
+	// "https:", "\", "%" etc. are rejected. One anchored regular expression,
+	// so static analysis (CodeQL) recognises the test as a sanitiser.
+	var SAFE_PATH = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$/;
+	var MAX_PATH_LENGTH = 200;
 
 	function isSafePath(path) {
-		if (typeof path !== 'string' || path.length === 0 || path.length > 200) {
-			return false;
-		}
-		return path.split('/').every(function (segment) {
-			return SEGMENT.test(segment);
-		});
+		return typeof path === 'string' && path.length <= MAX_PATH_LENGTH && SAFE_PATH.test(path);
 	}
 
 	/**
@@ -64,7 +62,11 @@
 		} else {
 			return 'README.md';
 		}
-		return isSafePath(path) ? path + '.md' : null;
+		// checked inline (not via isSafePath) so the guard is visible to CodeQL
+		if (path.length > MAX_PATH_LENGTH || !SAFE_PATH.test(path)) {
+			return null;
+		}
+		return path + '.md';
 	}
 
 	/**
@@ -95,6 +97,8 @@
 		tables: true,
 		emoji: true,
 		ghCompatibleHeaderId: true,
+		// "### Title {#id}" sets the id
+		customizedHeaderId: true,
 		simpleLineBreaks: true,
 		strikethrough: true,
 		tasklists: true,
@@ -160,8 +164,178 @@
 
 	MarkdownPages.isSafeHeadingId = isSafeHeadingId;
 
+	// ---------------------------------------------------------------------
+	// Extended syntax (pure Showdown extensions, unit tested)
+	// ---------------------------------------------------------------------
+	//
+	// Markdown Guide "extended syntax" that Showdown does not support itself:
+	//   ==highlight==  H~2~O  x^2^
+	//   footnote[^1]   [^1]: The note.
+	//   Term
+	//   : Definition
+	// Custom heading ids ("### Title {#id}") use Showdown's customizedHeaderId.
+
+	var FENCE = /^ {0,3}(`{3,}|~{3,})/;
+	var DL_MARK = '\u0002mdpdl:';
+
+	/** calls fn(line, index) for every line outside fenced code blocks; fn returns the new line or null to drop it */
+	function mapLines(markdown, fn) {
+		var fence = null;
+		var out = [];
+		var lines = markdown.split('\n');
+		for (var i = 0; i < lines.length; i++) {
+			var line = lines[i];
+			var marker = FENCE.exec(line);
+			if (fence) {
+				if (marker && marker[1].charAt(0) === fence.charAt(0) && marker[1].length >= fence.length && !line.slice(marker[0].length).trim()) {
+					fence = null;
+				}
+				out.push(line);
+				continue;
+			}
+			if (marker) {
+				fence = marker[1];
+				out.push(line);
+				continue;
+			}
+			var result = fn(line, i, lines);
+			if (result !== null) {
+				out.push(result);
+			}
+		}
+		return out.join('\n');
+	}
+
+	/** replaces matches in a line, but not inside `code spans` */
+	function replaceOutsideCode(line, pattern, replace) {
+		return line.split(/(`+[^`]*`+)/).map(function (part, index) {
+			return index % 2 ? part : part.replace(pattern, replace);
+		}).join('');
+	}
+
+	/** like trimEnd(), without a /\s+$/ regex that is slow on long runs of spaces */
+	function trimEnd(text) {
+		var end = text.length;
+		while (end > 0 && /\s/.test(text.charAt(end - 1))) {
+			end--;
+		}
+		return text.slice(0, end);
+	}
+
+	function escapeAttribute(text) {
+		return String(text).replace(/[^A-Za-z0-9_-]/g, '-');
+	}
+
+	/** footnotes: collects "[^id]: note" (with indented continuation lines), numbers the references in order of appearance */
+	function footnotes(markdown) {
+		var notes = {};
+		var current = null;
+		var DEFINITION = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]?(.*)$/;
+		var text = mapLines(markdown, function (line) {
+			var match = DEFINITION.exec(line);
+			if (match) {
+				current = match[1];
+				notes[current] = [match[2]];
+				return null;
+			}
+			if (current && (/^( {2,}|\t)/.test(line) || (!line.trim() && notes[current].length))) {
+				notes[current].push(line.replace(/^( {1,4}|\t)/, ''));
+				return null;
+			}
+			current = null;
+			return line;
+		});
+		var order = [];
+		var count = {};
+		text = mapLines(text, function (line) {
+			// ids cannot contain "[" or "^", so "[^[^[^…" fails fast
+			return replaceOutsideCode(line, /\[\^([^\]\s[^]+)\](?!:)/g, function (all, id) {
+				if (!notes.hasOwnProperty(id)) {
+					return all;
+				}
+				if (order.indexOf(id) < 0) {
+					order.push(id);
+				}
+				count[id] = (count[id] || 0) + 1;
+				var key = escapeAttribute(id);
+				var refId = 'fnref-' + key + (count[id] > 1 ? '-' + count[id] : '');
+				return '<sup class="footnote-ref"><a href="#fn-' + key + '" id="' + refId + '">' + (order.indexOf(id) + 1) + '</a></sup>';
+			});
+		});
+		if (!order.length) {
+			return text;
+		}
+		var list = order.map(function (id, index) {
+			var key = escapeAttribute(id);
+			var body = trimEnd(notes[id].join('\n')).split('\n').join('\n    ');
+			return (index + 1) + '. <span id="fn-' + key + '"></span>' + body + ' <a href="#fnref-' + key + '" class="footnote-backref" aria-label="Back to text">↩︎</a>';
+		}).join('\n');
+		return trimEnd(text) + '\n\n<section class="footnotes" markdown="1">\n\n<hr>\n\n' + list + '\n\n</section>\n';
+	}
+
+	/** definition lists: term lines followed by ": definition" lines become marked paragraphs, turned into <dl> by finishDefinitions */
+	function definitions(markdown) {
+		return mapLines(markdown, function (line, index, lines) {
+			var definition = /^ {0,3}:[ \t]+(\S.*)$/.exec(line);
+			if (definition) {
+				var previous = lines[index - 1] || '';
+				// only after a term or another definition
+				return previous.trim() ? DL_MARK + 'dd ' + definition[1] : line;
+			}
+			var next = lines[index + 1] || '';
+			if (line.trim() && !/^ {0,3}([#>|*+-]|\d+\.|:)/.test(line) && /^ {0,3}:[ \t]+\S/.test(next)) {
+				return DL_MARK + 'dt ' + line.trim();
+			}
+			return line;
+		});
+	}
+
+	/** turns the marked paragraphs of definitions() into <dl> */
+	function finishDefinitions(html) {
+		var mark = DL_MARK.replace(/[\u0002]/g, '\\u0002');
+		var paragraph = new RegExp('<p>\\s*(' + mark + 'd[td] [\\s\\S]*?)</p>', 'g');
+		return html.replace(paragraph, function (all, body) {
+			var items = body.split(new RegExp('(?:<br\\s*/?>)?\\s*' + mark)).filter(function (item) {
+				return item.trim();
+			}).map(function (item) {
+				item = item.replace(new RegExp('^' + mark), '');
+				var tag = item.slice(0, 2);
+				return '<' + tag + '>' + item.slice(3).trim() + '</' + tag + '>';
+			});
+			return '<dl>\n' + items.join('\n') + '\n</dl>';
+		}).split(DL_MARK).join('');
+	}
+
+	/** ==highlight==, ~sub~ and ^sup^ in text, not inside code, pre or tags */
+	function inlineMarks(html) {
+		var depth = 0;
+		return html.split(/(<[^<>]*>)/).map(function (part, index) {
+			if (index % 2) {
+				var tag = /^<(\/?)(code|pre|script|style|textarea)\b/i.exec(part);
+				if (tag) {
+					depth += tag[1] ? -1 : 1;
+				}
+				return part;
+			}
+			if (depth > 0) {
+				return part;
+			}
+			return part
+				.replace(/==(?=\S)([^=<]*?\S)==/g, '<mark>$1</mark>')
+				// no spaces or "/" inside, so paths like /~user/~x stay as they are
+				.replace(/(^|[^~\\/])~([^~\s<\/]+)~(?!~)/g, '$1<sub>$2</sub>')
+				.replace(/(^|[^\\])\^([^\^\s<\/]+)\^/g, '$1<sup>$2</sup>');
+		}).join('');
+	}
+
+	MarkdownPages.extendedSyntax = [
+		{ type: 'lang', filter: function (text) { return definitions(footnotes(text)); } },
+		{ type: 'output', filter: function (html) { return inlineMarks(finishDefinitions(html)); } },
+	];
+
 	function toHtml(markdown) {
-		var converter = new global.showdown.Converter({ extensions: MarkdownPages.extensions });
+		var extensions = (MarkdownPages.extendedSyntax || []).concat(MarkdownPages.extensions);
+		var converter = new global.showdown.Converter({ extensions: extensions });
 		Object.keys(MarkdownPages.showdownOptions).forEach(function (key) {
 			converter.setOption(key, MarkdownPages.showdownOptions[key]);
 		});
@@ -210,6 +384,50 @@
 	MarkdownPages.setupForms = setupForms;
 
 	// ---------------------------------------------------------------------
+	// Editor - optional, provided by @schreibtischhelden/markdown-pages-editor
+	// (vendored, but only loaded when the page includes it)
+	// ---------------------------------------------------------------------
+
+	// defaults for every MarkdownPages.editor(), e.g. { toolbar: [...], labels: {...} }
+	MarkdownPages.editorOptions = {};
+
+	/**
+	 * Creates a markdown-pages-editor whose preview is rendered like the site:
+	 * toHtml (Showdown + DOMPurify + forms) and menu placeholders.
+	 * Needs assets/vendor/markdown-pages-editor/markdown-pages-editor.js.
+	 */
+	function createEditor(target, options) {
+		if (typeof global.markdownPagesEditor !== 'function') {
+			throw new Error('markdown-pages.js: load assets/vendor/markdown-pages-editor/markdown-pages-editor.js to use MarkdownPages.editor()');
+		}
+		var merged = {};
+		[MarkdownPages.editorOptions, options || {}].forEach(function (source) {
+			Object.keys(source).forEach(function (key) {
+				merged[key] = source[key];
+			});
+		});
+		if (!merged.render) {
+			merged.render = function (markdown) {
+				return Promise.resolve(MarkdownPages.ready).then(function () {
+					return toHtml(markdown);
+				});
+			};
+		}
+		var afterRender = merged.afterRender;
+		merged.afterRender = function (element, editor) {
+			restoreFormNames(element);
+			return Promise.resolve(element).then(applyMenus).catch(function () {
+				// a missing menu.json only leaves the placeholder empty
+			}).then(function () {
+				return typeof afterRender === 'function' ? afterRender(element, editor) : null;
+			});
+		};
+		return global.markdownPagesEditor(target, merged);
+	}
+
+	MarkdownPages.editor = createEditor;
+
+	// ---------------------------------------------------------------------
 	// Menu (menu.json) - pure part, unit tested
 	// ---------------------------------------------------------------------
 	//
@@ -229,6 +447,8 @@
 	//
 	// Elements outside the rendered regions (e.g. a sidebar in index.html)
 	// can use <nav data-mdp-menu="tree"></nav> and <nav data-mdp-toc></nav>.
+	// data-mdp-menu-toc on a menu adds the sections of the current page below
+	// its current item, see "Table of contents" below.
 
 	MarkdownPages.menuUrl = 'menu.json';
 
@@ -506,10 +726,14 @@
 				nav.textContent = '';
 				if (items.length) {
 					nav.appendChild(buildList(items, currentFile, kind !== 'main'));
+					if (nav.hasAttribute('data-mdp-menu-toc')) {
+						fillMenuToc(nav, mainTocEntries());
+					}
 				} else {
 					nav.hidden = true;
 				}
 			});
+			watchToc();
 		});
 	}
 
@@ -527,41 +751,164 @@
 		});
 	}
 
+	// ---------------------------------------------------------------------
+	// Table of contents
+	// ---------------------------------------------------------------------
+	//
+	//   <nav data-mdp-toc></nav>                        h2/h3 of <main>
+	//   <nav data-mdp-toc data-mdp-toc-live></nav>      ... rebuilt when <main> changes
+	//   <nav data-mdp-menu="tree" data-mdp-menu-toc>    h2/h3 below the current menu item
+	//
+	// Hidden headings (hidden attribute, or inside a [hidden] element) are
+	// left out, so pages that show or hide sections at runtime stay in sync.
+
+	/** whether an element or one of its ancestors up to (excluding) root is hidden */
+	function isHidden(element, root) {
+		for (var node = element; node && node !== root; node = node.parentNode) {
+			if (node.hasAttribute && node.hasAttribute('hidden')) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/**
-	 * Fills <nav data-mdp-toc> elements with the h2/h3 headings of <main>.
+	 * Turns h2/h3 elements (in document order) into a nested list of
+	 * { id, title, children }. Hidden headings and headings without id are
+	 * skipped; an h3 whose h2 is skipped moves up to the top level.
+	 */
+	function tocEntries(headings, root) {
+		var result = [];
+		var current = null;
+		Array.prototype.forEach.call(headings, function (heading) {
+			var isH3 = heading.tagName === 'H3';
+			if (!heading.id || isHidden(heading, root)) {
+				if (!isH3) {
+					current = null;
+				}
+				return;
+			}
+			var entry = { id: heading.id, title: heading.textContent, children: [] };
+			if (isH3 && current) {
+				current.children.push(entry);
+			} else {
+				result.push(entry);
+				current = isH3 ? null : entry;
+			}
+		});
+		return result;
+	}
+
+	MarkdownPages.isHidden = isHidden;
+	MarkdownPages.tocEntries = tocEntries;
+
+	/** builds the <ul> of a table of contents with DOM APIs only */
+	function buildTocList(entries) {
+		var ul = document.createElement('ul');
+		entries.forEach(function (entry) {
+			var li = document.createElement('li');
+			var a = document.createElement('a');
+			a.setAttribute('href', '#' + encodeURIComponent(entry.id));
+			a.textContent = entry.title;
+			li.appendChild(a);
+			if (entry.children.length) {
+				li.appendChild(buildTocList(entry.children));
+			}
+			ul.appendChild(li);
+		});
+		return ul;
+	}
+
+	function mainTocEntries() {
+		var main = document.querySelector('main');
+		return main ? tocEntries(main.querySelectorAll('h2, h3'), main) : [];
+	}
+
+	/** puts the entries below the current item of a <nav data-mdp-menu-toc> */
+	function fillMenuToc(nav, entries) {
+		var item = nav.querySelector('li.mdp-menu-item-current');
+		var old = nav.querySelector('ul.mdp-menu-toc');
+		if (old) {
+			old.remove();
+		}
+		if (!item || !entries.length) {
+			return;
+		}
+		var list = buildTocList(entries);
+		list.className = 'mdp-menu-toc';
+		// after the link, before the list of subpages (if any)
+		item.insertBefore(list, item.firstChild ? item.firstChild.nextSibling : null);
+	}
+
+	/**
+	 * Fills <nav data-mdp-toc> elements and the page sections of
+	 * <nav data-mdp-menu-toc> menus with the visible h2/h3 headings of <main>.
 	 * Built with DOM APIs only; headings without id are skipped.
 	 */
 	function buildToc() {
-		var main = document.querySelector('main');
-		var headings = main ? main.querySelectorAll('h2[id], h3[id]') : [];
+		var entries = mainTocEntries();
+		lastTocKey = JSON.stringify(entries);
 		document.querySelectorAll('[data-mdp-toc]').forEach(function (nav) {
 			nav.textContent = '';
 			nav.className = 'mdp-toc';
 			if (!nav.hasAttribute('aria-label')) {
 				nav.setAttribute('aria-label', 'Table of contents');
 			}
-			var list = document.createElement('ul');
-			var current = null;
-			headings.forEach(function (heading) {
-				var li = document.createElement('li');
-				var a = document.createElement('a');
-				a.setAttribute('href', '#' + encodeURIComponent(heading.id));
-				a.textContent = heading.textContent;
-				li.appendChild(a);
-				if (heading.tagName === 'H3' && current) {
-					var sub = current.querySelector('ul') || current.appendChild(document.createElement('ul'));
-					sub.appendChild(li);
-				} else {
-					list.appendChild(li);
-					current = li;
-				}
-			});
-			nav.hidden = !headings.length;
-			nav.appendChild(list);
+			nav.hidden = !entries.length;
+			nav.appendChild(buildTocList(entries));
+		});
+		document.querySelectorAll('[data-mdp-menu-toc]').forEach(function (nav) {
+			fillMenuToc(nav, entries);
 		});
 	}
 
 	MarkdownPages.buildToc = buildToc;
+
+	// live mode: rebuild when headings are shown, hidden, added or removed
+
+	var LIVE_SELECTOR = '[data-mdp-toc][data-mdp-toc-live], [data-mdp-menu-toc][data-mdp-toc-live]';
+	var tocObserver = null;
+	var lastTocKey = null;
+
+	/** mutations of the generated navigation itself must not trigger a rebuild */
+	function isOwnMutation(record) {
+		var target = record.target;
+		return !!(target && target.closest && target.closest('[data-mdp-toc], [data-mdp-menu]'));
+	}
+
+	/**
+	 * Starts a debounced MutationObserver on <main> if a live table of
+	 * contents exists. Runs once; later calls do nothing. Returns whether
+	 * the observer is active.
+	 */
+	function watchToc() {
+		if (tocObserver) {
+			return true;
+		}
+		var main = document.querySelector('main');
+		if (!main || typeof global.MutationObserver !== 'function' || !document.querySelector(LIVE_SELECTOR)) {
+			return false;
+		}
+		var timer = null;
+		tocObserver = new global.MutationObserver(function (records) {
+			if (records.every(isOwnMutation)) {
+				return;
+			}
+			global.clearTimeout(timer);
+			timer = global.setTimeout(function () {
+				// skip the DOM work if the visible headings did not change
+				if (JSON.stringify(mainTocEntries()) !== lastTocKey) {
+					buildToc();
+				}
+			}, MarkdownPages.tocDelay);
+		});
+		tocObserver.observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+		return true;
+	}
+
+	/** delay (ms) before a live table of contents is rebuilt */
+	MarkdownPages.tocDelay = 50;
+	MarkdownPages.watchToc = watchToc;
 
 	// ---------------------------------------------------------------------
 	// Browser runtime
@@ -579,13 +926,32 @@
 		});
 	}
 
-	function fetchText(path) {
-		// resolve against the page and refuse anything that leaves the origin
-		var url = new URL(path, global.location.href);
-		if (url.origin !== global.location.origin) {
+	/**
+	 * Resolves path against base (the page URL). Returns the URL string, or
+	 * null if it leaves the origin or - with confine - the directory of the
+	 * page (e.g. "/site/" for "https://example.org/site/index.html").
+	 */
+	function sameOriginUrl(path, base, confine) {
+		var dir = new URL('.', base);
+		var url = new URL(path, dir);
+		if (url.origin !== dir.origin) {
+			return null;
+		}
+		if (confine && url.pathname.indexOf(dir.pathname) !== 0) {
+			return null;
+		}
+		return url.href;
+	}
+
+	MarkdownPages.sameOriginUrl = sameOriginUrl;
+
+	function fetchText(path, confine) {
+		// refuse anything that leaves the origin (or, for pages, the site directory)
+		var href = sameOriginUrl(path, global.location.href, confine);
+		if (href === null) {
 			return Promise.resolve(null);
 		}
-		return fetch(url.href, { credentials: 'same-origin' }).then(function (response) {
+		return fetch(href, { credentials: 'same-origin' }).then(function (response) {
 			return response.ok ? response.text() : null;
 		});
 	}
@@ -603,6 +969,7 @@
 			if (selector === 'main') {
 				buildToc();
 			}
+			watchToc();
 			document.dispatchEvent(new CustomEvent('mdp:rendered', {
 				detail: { region: selector, page: page },
 			}));
@@ -610,13 +977,13 @@
 	}
 
 	function renderMain(page) {
-		var request = page ? fetchText(pageSource(page, MarkdownPages.homeUrl)) : Promise.resolve(null);
+		var request = page ? fetchText(pageSource(page, MarkdownPages.homeUrl), true) : Promise.resolve(null);
 		return request.then(function (markdown) {
 			if (markdown !== null) {
 				return markdown;
 			}
 			page = '404.md';
-			return fetchText('404.md').then(function (notFound) {
+			return fetchText('404.md', true).then(function (notFound) {
 				return notFound !== null ? notFound : '# Page not found\n\nThe requested page does not exist.';
 			});
 		}).then(function (markdown) {
@@ -640,7 +1007,7 @@
 	}
 
 	function renderRegion(file, selector) {
-		return fetchText(file).then(function (markdown) {
+		return fetchText(file, true).then(function (markdown) {
 			if (markdown) {
 				render(selector, markdown, file);
 			}
