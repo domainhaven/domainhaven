@@ -20,13 +20,18 @@ import (
 //     nach denen gesucht, gefiltert und sortiert wird.
 // Alle Werte laufen durch Text und sind damit auch in Attributen sicher.
 
-// Schlüssel der sortierbaren Spalten; das Skript nimmt sie in die URL.
+// Schlüssel der Spalten (data-dh-col). Die sortierbaren nimmt das Skript
+// in die URL; über alle legt die kompakte Ansicht fest, was sie zeigt.
 const (
 	sortName    = "name"
 	sortAccount = "account"
 	sortExpiry  = "expiry"
 	sortDays    = "days"
 	sortPrice   = "price"
+	colLock     = "lock"
+	colRenew    = "renew"
+	colStatus   = "status"
+	colSource   = "source"
 )
 
 // Werte von data-dh-source; die Texte dazu kommen aus den Quellen der Tabellen.
@@ -44,23 +49,24 @@ const (
 	listStatusRenewOff = "renew-off"
 )
 
-// tableColumn ist ein Spaltenkopf; sort ist leer, wenn die Spalte nicht
-// sortiert werden kann.
+// tableColumn ist ein Spaltenkopf mit seinem Schlüssel; sortable sagt, ob
+// die Liste nach ihm sortiert werden kann.
 type tableColumn struct {
-	title string
-	sort  string
-	right bool
+	title    string
+	key      string
+	sortable bool
+	right    bool
 }
 
 // writeTableHead schreibt Kopf- und Ausrichtungszeile einer Markdown-Tabelle.
 func writeTableHead(b *bytes.Buffer, cols []tableColumn) {
 	b.WriteString("|")
 	for _, c := range cols {
-		title := c.title
-		if c.sort != "" {
-			title = `<span data-dh-sort="` + c.sort + `">` + c.title + `</span>`
+		attrs := ` data-dh-col="` + c.key + `"`
+		if c.sortable {
+			attrs += ` data-dh-sort="` + c.key + `"`
 		}
-		b.WriteString(" " + title + " |")
+		b.WriteString(" <span" + attrs + ">" + c.title + "</span> |")
 	}
 	b.WriteString("\n|")
 	for _, c := range cols {
@@ -110,6 +116,7 @@ func rowData(d model.Domain, accounts []model.AccountStatus, now time.Time) stri
 		}
 		attr("account-name", name)
 	}
+	attr("registrar", registrarName(d.Account, accounts))
 	attr("tld", tld(d.Name))
 	attr("source", listSource(d))
 	attr("status", strings.Join(listStatus(d, now), " "))
@@ -166,4 +173,66 @@ func listStatus(d model.Domain, now time.Time) []string {
 		status = append(status, listStatusRenewOff)
 	}
 	return status
+}
+
+// registrarLabels sind die Namen der Registrare zu den Adaptern, wie sie
+// auch das Formular auf der Seite Registrars zeigt (registrar.Spec.Label).
+var registrarLabels = map[string]string{
+	"inwx":     "INWX",
+	"ionos":    "IONOS",
+	"ovhcloud": "OVHcloud",
+}
+
+// registrarName ist der Registrar eines Kontos. Bei Konten ohne API und bei
+// Einträgen von Hand, deren Konto nicht in der Liste steht, ist es der Name
+// des Kontos selbst, etwa "Hetzner".
+func registrarName(id string, accounts []model.AccountStatus) string {
+	if id == "" {
+		return ""
+	}
+	st, ok := findAccount(id, accounts)
+	if !ok {
+		return id
+	}
+	if label, ok := registrarLabels[st.Adapter]; ok {
+		return label
+	}
+	return accountName(st)
+}
+
+// registrarCell zeigt den Registrar und daneben leise das Konto, verlinkt
+// auf die Kontoseite. Heißt das Konto wie der Registrar, steht der Name
+// nur einmal da.
+func registrarCell(id string, accounts []model.AccountStatus) string {
+	if id == "" {
+		return "–"
+	}
+	st, ok := findAccount(id, accounts)
+	registrar := registrarName(id, accounts)
+	if !ok || strings.EqualFold(registrar, accountName(st)) {
+		return "<span class=\"dh-registrar\">" + accountRef(id, accounts) + "</span>"
+	}
+	return "<span class=\"dh-registrar\">" + Text(registrar) + "</span> " +
+		"<span class=\"dh-registrar-account\">" + accountLink(st) + "</span>"
+}
+
+// domainNameTLD setzt den Namen mit abgesetzter Endung: zwei Spans ohne
+// Zwischenraum, damit Kopieren und Screenreader ihn als ein Wort behalten.
+func domainNameTLD(name string) string {
+	display := DisplayName(name)
+	i := strings.LastIndexByte(display, '.')
+	if i <= 0 || i == len(display)-1 {
+		return Text(display)
+	}
+	return "<span class=\"dh-sld\">" + Text(display[:i]) + "</span><span class=\"dh-tld\">" + Text(display[i:]) + "</span>"
+}
+
+// domainLinkTLD ist domainLink mit abgesetzter Endung, für die Listen.
+func domainLinkTLD(name string) string {
+	label := domainNameTLD(name)
+	page, ok := DomainPage(name)
+	if !ok {
+		return "<span class=\"dh-domain\">" + label + "</span>"
+	}
+	return fmt.Sprintf("<a class=\"dh-domain\" href=\"?page=%s\">%s</a>", page, label)
 }

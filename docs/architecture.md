@@ -465,8 +465,10 @@ that account fail. The list marks every referenced variable as *set* or
 *not set*, the latter in the alarm colour.
 
 The logic of these scripts lives in `web/assets/js/core.js` as plain
-functions without access to the page: search, filter, sort and the address
-state of the domain list (`domain-list.js`), the rules of the account form
+functions without access to the page: search, filter, sort, view and the
+address state of the domain list (`domain-list.js`; the chosen view is also
+kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a
+browser without storage keeps it for the page only), the rules of the account form
 (`registrars.js`), the texts of the lookup (`add-domain.js`) and the archive
 button (`archive.js`). The page
 scripts read and change the page and call these functions. `core.js` is a

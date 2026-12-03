@@ -6,6 +6,8 @@
 // (?page=domains&q=…&tld=de&sort=expiry), damit Ansichten als Lesezeichen
 // taugen. Werte von außen kommen nur über textContent und value in die Seite.
 // Filter, Sortierung und URL-Zustand stehen als reine Funktionen in core.js.
+// Die Ansicht (Tabelle oder kompakt) steht ebenfalls in der URL (view=compact)
+// und zusätzlich in localStorage, damit der Browser sie sich merkt.
 (function () {
 	'use strict';
 
@@ -125,6 +127,20 @@
 		box.appendChild(status);
 
 		var footer = box.appendChild(el('div', null, 'dh-list-footer'));
+		var views = footer.appendChild(el('div', null, 'dh-list-view'));
+		views.setAttribute('role', 'group');
+		views.setAttribute('aria-labelledby', 'dh-list-view-label');
+		views.appendChild(el('span', texts.view, 'dh-list-view-label')).id = 'dh-list-view-label';
+		controls.view = {};
+		[
+			['table', texts.viewTable],
+			['compact', texts.viewCompact],
+		].forEach(function (spec) {
+			var button = views.appendChild(el('button', spec[1], 'dh-view-button'));
+			button.type = 'button';
+			button.value = spec[0];
+			controls.view[spec[0]] = button;
+		});
 		var count = footer.appendChild(el('p', null, 'dh-list-count dh-mono'));
 		count.setAttribute('role', 'status');
 		count.setAttribute('aria-live', 'polite');
@@ -150,6 +166,38 @@
 
 	function valueOf(o) {
 		return o.value;
+	}
+
+	// Jede Zelle bekommt den Schlüssel ihrer Spalte (data-dh-col aus dem
+	// Kopf), damit die kompakte Ansicht per CSS wählen kann, was sie zeigt;
+	// leere Zellen ("–") lässt sie weg.
+	function tagColumns(table) {
+		var keys = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {
+			var marker = th.querySelector('[data-dh-col]');
+			var key = marker ? marker.getAttribute('data-dh-col') : '';
+			if (key) {
+				th.setAttribute('data-dh-col', key);
+			}
+			return key;
+		});
+		Array.prototype.forEach.call(table.tBodies[0].rows, function (tr) {
+			Array.prototype.forEach.call(tr.cells, function (td, i) {
+				if (keys[i]) {
+					td.setAttribute('data-dh-col', keys[i]);
+				}
+				if (td.textContent.trim() === '–') {
+					td.setAttribute('data-dh-empty', '');
+				}
+			});
+		});
+	}
+
+	function storage() {
+		try {
+			return window.localStorage;
+		} catch (e) {
+			return null;
+		}
 	}
 
 	// Spaltenköpfe mit data-dh-sort werden zu Knöpfen
@@ -197,6 +245,7 @@
 		var ui = build(root, rows, texts);
 		var controls = ui.controls;
 		ui.options.sort = [];
+		tagColumns(table);
 		var headers = sortHeaders(table, ui.options.sort);
 
 		var noMatch = el('p', texts.noMatch, 'dh-empty dh-list-none');
@@ -204,6 +253,7 @@
 		table.parentNode.insertBefore(noMatch, table.nextSibling);
 
 		var state = list.readState(location.search, ui.options);
+		state.view = list.pickView(state.view, list.readStoredView(storage()));
 
 		function show() {
 			controls.q.value = state.q;
@@ -237,6 +287,10 @@
 					h.th.removeAttribute('aria-sort');
 				}
 				h.button.querySelector('.dh-sort-arrow').textContent = mark.arrow;
+			});
+			table.classList.toggle('dh-view-compact', state.view === 'compact');
+			list.VIEW_KEYS.forEach(function (key) {
+				controls.view[key].setAttribute('aria-pressed', String(state.view === key));
 			});
 			controls.clear.hidden = !list.isFiltered(state);
 			controls.count.textContent = list.countText(texts, shown, list.viewTotal(rows, state));
@@ -273,6 +327,13 @@
 				state.status = STATUS_KEYS.filter(function (k) {
 					return controls.status[k].checked;
 				});
+				changed(false);
+			});
+		});
+		list.VIEW_KEYS.forEach(function (key) {
+			controls.view[key].addEventListener('click', function () {
+				state.view = key;
+				list.storeView(storage(), key);
 				changed(false);
 			});
 		});

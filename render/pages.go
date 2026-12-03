@@ -132,14 +132,14 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 	}
 	writeListControls(&b)
 	writeTableHead(&b, []tableColumn{
-		{msg.ColExpires, sortExpiry, false}, {msg.ColDaysLeft, sortDays, true}, {msg.ColDomain, sortName, false},
-		{msg.ColAccount, sortAccount, false}, {msg.ColAutoRenew, "", false}, {msg.ColSource, "", false},
+		{msg.ColExpires, sortExpiry, true, false}, {msg.ColDaysLeft, sortDays, true, true}, {msg.ColDomain, sortName, true, false},
+		{msg.ColRegistrar, sortAccount, true, false}, {msg.ColAutoRenew, colRenew, false, false}, {msg.ColSource, colSource, false, false},
 	})
 	for _, d := range sorted {
 		expires, _ := d.ExpiryDate()
 		b.WriteString("| " + rowData(d, ds.Accounts, now))
 		fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s |\n",
-			mono(date(expires)), daysLeft(d, now), domainCell(d), accountRef(d.Account, ds.Accounts), yesNo(d.AutoRenew), sourceText(d))
+			mono(date(expires)), daysLeft(d, now), domainCell(d), registrarCell(d.Account, ds.Accounts), yesNo(d.AutoRenew), sourceText(d))
 	}
 	return b.Bytes()
 }
@@ -185,19 +185,20 @@ func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte
 }
 
 func writeDomainTable(b *bytes.Buffer, domains []model.Domain, accounts []model.AccountStatus, now time.Time, withAccount bool) {
-	cols := []tableColumn{{msg.ColDomain, sortName, false}}
+	cols := []tableColumn{{msg.ColDomain, sortName, true, false}}
 	if withAccount {
-		cols = append(cols, tableColumn{msg.ColAccount, sortAccount, false})
+		cols = append(cols, tableColumn{msg.ColRegistrar, sortAccount, true, false})
 	}
-	cols = append(cols, tableColumn{msg.ColExpires, sortExpiry, false}, tableColumn{msg.ColDaysLeft, sortDays, true},
-		tableColumn{msg.ColLock, "", false}, tableColumn{msg.ColAutoRenew, "", false}, tableColumn{msg.ColStatus, "", false},
-		tableColumn{msg.ColRenewal, sortPrice, true}, tableColumn{msg.ColSource, "", false})
+	cols = append(cols, tableColumn{msg.ColExpires, sortExpiry, true, false}, tableColumn{msg.ColDaysLeft, sortDays, true, true},
+		tableColumn{msg.ColLock, colLock, false, false}, tableColumn{msg.ColAutoRenew, colRenew, false, false},
+		tableColumn{msg.ColStatus, colStatus, false, false}, tableColumn{msg.ColRenewal, sortPrice, true, true},
+		tableColumn{msg.ColSource, colSource, false, false})
 	writeTableHead(b, cols)
 	for _, d := range domains {
 		b.WriteString("| " + rowData(d, accounts, now))
 		b.WriteString(domainCell(d) + " | ")
 		if withAccount {
-			b.WriteString(accountRef(d.Account, accounts) + " | ")
+			b.WriteString(registrarCell(d.Account, accounts) + " | ")
 		}
 		expires, expiresFrom := d.ExpiryDate()
 		status, statusFrom := domainStatus(d)
@@ -423,21 +424,34 @@ func dateTime(t *time.Time) string {
 	return t.UTC().Format(msg.DateTimeLayout)
 }
 
-// daysLeft hebt nur hervor, was Handlung braucht: abgelaufen und bald,
-// außer bei archivierten Domains.
+// daysLeft ist die Marke der verbleibenden Tage in denselben Gruppen wie
+// das Dashboard (bucketFor). Farbe und Zeichen bekommt nur, was Handlung
+// braucht: abgelaufen und bald fällig, außer bei archivierten Domains. Die
+// ruhigen Gruppen tragen nur ein kleines Farbfeld wie in der Legende des
+// Dashboards; die Tage stehen immer als Text da ("45 days").
 func daysLeft(d model.Domain, now time.Time) string {
 	dl, ok := model.DeadlineFor(d, now)
+	bucket := bucketFor(dl, ok)
 	switch {
-	case !ok:
-		return "–"
-	case dl.DaysLeft < 0 && d.Archived():
-		return fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft))
-	case dl.DaysLeft < 0:
-		return mark("problem", "✕", fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft)))
-	case dl.DaysLeft <= SoonDays && !d.Archived():
-		return mark("soon", "▲", fmt.Sprintf(msg.Soon, countDays(dl.DaysLeft)))
+	case bucket == bucketUnknown:
+		return "<span class=\"dh-days dh-days-unknown\">" + msg.DaysUnknown + "</span>"
+	case bucket == bucketExpired && d.Archived():
+		return "<span class=\"dh-days\">" + fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft)) + "</span>"
+	case d.Archived():
+		return "<span class=\"dh-days\">" + countDays(dl.DaysLeft) + "</span>"
+	case bucket == bucketExpired:
+		return daysMark("expired", "problem", "✕", fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft)))
+	case bucket == bucketImminent:
+		return daysMark("imminent", "soon", "▲", fmt.Sprintf(msg.Soon, countDays(dl.DaysLeft)))
+	case bucket == bucketComing:
+		return "<span class=\"dh-days dh-days-coming\">" + countDays(dl.DaysLeft) + "</span>"
 	}
-	return mono(strconv.Itoa(dl.DaysLeft))
+	return "<span class=\"dh-days dh-days-later\">" + countDays(dl.DaysLeft) + "</span>"
+}
+
+// daysMark ist eine Statusmarke wie mark, mit der Klasse ihrer Ablaufgruppe.
+func daysMark(bucket, role, glyph, text string) string {
+	return fmt.Sprintf("<span class=\"dh-days dh-days-%s dh-mark dh-mark-%s\"><span aria-hidden=\"true\">%s</span> %s</span>", bucket, role, glyph, text)
 }
 
 func lockText(v *bool) string {
@@ -492,9 +506,9 @@ func snapshotText(s *model.PriceSnapshot) string {
 
 func domainCell(d model.Domain) string {
 	if d.Archived() {
-		return domainLink(d.Name) + " <span class=\"dh-muted\">" + msg.ArchivedTag + "</span>"
+		return domainLinkTLD(d.Name) + " <span class=\"dh-muted\">" + msg.ArchivedTag + "</span>"
 	}
-	return domainLink(d.Name)
+	return domainLinkTLD(d.Name)
 }
 
 func statusCode(status string) string {

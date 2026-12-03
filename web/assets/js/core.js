@@ -44,6 +44,9 @@
 	var PRICE_KEYS = ['yes', 'no'];
 	var SELECT_KEYS = ['account', 'tld', 'source', 'price', 'show'];
 	var MAX_QUERY = 200;
+	// Ansichten der Liste; die erste ist der Standard und steht nicht in der URL
+	var VIEW_KEYS = ['table', 'compact'];
+	var VIEW_STORAGE_KEY = 'domainhaven.list.view';
 
 	function fold(s) {
 		return String(s || '').toLocaleLowerCase('en-GB');
@@ -58,7 +61,35 @@
 	}
 
 	function emptyState() {
-		return { q: '', account: '', tld: '', source: '', price: '', show: '', status: [], sort: '', order: 'asc' };
+		return { q: '', account: '', tld: '', source: '', price: '', show: '', status: [], sort: '', order: 'asc', view: '' };
+	}
+
+	// Ansicht beim Laden: aus der URL, sonst die zuletzt in diesem Browser
+	// gewählte, sonst die Tabelle
+	function pickView(fromUrl, stored) {
+		if (VIEW_KEYS.indexOf(fromUrl) >= 0) {
+			return fromUrl;
+		}
+		return VIEW_KEYS.indexOf(stored) >= 0 ? stored : VIEW_KEYS[0];
+	}
+
+	// localStorage kann fehlen oder gesperrt sein (privates Fenster,
+	// Cookies aus); dann gilt die Ansicht nur für diese Seite
+	function readStoredView(storage) {
+		try {
+			return storage.getItem(VIEW_STORAGE_KEY) || '';
+		} catch (e) {
+			return '';
+		}
+	}
+
+	function storeView(storage, view) {
+		try {
+			storage.setItem(VIEW_STORAGE_KEY, view);
+			return true;
+		} catch (e) {
+			return false;
+		}
 	}
 
 	// readState nimmt nur Werte an, die es in der Tabelle gibt; der Rest der
@@ -80,6 +111,10 @@
 		if (options.sort.indexOf(sort) >= 0) {
 			state.sort = sort;
 			state.order = params.get('order') === 'desc' ? 'desc' : 'asc';
+		}
+		var view = params.get('view') || '';
+		if (VIEW_KEYS.indexOf(view) >= 0) {
+			state.view = view;
 		}
 		return state;
 	}
@@ -107,6 +142,9 @@
 				params.set('order', 'desc');
 			}
 		}
+		if (state.view && state.view !== VIEW_KEYS[0]) {
+			params.set('view', state.view);
+		}
 		// Kommas lesbar lassen (status=soon,expired); URLSearchParams liest sie so
 		return '?' + params.toString().replace(/%2C/gi, ',') + hash;
 	}
@@ -119,6 +157,7 @@
 			display: d.dhDisplay || d.dhName || '',
 			account: d.dhAccount || '',
 			accountName: d.dhAccountName || d.dhAccount || '',
+			registrar: d.dhRegistrar || '',
 			tld: d.dhTld || '',
 			source: d.dhSource || '',
 			status: (d.dhStatus || '').split(' ').filter(Boolean),
@@ -128,8 +167,18 @@
 			notes: d.dhNotes || '',
 			archived: d.dhArchived === 'yes',
 		};
-		row.haystack = fold([row.name, row.display, row.account, row.accountName, row.notes].join('\n'));
+		row.accountLabel = registrarLabel(row.registrar, row.accountName);
+		row.haystack = fold([row.name, row.display, row.account, row.accountName, row.registrar, row.notes].join('\n'));
 		return row;
+	}
+
+	// "INWX · INWX (demo)" für Filter und Sortierung; heißt das Konto wie
+	// der Registrar, steht der Name nur einmal da
+	function registrarLabel(registrar, accountName) {
+		if (!registrar || fold(registrar) === fold(accountName)) {
+			return accountName;
+		}
+		return accountName ? registrar + ' · ' + accountName : registrar;
 	}
 
 	function searchWords(q) {
@@ -196,7 +245,7 @@
 			case 'name':
 				return row.display;
 			case 'account':
-				return row.accountName || null;
+				return row.accountLabel || null;
 			case 'expiry':
 			case 'days':
 				return row.days;
@@ -245,11 +294,12 @@
 		return { sort: key, order: 'asc' };
 	}
 
-	// "Clear filters" behält die Sortierung
+	// "Clear filters" behält Sortierung und Ansicht
 	function clearedState(state) {
 		var cleared = emptyState();
 		cleared.sort = state.sort;
 		cleared.order = state.order;
+		cleared.view = state.view;
 		return cleared;
 	}
 
@@ -284,7 +334,7 @@
 	function filterOptions(rows, texts) {
 		var sources = texts.sources || {};
 		return {
-			account: uniqueOptions(rows, 'account', 'accountName'),
+			account: uniqueOptions(rows, 'account', 'accountLabel'),
 			tld: uniqueOptions(rows, 'tld', 'tld').map(function (o) {
 				return { value: o.value, label: '.' + o.label };
 			}),
@@ -533,6 +583,12 @@
 			PRICE_KEYS: PRICE_KEYS,
 			SELECT_KEYS: SELECT_KEYS,
 			MAX_QUERY: MAX_QUERY,
+			VIEW_KEYS: VIEW_KEYS,
+			VIEW_STORAGE_KEY: VIEW_STORAGE_KEY,
+			pickView: pickView,
+			registrarLabel: registrarLabel,
+			readStoredView: readStoredView,
+			storeView: storeView,
 			inView: inView,
 			viewTotal: viewTotal,
 			fold: fold,

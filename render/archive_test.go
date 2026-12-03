@@ -61,7 +61,7 @@ func TestDomainsPageKeepsArchivedRowsForTheFilterAndCountsTheOthers(t *testing.T
 	if !strings.Contains(page, "4 domains from") || !strings.Contains(page, "1 domain archived") {
 		t.Errorf("lead does not count the active and archived domains:\n%s", page)
 	}
-	if !strings.Contains(page, letgo+"</a> <span class=\"dh-muted\">archived</span>") {
+	if !strings.Contains(page, `<span class="dh-sld">letgo</span><span class="dh-tld">&#46;example</span></a> <span class="dh-muted">archived</span>`) {
 		t.Error("archived row lacks its mark")
 	}
 	texts, _, ok := listTexts(t, page)

@@ -62,12 +62,17 @@ func TestDomainNamesInTablesLinkToTheirDetailPage(t *testing.T) {
 
 	// Assert
 	link := `<a class="dh-domain" href="?page=domain-soon.example">soon&#46;example</a>`
-	for _, name := range []string{PageOverview, PageDomains, PageDeadlines, PageStats, AccountPage("inwx-main")} {
-		if !strings.Contains(string(pages[name]), link) {
-			t.Errorf("%s lacks the link %s", name, link)
+	if !strings.Contains(string(pages[PageOverview]), link) {
+		t.Errorf("overview lacks the link %s", link)
+	}
+	// Tabellen setzen die Endung ab, der Link bleibt derselbe
+	tableLink := `<a class="dh-domain" href="?page=domain-soon.example"><span class="dh-sld">soon</span><span class="dh-tld">&#46;example</span></a>`
+	for _, name := range []string{PageDomains, PageDeadlines, PageStats, AccountPage("inwx-main")} {
+		if !strings.Contains(string(pages[name]), tableLink) {
+			t.Errorf("%s lacks the link %s", name, tableLink)
 		}
 	}
-	unicode := `<a class="dh-domain" href="?page=domain-xn--mnchen-3ya.de">münchen&#46;de</a>`
+	unicode := `<a class="dh-domain" href="?page=domain-xn--mnchen-3ya.de"><span class="dh-sld">münchen</span><span class="dh-tld">&#46;de</span></a>`
 	if !strings.Contains(string(pages[PageDomains]), unicode) {
 		t.Errorf("domains page lacks the Unicode link %s", unicode)
 	}
