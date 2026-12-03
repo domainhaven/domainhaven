@@ -1002,52 +1002,39 @@ request and on pushes to `main`; it can also be started by hand
 | Format, vet, test | `gofmt -l`, `go vet ./...`, `go test -race ./...` |
 | govulncheck | `govulncheck ./...` (pinned version) |
 | Container image | `docker build` with the build cache of GitHub Actions, then a smoke test: start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it |
-| Publish image (commit SHA) | only on `main` (push or manual start), never for pull requests, and only after the three jobs above pass: see below |
 
-The container image job only builds; it pushes nothing. Runs on `main` are
-not cancelled by a newer push, so an image is never left pushed but unsigned.
-
-### Commit images
-
-The publish job builds the image for `linux/amd64` and `linux/arm64` and
-pushes it to `ghcr.io/domainhaven/domainhaven` with two tags for the commit,
-`sha-<first 7 characters>` and the full 40-character SHA, plus `latest`. It
-sets no version tag. `latest` always names the newest image from `main`: only
-this job sets it, and runs on `main` share one concurrency group without
-cancellation, so they finish in push order and `latest` never moves back to
-an older commit. Because cosign signs the digest, the signature, SBOM and
-provenance cover `latest` as well. `latest` is meant for quick tests;
-`compose.yaml` and the examples stay on a `sha-` tag. The binary gets the version
-`0.0.0-sha-<7 characters>` (a SemVer pre-release that sorts below every real
-version), the full commit and the commit date, so `domainhaven version`
-names the exact commit. Like a release, the image carries the OCI labels
-from `docker/metadata-action` (source, revision, created, licence), an SPDX
-SBOM and build provenance (`mode=max`), and its digest is signed keylessly
-with cosign. The certificate identity is the CI workflow on `main`:
-
-```sh
-cosign verify ghcr.io/domainhaven/domainhaven:sha-<7 characters> \
-  --certificate-identity https://github.com/domainhaven/domainhaven/.github/workflows/ci.yml@refs/heads/main \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
-```
+CI publishes no image: the container image job only builds and tests it.
+Merges are collected on `main` until a version is tagged (see
+[Releases](releases.md)). Runs on `main` are not cancelled by a newer push,
+so every commit on `main` gets a result; in pull requests only the newest
+push counts.
 
 ### Release
 
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) runs only
 when a version tag `v*` is pushed. Setting such a tag is the decision to
-publish an image; no workflow creates tags. The workflow:
+publish a version; no workflow creates tags. How versions, milestones and
+labels work is described in [Releases](releases.md). The workflow:
 
 1. runs the same checks as CI, `govulncheck` included;
 2. builds the image for `linux/amd64` and `linux/arm64` with Buildx and
-   pushes it to `ghcr.io/domainhaven/domainhaven` with the tags `<version>`
-   and `<major>.<minor>` (for example `0.4.0` and `0.4`), but not `latest`,
-   which stays with the newest commit on `main` (a release tag points at a
-   commit that CI has already published there);
-3. attaches an SPDX SBOM and build provenance (`mode=max`) as BuildKit
-   attestations;
+   pushes it to `ghcr.io/domainhaven/domainhaven` with the tags `X.Y.Z`,
+   `X.Y` and `latest` (for example `0.1.0`, `0.1` and `latest`); a
+   pre-release such as `v0.1.0-rc.1` gets only `0.1.0-rc.1`. The binary gets
+   the version without the `v`, the commit and the commit date;
+3. attaches the OCI labels from `docker/metadata-action` (source, revision,
+   created, licence), an SPDX SBOM and build provenance (`mode=max`) as
+   BuildKit attestations;
 4. signs the image digest with cosign, keyless: the certificate is issued
    for the workflow's GitHub OIDC identity, and the signature is recorded in
-   the public Sigstore transparency log. There is no signing key to keep.
+   the public Sigstore transparency log. There is no signing key to keep;
+5. once the image is published, creates the GitHub release: highlights from
+   the annotated tag message, the closed issues and merged pull requests of
+   the milestone named like the tag, GitHub's generated notes grouped by the
+   labels in [`.github/release.yml`](../.github/release.yml), and the
+   collapsed commit list since the previous tag. It then closes the
+   milestone, except for pre-releases. If the release exists already, this
+   job does nothing.
 
 Verify a release image:
 
@@ -1062,8 +1049,10 @@ cosign verify ghcr.io/domainhaven/domainhaven:<version> \
 - Every third-party action is pinned by its full commit SHA, with the
   version in a comment. Base images are pinned by digest.
 - Each workflow has the `contents: read` permission by default. Only the
-  release job and the publish job of CI get `packages: write` (push to GHCR)
-  and `id-token: write` (keyless signing). `actions/checkout` does not keep the token.
+  image job of the release workflow gets `packages: write` (push to GHCR)
+  and `id-token: write` (keyless signing); only its release job gets
+  `contents: write`, `issues: write` (close the milestone) and
+  `pull-requests: read`. `actions/checkout` does not keep the token.
 - Values from the GitHub context reach shell steps only through environment
   variables, not by expansion inside the script.
 - [Dependabot](../.github/dependabot.yml) proposes weekly updates for the
