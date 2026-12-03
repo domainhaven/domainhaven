@@ -209,6 +209,9 @@ func manualPage(ds model.Dataset, now time.Time) []byte {
 		if display != d.Name {
 			name += " (" + Text(d.Name) + ")"
 		}
+		if page, ok := DomainPage(d.Name); ok {
+			name = fmt.Sprintf("<a href=\"?page=%s\">%s</a>", page, name)
+		}
 		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColDomain, mono(name))
 		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColAccount, accountRef(d.Account, ds.Accounts))
 		expires, src := d.ExpiryDate()
@@ -463,7 +466,7 @@ func snapshotText(s *model.PriceSnapshot) string {
 }
 
 func domainCell(d model.Domain) string {
-	return "<span class=\"dh-domain\">" + Text(DisplayName(d.Name)) + "</span>"
+	return domainLink(d.Name)
 }
 
 func statusCode(status string) string {
@@ -490,6 +493,12 @@ func mark(role, glyph, text string) string {
 
 // Pages erzeugt alle Seiten, Schlüssel ist der Seitenname ohne .md.
 func Pages(ds model.Dataset, now time.Time) map[string][]byte {
+	return PagesWithContacts(ds, nil, now)
+}
+
+// PagesWithContacts erzeugt alle Seiten mit den Kontakten und Nameservern
+// aus dem Kontakt-Cache auf den Detailseiten; contacts darf nil sein.
+func PagesWithContacts(ds model.Dataset, contacts map[string]model.ContactRecord, now time.Time) map[string][]byte {
 	pages := map[string][]byte{
 		PageOverview:   overview(ds, now),
 		PageDomains:    domainsPage(ds, now),
@@ -503,6 +512,7 @@ func Pages(ds model.Dataset, now time.Time) map[string][]byte {
 			pages[AccountPage(st.ID)] = accountPage(ds, st, now)
 		}
 	}
+	addDetailPages(pages, ds, contacts, now)
 	return pages
 }
 

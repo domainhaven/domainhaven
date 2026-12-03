@@ -1052,3 +1052,78 @@ footer {
     font-size: 0.65rem;
   }
 }
+
+/* Detailseite einer Domain und Links auf sie */
+a.dh-domain {
+  color: var(--dh-text);
+  text-decoration-color: var(--dh-border-strong);
+}
+
+a.dh-domain:hover {
+  color: var(--dh-link);
+  text-decoration-color: currentColor;
+}
+
+.dh-detail-name {
+  color: var(--dh-text);
+  font-family: var(--dh-font-mono);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.dh-muted {
+  color: var(--dh-text-muted);
+}
+
+.dh-note,
+.dh-notes {
+  max-width: 46rem;
+}
+
+.dh-tools {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.dh-tools li {
+  margin: 0.2rem 0;
+}
+
+/* Kontakte: mehrere Zeilen je Zelle, die Werte dürfen umbrechen */
+td:has(br) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Tabellen der Detailseite auf Handybreite: statt Spalten, die nicht
+   passen, gestapelte Zeilen; die erste Zelle ist die Beschriftung,
+   die übrigen tragen ihren Spaltennamen, wo er etwas erklärt. */
+@media (max-width: 40rem) {
+  .dh-detail-table thead {
+    display: none;
+  }
+
+  .dh-detail-table tr {
+    display: block;
+    padding: 0.55rem 0.8rem;
+    border-bottom: 1px solid var(--dh-border);
+  }
+
+  .dh-detail-table td {
+    display: block;
+    padding: 0.1rem 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .dh-detail-table td:first-child {
+    color: var(--dh-text-muted);
+    font-size: 0.85rem;
+  }
+
+  .dh-detail-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--dh-text-muted);
+    font-size: 0.85rem;
+  }
+}

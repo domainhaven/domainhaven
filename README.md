@@ -565,6 +565,9 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   (`?page=account-<id>`), and the configured accounts with the form to add,
   change, remove and adopt them (see
   [Manage accounts on the Registrars page](#manage-accounts-on-the-registrars-page)).
+- **Domain details** (`?page=domain-<name>`, for example
+  `?page=domain-xn--mnchen-3ya.de`): one page per domain, reached by
+  clicking a domain name anywhere; see [Domain details](#domain-details).
 
 The interface follows the system's light or dark mode. Its design is
 described in [docs/ui-design.md](docs/ui-design.md).
@@ -607,6 +610,39 @@ sort order are kept in the address, so you can bookmark or share a view:
 
 Values that do not occur in the table are ignored. Everything runs in the
 browser; without JavaScript the pages show the full table.
+
+### Domain details
+
+Every domain name in the overview, the domain tables, the stats and the
+account pages links to the domain's own page. It shows, each with the
+source of the value in a *From* column (*registrar API*, *RDAP* or *entered
+by hand*):
+
+- **Registration:** account, expiry date with days left, registration date,
+  last change, last fetch and last RDAP check, transfer lock and
+  auto-renew.
+- **Status codes**, each with a short explanation, for example
+  `clientTransferProhibited`: "The registrar blocks transfers to another
+  registrar (transfer lock)."
+- **Name servers** from RDAP.
+- **Prices:** the current prices, the renewal price when the domain was
+  added and at its last renewal, and the whole
+  [price history](#price-history), newest first.
+- **Notes** of domains entered by hand.
+- **Contacts (RDAP):** registrant, admin and tech contact, as far as the
+  registry publishes them. Most registries redact personal data; a role is
+  shown with its published fields, as *redacted* or as *not published*.
+  For `.de` and `.eu`, whose registries publish no contacts and offer no
+  RDAP, the page says so. For `.com` and `.net` the registry lists only the
+  registrar; the contacts are held by the registrar.
+- **Check with external tools:** links to SSL Labs, VirusTotal, Shodan and
+  PageSpeed Insights with the domain filled in. Each check starts when you
+  open its link.
+
+The sync fetches contacts and name servers through RDAP once a week per
+domain and keeps them in `contacts.json` in the data directory, behind the
+same sign-in as the rest of the interface. The file is a cache; deleting it
+is safe. A domain added by hand gets its contacts at the next sync.
 
 ## Add domains without an API
 
@@ -698,7 +734,7 @@ repository root:
 docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
   -v domainhaven-preview:/data \
   -e DOMAINHAVEN_AUTH=none \
-  golang:1.27 sh -c 'cp examples/preview/config.json examples/preview/domains.json /data/ && go run ./cmd/domainhaven serve -no-sync'
+  golang:1.27 sh -c 'cp examples/preview/config.json examples/preview/domains.json examples/preview/contacts.json /data/ && go run ./cmd/domainhaven serve -no-sync'
 ```
 
 `serve -no-sync` renders the pages from `domains.json` once and does not
@@ -708,7 +744,7 @@ data into the volume and hands it to the image's user:
 ```sh
 docker run --rm -v domainhaven-preview:/data -v "$PWD/examples/preview:/seed:ro" \
   docker.io/library/busybox:1.37 \
-  sh -c 'cp /seed/config.json /seed/domains.json /data/ && chown -R 65532:65532 /data'
+  sh -c 'cp /seed/config.json /seed/domains.json /seed/contacts.json /data/ && chown -R 65532:65532 /data'
 docker run --rm --read-only -p 127.0.0.1:8080:8080 -v domainhaven-preview:/data \
   -e DOMAINHAVEN_AUTH=none \
   domainhaven:local serve -no-sync

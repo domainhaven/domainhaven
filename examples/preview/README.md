@@ -8,6 +8,9 @@ portfolio data.
   account, two of a demo OVHcloud account (one expired and suspended), two
   domains entered by hand without RDAP (`beispiel.de`, `beispiel.eu`) and one
   entered by hand with RDAP data (`example.org`).
+- `contacts.json`: the contacts and name servers the detail pages show, as
+  a sync would fetch them from RDAP: published, redacted and missing
+  contacts, and registries without RDAP. All names are invented.
 - `config.json`: no registrar accounts; RDAP stays on so that the *Add domain*
   page can look domains up.
 
@@ -20,7 +23,7 @@ start.
 docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
   -v domainhaven-preview:/data \
   -e DOMAINHAVEN_AUTH=none \
-  golang:1.27 sh -c 'cp examples/preview/config.json examples/preview/domains.json /data/ && go run ./cmd/domainhaven serve -no-sync'
+  golang:1.27 sh -c 'cp examples/preview/config.json examples/preview/domains.json examples/preview/contacts.json /data/ && go run ./cmd/domainhaven serve -no-sync'
 ```
 
 Open <http://localhost:8080>. `DOMAINHAVEN_AUTH=none` switches the sign-in
