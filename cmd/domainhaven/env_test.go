@@ -49,8 +49,10 @@ func TestServeInProdHasNoDevelopmentNoteAndLogsWarningsOnly(t *testing.T) {
 		t.Errorf("header.md shows the development note in prod:\n%s", header)
 	}
 	logs := stderr.String()
-	// Default in prod ist warn: nur Warnungen, keine INFO- oder DEBUG-Zeilen
-	if strings.Contains(logs, "DEV – do not run publicly") || strings.Contains(logs, "level=DEBUG") || strings.Contains(logs, "level=INFO") {
+	// Default in prod ist warn: nur Warnungen und die Zeile beim Start, die
+	// immer im Log steht; sonst keine INFO- oder DEBUG-Zeilen
+	if strings.Contains(logs, "DEV – do not run publicly") || strings.Contains(logs, "level=DEBUG") || strings.Count(logs, "level=INFO") != 1 ||
+		!strings.Contains(logs, "level=INFO msg=starting env=prod ") {
 		t.Errorf("unexpected log in prod at the default level:\n%s", logs)
 	}
 	if !strings.Contains(logs, "AUTHENTICATION IS OFF") {
