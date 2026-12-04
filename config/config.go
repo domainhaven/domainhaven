@@ -13,6 +13,7 @@ import (
 	"net"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,13 +42,15 @@ const (
 	EnvNtfyPriority = EnvPrefix + "NTFY_PRIORITY"
 	EnvNtfyTags     = EnvPrefix + "NTFY_TAGS"
 	EnvNotifyDays   = EnvPrefix + "NOTIFY_DAYS"
+	// Einmal am Tag bei GitHub nach einer neuen Version fragen (Default an)
+	EnvUpdateCheck = EnvPrefix + "UPDATE_CHECK"
 )
 
 // ReservedEnv sind die Variablen der Instanz selbst. Ein Registrar-Konto aus
 // der Oberfläche darf sie nicht als Secret nennen, sonst ginge etwa das
 // Passwort der Oberfläche an einen Registrar.
 var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvAuthUser, EnvAuthPassword,
-	EnvBaseURL, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays}
+	EnvBaseURL, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck}
 
 // LogFormat bestimmt das Format der Logzeilen.
 type LogFormat string
@@ -100,6 +103,9 @@ type Config struct {
 	// leer heißt keine Links in Benachrichtigungen
 	BaseURL string
 	Notify  Notify
+	// UpdateCheck fragt einmal am Tag bei GitHub nach einer neueren Version
+	// (Default); nur Release-Builds fragen
+	UpdateCheck bool
 }
 
 // DefaultNtfyURL ist der öffentliche ntfy-Server.
@@ -138,6 +144,7 @@ type file struct {
 	NtfyPriority  string                   `json:"ntfy_priority,omitempty"`
 	NtfyTags      string                   `json:"ntfy_tags,omitempty"`
 	NotifyDays    string                   `json:"notify_days,omitempty"`
+	UpdateCheck   *bool                    `json:"update_check,omitempty"`
 }
 
 // DataDir bestimmt das Datenverzeichnis: Flag vor Umgebungsvariable vor Default.
@@ -164,6 +171,7 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 		RDAPEnabled:   true,
 		PriceHistory:  true,
 		PricesWithVAT: true,
+		UpdateCheck:   true,
 		Auth:          AuthBasic,
 	}
 
@@ -216,6 +224,18 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 	}
 	if f.PricesWithVAT != nil {
 		cfg.PricesWithVAT = *f.PricesWithVAT
+	}
+
+	if f.UpdateCheck != nil {
+		cfg.UpdateCheck = *f.UpdateCheck
+	}
+	if v := strings.TrimSpace(getenv(EnvUpdateCheck)); v != "" {
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s must be true or false, not %q", EnvUpdateCheck, v))
+		} else {
+			cfg.UpdateCheck = on
+		}
 	}
 
 	errs = append(errs, loadNotify(&cfg, f, getenv), cfg.Validate())

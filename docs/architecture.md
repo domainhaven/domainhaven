@@ -624,6 +624,55 @@ current configuration and prints the result. A subcommand instead of a
 button in the UI: it runs in the container with `docker exec`, shows the
 error where it was started and needs no new API endpoint.
 
+### Version and update check
+
+The build information (`-X main.version`, `main.commit`, `main.date`) is read
+only in `main()` and passed on as an `update.Build` in `env`; no other package
+has global build state. `version` is `X.Y.Z` for a release (from the tag,
+without `v`), `nightly` for the nightly image and `dev` for a build from
+source (see [Releases](releases.md#image-tags)).
+
+**Footer.** `serve` wraps the embedded UI with `web.WithFooter`, which appends
+the result of a function to `footer.md` on every request; markdown-pages.js
+loads `footer.md` once per page. `render.Footer` writes the lines from a
+`render.FooterInfo`: `DomainHaven <version>` linked to the release notes (a
+release) and the short commit linked to the commit on GitHub (when known).
+All values are escaped. A newer release adds the line
+`Update available: <version>` in the accent colour of the bar; an up-to-date
+release stays plain. Further notices (such as a security notice) get their
+own field in `FooterInfo` and their own line.
+
+**Check.** `update.Checker` exists only for release builds with
+`DOMAINHAVEN_UPDATE_CHECK` on (default). It runs next to the scheduler:
+
+- one unauthenticated `GET` to
+  `https://api.github.com/repos/domainhaven/domainhaven/releases/latest`
+  through the shared HTTP client, which allows only `api.github.com` over
+  HTTPS and has a timeout. Headers: `Accept: application/vnd.github+json`,
+  `X-GitHub-Api-Version`, a `User-Agent` with program name and version only,
+  and `If-None-Match` with the last `ETag`;
+- at most once per 24 hours; after a failure not before an hour has passed.
+  `CheckedAt`, `TriedAt`, `ETag`, the latest version and the last notified
+  version are kept in `/data/cache/update-check.json`, so restarts do not
+  ask again;
+- `404` (no release yet) means no hint and no warning. Drafts, pre-releases
+  and tags that are not SemVer are ignored. The version shown comes from the
+  checked tag, and the link is built from it, never taken from the answer;
+- errors are logged at `WARN` for the first failure in a row and at `DEBUG`
+  after that, without the text of the answer. Rendering never waits for
+  the check.
+
+**Comparison.** `update.ParseVersion` and `Version.Compare` implement SemVer
+2.0.0 precedence with the standard library (pre-releases before the
+release, build metadata ignored). A pre-release build such as `0.2.0-rc.1`
+is offered `0.2.0`. Nightly and dev builds do not check: they sit between
+two releases, and comparing them with the latest release would say nothing
+useful; their footer shows the label and commit only.
+
+**Notification.** With ntfy on, `OnNew` sends "DomainHaven X.Y.Z is
+available" at low priority, linked to the release notes, once per version.
+A failed send is tried again at the next check.
+
 ### Registrar access
 
 The registrar adapter interface is a `Reader`. It has methods to list
@@ -663,6 +712,7 @@ their own.
 | `httpapi/` | Routes, Basic Auth middleware, security headers |
 | `audit/` | Audit emitter interface; default implementation uses `slog` |
 | `logsafe/` | Neutralises line breaks and control characters in external values before they are logged |
+| `update/` | Build information of the binary (version, commit, date), a SemVer comparator and the daily check for a newer release on GitHub |
 | `web/` | UI assets, embedded into the binary with `go:embed` |
 
 ### Vendored UI
@@ -767,7 +817,7 @@ Everything lives in the `/data` volume:
 | `/data/contacts.json` | Cache of contacts and name servers from RDAP per domain, refreshed weekly; can be deleted at any time (see [Detail pages and contacts](#detail-pages-and-contacts)) |
 | `/data/notifications.json` | Which notifications were sent: reminder days per domain and expiry date, accounts whose sync failure was reported; written only with notifications on, can be deleted (reminders that are due then come once more) |
 | `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
-| `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; can be deleted at any time |
+| `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; `update-check.json`, the result of the last update check (release images only); can be deleted at any time |
 
 Configuration is JSON so that DomainHaven can read it with the standard
 library alone. `domains.json` carries a `schema_version` so that later
@@ -959,6 +1009,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
 | `ntfy_tags` | `DOMAINHAVEN_NTFY_TAGS` | none; comma-separated |
 | `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off |
+| `update_check` | `DOMAINHAVEN_UPDATE_CHECK` | `true`; `false` stops the daily check for a newer release (release images only, see [Version and update check](#version-and-update-check)) |
 | `accounts` | – | none |
 
 The data directory is set with `serve -data-dir`, `DOMAINHAVEN_DATA_DIR` or

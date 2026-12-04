@@ -18,36 +18,54 @@ var files embed.FS
 // FS liefert die eingebetteten Dateien mit index.html an der Wurzel.
 func FS() fs.FS { return files }
 
-// headerFile ist die Kopfzeile, die markdown-pages.js auf jeder Seite zeigt.
-const headerFile = "header.md"
+// Kopf- und Fußleiste, die markdown-pages.js auf jeder Seite zeigt.
+const (
+	headerFile = "header.md"
+	footerFile = "footer.md"
+)
 
 // WithHeaderNote liefert base mit note am Ende der Kopfzeile. note ist HTML
 // und darf keine Daten von außen enthalten.
 func WithHeaderNote(base fs.FS, note string) (fs.FS, error) {
-	header, err := fs.ReadFile(base, headerFile)
+	return withAppended(base, headerFile, func() string { return note })
+}
+
+// WithFooter liefert base mit dem Ergebnis von lines am Ende der Fußleiste.
+// lines läuft bei jedem Abruf von footer.md neu, damit etwa ein neu
+// bekanntes Update ohne Neustart erscheint. Das Ergebnis ist HTML; Daten von
+// außen müssen darin maskiert sein.
+func WithFooter(base fs.FS, lines func() string) (fs.FS, error) {
+	return withAppended(base, footerFile, lines)
+}
+
+// withAppended setzt extra vor das letzte </div> der Datei name.
+func withAppended(base fs.FS, name string, extra func() string) (fs.FS, error) {
+	content, err := fs.ReadFile(base, name)
 	if err != nil {
 		return nil, err
 	}
-	end := bytes.LastIndex(header, []byte("</div>"))
+	end := bytes.LastIndex(content, []byte("</div>"))
 	if end < 0 {
-		return nil, errors.New("web: " + headerFile + " has no closing </div>")
+		return nil, errors.New("web: " + name + " has no closing </div>")
 	}
-	content := slices.Concat(header[:end], []byte(note+"\n"), header[end:])
-	return overlay{base: base, name: headerFile, content: content}, nil
+	head, tail := content[:end], content[end:]
+	return overlay{base: base, name: name, content: func() []byte {
+		return slices.Concat(head, []byte(extra()+"\n"), tail)
+	}}, nil
 }
 
-// overlay ersetzt eine Datei von base durch content.
+// overlay ersetzt eine Datei von base durch das, was content liefert.
 type overlay struct {
 	base    fs.FS
 	name    string
-	content []byte
+	content func() []byte
 }
 
 func (o overlay) Open(name string) (fs.File, error) {
 	if name != o.name {
 		return o.base.Open(name)
 	}
-	return memFile{Reader: bytes.NewReader(o.content), name: path.Base(name)}, nil
+	return memFile{Reader: bytes.NewReader(o.content()), name: path.Base(name)}, nil
 }
 
 // memFile ist eine Datei im Speicher; bytes.Reader liefert Read und Seek,

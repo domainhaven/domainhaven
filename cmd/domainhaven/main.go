@@ -42,10 +42,12 @@ import (
 	"github.com/domainhaven/domainhaven/secret"
 	"github.com/domainhaven/domainhaven/store"
 	dhsync "github.com/domainhaven/domainhaven/sync"
+	"github.com/domainhaven/domainhaven/update"
 	"github.com/domainhaven/domainhaven/web"
 )
 
-// Build-Infos, gesetzt per -ldflags "-X main.version=...".
+// Build-Infos, gesetzt per -ldflags "-X main.version=...". Nur main liest
+// sie und gibt sie über env weiter.
 var (
 	version = "dev"
 	commit  = "unknown"
@@ -95,15 +97,35 @@ type env struct {
 	// listen ist optional; Tests erfahren darüber die Adresse
 	listen func(network, address string) (net.Listener, error)
 	now    func() time.Time
+	// build sind die Build-Infos; leere Felder heißen dev und unknown
+	build update.Build
+	// updateURL ersetzt in Tests die Adresse der Releases-API
+	updateURL string
 	// http ist optional; Tests setzen einen Transport ohne Netz ein
 	http *registrar.HTTP
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], env{getenv: os.Getenv, environ: os.Environ, readFile: os.ReadFile, stdout: os.Stdout, stderr: os.Stderr})
+	code := run(ctx, os.Args[1:], env{getenv: os.Getenv, environ: os.Environ, readFile: os.ReadFile, stdout: os.Stdout, stderr: os.Stderr,
+		build: update.Build{Version: version, Commit: commit, Date: date}})
 	stop()
 	os.Exit(code)
+}
+
+// buildInfo sind die Build-Infos mit den Defaults für leere Felder.
+func (e env) buildInfo() update.Build {
+	b := e.build
+	if b.Version == "" {
+		b.Version = update.VersionDev
+	}
+	if b.Commit == "" {
+		b.Commit = "unknown"
+	}
+	if b.Date == "" {
+		b.Date = "unknown"
+	}
+	return b
 }
 
 func run(ctx context.Context, args []string, e env) int {
@@ -133,7 +155,8 @@ func run(ctx context.Context, args []string, e env) int {
 		}
 		return 0
 	case "version":
-		fmt.Fprintf(e.stdout, "domainhaven %s (commit %s, built %s)\n", version, commit, date)
+		b := e.buildInfo()
+		fmt.Fprintf(e.stdout, "domainhaven %s (commit %s, built %s)\n", b.Version, b.Commit, b.Date)
 		return 0
 	case "-h", "--help", "help":
 		fmt.Fprint(e.stdout, usage)
@@ -164,6 +187,8 @@ type app struct {
 	secrets   secret.Backend
 	// notifier ist nil, solange Benachrichtigungen aus sind
 	notifier notify.Notifier
+	http     *registrar.HTTP
+	now      func() time.Time
 }
 
 // setup liest Flags und Konfiguration und baut alle Komponenten. extra
@@ -269,6 +294,8 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 	}
 	return app{
 		notifier:   notifier,
+		http:       httpClient,
+		now:        now,
 		cfg:        cfg,
 		accounts:   accounts,
 		accountSet: accountSet,
@@ -323,7 +350,7 @@ func notifyTest(ctx context.Context, args []string, e env) error {
 	if a.notifier == nil {
 		return fmt.Errorf("notifications are off; set %s (see README.md)", config.EnvNtfyTopic)
 	}
-	if err := notify.Test(ctx, a.notifier, version, a.cfg.BaseURL); err != nil {
+	if err := notify.Test(ctx, a.notifier, e.buildInfo().Label(), a.cfg.BaseURL); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.stdout, "test notification sent to %s\n", a.cfg.Notify.NtfyURL)
@@ -342,8 +369,8 @@ func newLogger(w io.Writer, format config.LogFormat, level slog.Level) *slog.Log
 
 // logStartup fasst beim Start zusammen, womit serve läuft: ohne Geheimnisse,
 // die Konten nur mit ID, Adapter und Endpunkt.
-func logStartup(log *slog.Logger, cfg config.Config, accounts []model.RegistrarAccount, addr string, syncOn bool, getenv func(string) string) {
-	log.Info("starting", "version", version, "commit", commit, "addr", addr, "data_dir", cfg.DataDir,
+func logStartup(log *slog.Logger, cfg config.Config, build update.Build, accounts []model.RegistrarAccount, addr string, syncOn bool, getenv func(string) string) {
+	log.Info("starting", "version", build.Version, "commit", build.Commit, "addr", addr, "data_dir", cfg.DataDir,
 		"auth", string(cfg.Auth), "accounts", len(accounts), "sync", syncOn,
 		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT,
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat))
@@ -507,6 +534,11 @@ func serve(ctx context.Context, args []string, e env) error {
 			return err
 		}
 	}
+	build := e.buildInfo()
+	checker := newUpdateChecker(a, build, e.updateURL)
+	if ui, err = web.WithFooter(ui, func() string { return render.Footer(footerInfo(build, checker)) }); err != nil {
+		return err
+	}
 
 	// os.Root hält Zugriffe im Datenverzeichnis, auch bei Symlinks nach außen
 	root, err := os.OpenRoot(a.cfg.DataDir)
@@ -573,7 +605,7 @@ func serve(ctx context.Context, args []string, e env) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 
-	logStartup(a.log, a.cfg, a.accounts, ln.Addr().String(), scheduler != nil, e.getenv)
+	logStartup(a.log, a.cfg, build, a.accounts, ln.Addr().String(), scheduler != nil, e.getenv)
 	waitShutdownLog := logShutdown(ctx, a.log)
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -581,6 +613,9 @@ func serve(ctx context.Context, args []string, e env) error {
 	var wg sync.WaitGroup
 	if scheduler != nil {
 		wg.Go(func() { scheduler.Run(ctx) })
+	}
+	if checker != nil {
+		wg.Go(func() { checker.Run(ctx) })
 	}
 
 	err = httpapi.Serve(ctx, httpapi.NewServer(handler, a.log), ln)

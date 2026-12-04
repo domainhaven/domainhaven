@@ -1,0 +1,106 @@
+// Package update kennt die laufende Version (Build-Infos aus -ldflags) und
+// fragt höchstens einmal am Tag bei GitHub nach, ob es eine neuere Version
+// gibt. Die Oberfläche zeigt beides in der Fußleiste.
+package update
+
+import (
+	"regexp"
+	"time"
+)
+
+// Repository ist die öffentliche Adresse des Projekts; Links in der
+// Fußleiste und die Abfrage der Releases zeigen dorthin.
+const Repository = "https://github.com/domainhaven/domainhaven"
+
+// Kind ist die Art eines Builds.
+type Kind int
+
+const (
+	// KindDev ist ein lokaler Build ohne Version ("dev").
+	KindDev Kind = iota
+	// KindNightly ist das nächtliche Image aus main.
+	KindNightly
+	// KindRelease ist ein Build aus einem Versions-Tag.
+	KindRelease
+)
+
+// Kennungen, die die Workflows statt einer Version übergeben.
+const (
+	VersionDev     = "dev"
+	VersionNightly = "nightly"
+)
+
+var commitPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+
+// Build sind die Build-Infos des laufenden Binaries. main übergibt sie;
+// es gibt sie nicht als globalen Zustand in anderen Paketen.
+type Build struct {
+	Version string // "0.1.0", "nightly" oder "dev"
+	Commit  string // voller Commit-Hash, "unknown" ohne
+	Date    string // Commit-Datum (RFC 3339), "unknown" ohne
+}
+
+// Kind bestimmt die Art des Builds. Alles, was keine gültige SemVer-Version
+// und nicht "nightly" ist, gilt als lokaler Build.
+func (b Build) Kind() Kind {
+	if _, ok := ParseVersion(b.Version); ok {
+		return KindRelease
+	}
+	if b.Version == VersionNightly {
+		return KindNightly
+	}
+	return KindDev
+}
+
+// Label ist die Version, wie die Oberfläche sie zeigt: "0.1.0" ohne "v",
+// sonst "nightly" oder "dev".
+func (b Build) Label() string {
+	switch b.Kind() {
+	case KindRelease:
+		v, _ := ParseVersion(b.Version)
+		return v.String()
+	case KindNightly:
+		return VersionNightly
+	}
+	return VersionDev
+}
+
+// ShortCommit sind die ersten sieben Zeichen des Commits; leer, wenn der
+// Commit unbekannt oder kein Hash ist.
+func (b Build) ShortCommit() string {
+	if !commitPattern.MatchString(b.Commit) {
+		return ""
+	}
+	return b.Commit[:7]
+}
+
+// ReleaseURL zeigt auf die Release-Notes eines Release-Builds; leer sonst.
+func (b Build) ReleaseURL() string {
+	if b.Kind() != KindRelease {
+		return ""
+	}
+	return ReleaseURL(b.Label())
+}
+
+// CommitURL zeigt auf den Commit des Builds; leer, wenn er unbekannt ist.
+func (b Build) CommitURL() string {
+	if b.ShortCommit() == "" {
+		return ""
+	}
+	return Repository + "/commit/" + b.Commit
+}
+
+// BuiltOn ist das Datum des Commits; null, wenn es unbekannt ist.
+func (b Build) BuiltOn() time.Time {
+	t, err := time.Parse(time.RFC3339, b.Date)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// ReleaseURL ist die Seite eines Releases auf GitHub. version ist eine
+// geprüfte Version ohne "v"; die Tags heißen vX.Y.Z.
+func ReleaseURL(version string) string {
+	return Repository + "/releases/tag/v" + version
+}

@@ -1298,8 +1298,48 @@ footer {
   font-size: 0.8rem;
 }
 
+/* Hinweis links, Version rechts; schmal untereinander */
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1.5rem;
+  row-gap: 0.25rem;
+}
+
 .footer-note {
+  flex: 1 1 20rem;
   margin: 0;
+}
+
+.footer-build,
+.footer-update {
+  margin: 0;
+}
+
+.site-footer a {
+  color: var(--dh-bar-muted);
+  text-decoration: none;
+}
+
+.site-footer a:hover,
+.site-footer a:focus-visible {
+  color: var(--dh-bar-text);
+  text-decoration: underline;
+}
+
+.footer-build code {
+  font-size: inherit;
+}
+
+/* Ein Update ist zu tun: Leuchtfeuer wie die aktive Seite; "aktuell" bleibt schlicht */
+.footer-update,
+.site-footer .footer-update a {
+  color: var(--dh-bar-accent);
+}
+
+.site-footer .footer-update a {
+  text-decoration: underline;
 }
 
 .dh-key {

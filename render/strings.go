@@ -24,6 +24,14 @@ type messages struct {
 	Updated string // %s: Datum und Uhrzeit
 	AuthOff string // Hinweis in der Kopfzeile bei DOMAINHAVEN_AUTH=none
 
+	// Fußleiste: laufende Version und Hinweise
+	FooterVersion      string // %s: Version ("0.1.0", "nightly", "dev")
+	FooterReleaseTitle string // title des Versionslinks bei einem Release
+	FooterCommitTitle  string // title des Commit-Links
+	FooterCommitDated  string // title des Commit-Links; %s: Datum des Commits
+	FooterUpdate       string // %s: Link auf das Release mit der Version
+	FooterUpdateTitle  string // title des Update-Links
+
 	// Übersicht
 	OverviewTitle    string
 	NeedLook         string // %s: Anzahl Domains, z. B. "3 domains"
@@ -188,6 +196,13 @@ var enGB = messages{
 
 	Updated: "updated %s",
 	AuthOff: "<span class=\"dh-header-note\" title=\"Sign-in is switched off (DOMAINHAVEN_AUTH=none). Anyone who can reach this address can use DomainHaven.\">authentication is off</span>",
+
+	FooterVersion:      "DomainHaven %s",
+	FooterReleaseTitle: "Release notes of this version",
+	FooterCommitTitle:  "Commit of this build",
+	FooterCommitDated:  "Commit of this build, %s",
+	FooterUpdate:       "Update available: %s",
+	FooterUpdateTitle:  "Release notes of the new version",
 
 	OverviewTitle:    "Overview",
 	NeedLook:         "%s need a look.",
@@ -715,6 +730,9 @@ type NotifyText struct {
 	// Testnachricht von domainhaven notify-test
 	TestTitle string
 	TestBody  string // %s ist die Version
+	// Neue Version; %s ist die neue Version, dann die laufende
+	UpdateTitle string
+	UpdateBody  string
 }
 
 // notifyEnGB sind die Texte der Benachrichtigungen in British English.
@@ -747,6 +765,8 @@ var notifyEnGB = NotifyText{
 	SyncRecoveredBody:  "DomainHaven fetched the domains of %s (%s) again at %s.",
 	TestTitle:          "DomainHaven test notification",
 	TestBody:           "Notifications from DomainHaven %s reach this topic. You will hear from it when a domain is about to expire or a registrar sync fails.",
+	UpdateTitle:        "DomainHaven %s is available",
+	UpdateBody:         "A new version of DomainHaven is out: %s. This instance runs %s. Open the release notes to see what changed.",
 }
 
 // Notifications liefert die Texte der Benachrichtigungen.

@@ -20,7 +20,10 @@ colours:
   between rows, `Enter` opens the details, `Esc` goes back. A footer bar lists
   the keys of the current page. (Built: `/` on the Domains and by-expiry
   pages. Planned: the other keys come with the detail view; until then the
-  footer bar shows a one-line summary of what DomainHaven does.)
+  footer bar shows a one-line summary of what DomainHaven does.) On the
+  right, the footer bar shows the running version and commit; a newer
+  release adds "Update available" in the Leuchtfeuer accent, an up-to-date
+  one stays plain.
 
 ## Emphasis rule
 

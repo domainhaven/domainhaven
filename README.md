@@ -273,6 +273,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
 | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders, or `none` |
+| `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version (see [Version and updates](#version-and-updates)) |
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
@@ -774,6 +775,9 @@ invalid value stops `serve` and `sync` at start with the reason.
   priority. The message names the account, the registrar and the time; the
   error itself is on the account page, so no credential and no registrar
   response leave DomainHaven.
+- **New version:** "DomainHaven 0.2.0 is available" at low priority, linked
+  to the release notes, once per version, from the daily
+  [update check](#version-and-updates) of a release image.
 
 What was sent is kept in `notifications.json` in the data directory. A
 message that could not be sent is tried again at the next sync.
@@ -873,6 +877,40 @@ currency. INWX returns them unrounded, for example `4.6529` EUR for a `.de`
 renewal including 19 % VAT (`3.91` net). If the
 price list cannot be read, the sync still succeeds and the prices stay
 unknown until the next sync. See [docs/registrars/inwx.md](docs/registrars/inwx.md#prices).
+
+## Version and updates
+
+The footer of every page shows the version that runs, for example
+`DomainHaven 0.1.0 · 1a2b3c4`. The version links to its release notes, the
+short commit to the source code on GitHub. A nightly image shows
+`DomainHaven nightly` with its commit, a build from source `DomainHaven dev`.
+`domainhaven version` prints the same on the command line.
+
+A release image checks once a day whether a newer version is out. When there
+is one, the footer adds `Update available: 0.2.0`, linked to the release
+notes, and, if [notifications](#notifications) are on, ntfy gets one message
+per new version. When DomainHaven is up to date, the footer stays as it is.
+
+For this, DomainHaven contacts `api.github.com` once a day:
+
+- It sends one HTTPS `GET` to
+  `https://api.github.com/repos/domainhaven/domainhaven/releases/latest`,
+  without sign-in and without cookies. The headers name the program and its
+  version (`User-Agent: domainhaven/0.1.0 (+https://github.com/domainhaven/domainhaven)`)
+  and repeat the `ETag` of the last answer, so an unchanged answer costs
+  nothing. Nothing about your domains, accounts or settings is sent; GitHub
+  sees the IP address the request comes from, as with any connection.
+- It keeps the answer in `/data/cache/update-check.json`, so restarts do not
+  ask again. After a failure it waits an hour before the next try.
+- Nightly and source builds do not check: they sit between two releases, so
+  the latest release says nothing about them. Their footer shows the build
+  label and commit only.
+- If GitHub cannot be reached, the log notes it once at `WARN` (later
+  failures at `DEBUG`), and the footer shows the version without a hint.
+
+To switch the check off, set `DOMAINHAVEN_UPDATE_CHECK=false` (or
+`"update_check": false` in `config.json`); the footer then shows the version
+only.
 
 ## Preview with sample data
 
