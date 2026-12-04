@@ -164,6 +164,7 @@ func overview(ds model.Dataset, now time.Time) []byte {
 		b.WriteString("</ul>\n</details>\n")
 	}
 	fmt.Fprintf(&b, "<p class=\"dh-more\">"+msg.ShowTable+"</p>\n", PageDomains)
+	writeRecentChanges(&b, ds, now)
 	return b.Bytes()
 }
 

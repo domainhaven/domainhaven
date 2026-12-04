@@ -187,14 +187,16 @@ func TestDetailPageShowsPricesAndHistoryNewestFirst(t *testing.T) {
 	for _, want := range []string{
 		row3("Renewal price", `<span class="dh-mono">&#8364;9&#46;90</span>`, "entered by hand"),
 		row3("When added", `<span class="dh-mono">&#8364;8&#46;90</span> on <span class="dh-mono">10 Jan 2025</span>`, "entered by hand"),
-		`renewed until <span class="dh-mono">10 Jan 2027</span>`,
+		`Renewed until <span class="dh-mono">10 Jan 2027</span> at <span class="dh-mono">&#8364;9&#46;90</span>`,
+		`Renewal price recorded: <span class="dh-mono">&#8364;8&#46;90</span>`,
+		msg.History.NotStarted,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("detail page lacks %q:\n%s", want, page)
 		}
 	}
-	newer := strings.Index(page, `<tr><td><span class="dh-mono">10 Jan 2026</span></td>`)
-	older := strings.Index(page, `<tr><td><span class="dh-mono">10 Jan 2025</span></td>`)
+	newer := strings.Index(page, `<span class="dh-row-meta"><span class="dh-mono">10 Jan 2026</span>`)
+	older := strings.Index(page, `<span class="dh-row-meta"><span class="dh-mono">10 Jan 2025</span>`)
 	if newer < 0 || older < 0 || newer > older {
 		t.Errorf("history is not newest first:\n%s", page)
 	}

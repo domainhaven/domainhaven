@@ -180,6 +180,9 @@ type messages struct {
 
 	// Detailseite einer Domain
 	Detail detailUI
+
+	// Änderungsverlauf auf der Detailseite und der Übersicht
+	History historyUI
 }
 
 // enGB ist British English, die Sprache der Oberfläche.
@@ -441,6 +444,34 @@ var enGB = messages{
 	RegisteredKnown:  "Known for %d of %s. Dates come from the registrar API or RDAP; not every registrar returns one.",
 	PerDomainSummary: "%s with registration date, age, expiry and renewal price now, when added and at the last renewal, oldest first",
 
+	History: historyUI{
+		Section:       "// history",
+		Since:         "What changed at each sync, newest first, with the value before and after. DomainHaven keeps track of changes since %s.",
+		NotStarted:    "DomainHaven starts keeping track of changes at the next sync.",
+		None:          "No changes since then.",
+		SectionRecent: "// recent changes",
+		RecentLead:    "Changes from the last %d days, newest first. Each domain page shows its full history.",
+		Unknown:       "–",
+		Added:         "Added under %s",
+		AddedPlain:    "Added",
+		Removed:       "No longer listed under %s",
+		RemovedPlain:  "No longer listed",
+		Archived:      "Archived",
+		Restored:      "Restored from the archive",
+		Changed:       "%s %s → %s",
+		Contacts:      "Contacts changed: %s",
+		Fields: map[string]string{
+			"expires": "Expiry date", "created": "Registration date", "locked": "Lock",
+			"auto_renew": "Auto-renew", "status": "Status", "account": "Account",
+			"notes": "Notes", "nameservers": "Name servers",
+		},
+		On: "on", Off: "off",
+		PriceAdded:   "%s recorded: %s",
+		PriceChanged: "%s %s → %s",
+		PriceRenewed: "Renewed until %s at %s",
+		Renewed:      "Renewed at %s",
+	},
+
 	Detail: detailUI{
 		RecordHeading:       "Record %d: %s",
 		Back:                "<a href=\"?page=%s\">Back to all domains</a>",
@@ -449,31 +480,24 @@ var enGB = messages{
 		SectionNotes:        "// notes",
 		SectionNameservers:  "// name servers",
 		SectionPrices:       "// prices",
-		SectionHistory:      "// price history",
 		SectionContacts:     "// contacts (RDAP)",
 		SectionTools:        "// check with external tools",
 		ColItem:             "Item", ColValue: "Value", ColFrom: "From",
 		ColCode: "Code", ColMeaning: "Meaning", ColNameserver: "Name server",
-		ColDate: "Date", ColEvent: "Event", ColKind: "Kind", ColPrice: "Price",
 		ColRole: "Role", ColContact: "Contact",
-		RowRegistrarRDAP:  "Registrar (RDAP)",
-		RowLastChanged:    "Last changed",
-		RowFetched:        "Last fetched",
-		RowEntered:        "Entered",
-		RowRDAPChecked:    "RDAP checked",
-		FromRegistrar:     "registrar API",
-		FromRDAP:          "RDAP",
-		FromManual:        "entered by hand",
-		NoNotes:           "No notes.",
-		NoStatus:          "No status codes known.",
-		StatusUnknown:     "No explanation for this code yet.",
-		NoNameservers:     "No name servers known. The registrar APIs DomainHaven uses don't return them, and RDAP has none for this domain yet.",
-		NoHistory:         "No prices recorded yet.",
-		PriceKinds:        map[string]string{"renewal": "Renewal price", "registration": "Registration price", "transfer": "Transfer price"},
-		EventAdded:        "added",
-		EventChanged:      "changed",
-		EventRenewed:      "renewed",
-		EventRenewedUntil: "renewed until %s",
+		RowRegistrarRDAP: "Registrar (RDAP)",
+		RowLastChanged:   "Last changed",
+		RowFetched:       "Last fetched",
+		RowEntered:       "Entered",
+		RowRDAPChecked:   "RDAP checked",
+		FromRegistrar:    "registrar API",
+		FromRDAP:         "RDAP",
+		FromManual:       "entered by hand",
+		NoNotes:          "No notes.",
+		NoStatus:         "No status codes known.",
+		StatusUnknown:    "No explanation for this code yet.",
+		NoNameservers:    "No name servers known. The registrar APIs DomainHaven uses don't return them, and RDAP has none for this domain yet.",
+		PriceKinds:       map[string]string{"renewal": "Renewal price", "registration": "Registration price", "transfer": "Transfer price"},
 		Roles: map[string]string{
 			"registrant": "Registrant", "administrative": "Admin", "technical": "Tech",
 		},
@@ -670,20 +694,17 @@ type detailUI struct {
 	Back                                   string // %s: Link-Ziel der Domains-Seite
 	SectionRegistration, SectionStatus     string
 	SectionNotes, SectionNameservers       string
-	SectionPrices, SectionHistory          string
+	SectionPrices                          string
 	SectionContacts, SectionTools          string
 	ColItem, ColValue, ColFrom             string
 	ColCode, ColMeaning, ColNameserver     string
-	ColDate, ColEvent, ColKind, ColPrice   string
 	ColRole, ColContact                    string
 	RowRegistrarRDAP, RowLastChanged       string
 	RowFetched, RowEntered, RowRDAPChecked string
 	FromRegistrar, FromRDAP, FromManual    string
 	NoNotes, NoStatus, StatusUnknown       string
-	NoNameservers, NoHistory               string
+	NoNameservers                          string
 	PriceKinds                             map[string]string
-	EventAdded, EventChanged, EventRenewed string
-	EventRenewedUntil                      string // %s: neues Ablaufdatum
 	Roles, ContactFields                   map[string]string
 	NotPublished, Redacted                 string
 	RedactedFields                         string // %s: Liste der Felder
@@ -702,6 +723,32 @@ type detailUI struct {
 	Archive                                archiveUI
 	Tools                                  map[string]string
 	StatusCodes                            map[string]string
+}
+
+// historyUI sind die Texte des Änderungsverlaufs. Wie messages HTML:
+// Platzhalter sind fmt-Verben, Werte kommen maskiert hinein.
+type historyUI struct {
+	Section       string
+	Since         string // %s: Beginn des Verlaufs
+	NotStarted    string
+	None          string
+	SectionRecent string
+	RecentLead    string // %d: Tage
+	Unknown       string // Wert, der vorher oder nachher fehlt
+	Added         string // %s: Konto
+	AddedPlain    string
+	Removed       string // %s: Konto
+	RemovedPlain  string
+	Archived      string
+	Restored      string
+	Changed       string            // %s: Feld, %s: alter Wert, %s: neuer Wert
+	Contacts      string            // %s: Rollen
+	Fields        map[string]string // je model.ChangeField…
+	On, Off       string            // Auto-renew
+	PriceAdded    string            // %s: Preisart, %s: Betrag
+	PriceChanged  string            // %s: Preisart, %s: alter Betrag, %s: neuer Betrag
+	PriceRenewed  string            // %s: neues Ablaufdatum, %s: Betrag
+	Renewed       string            // %s: Betrag, ohne bekanntes Ablaufdatum
 }
 
 // archiveUI sind die Texte des Knopfs zum Archivieren auf der Detailseite.

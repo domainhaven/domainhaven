@@ -159,6 +159,14 @@ type Dataset struct {
 	// Prices ist der Preisverlauf je Domainname (Punycode). Er bleibt
 	// stehen, wenn eine Domain aus dem Bestand verschwindet.
 	Prices map[string][]PriceSnapshot `json:"prices,omitempty"`
+	// Changes ist der Änderungsverlauf je Domainname (Punycode), ohne
+	// Preise. Wie der Preisverlauf bleibt er stehen, wenn eine Domain aus
+	// dem Bestand verschwindet. Optional, deshalb bleibt die Schemaversion 2.
+	Changes map[string][]Change `json:"changes,omitempty"`
+	// HistorySince ist der Beginn des Änderungsverlaufs. Fehlt es, ist der
+	// nächste Lauf der Ausgangsstand und schreibt keine Änderungen, damit
+	// das Update keine Flut von Scheinänderungen erzeugt.
+	HistorySince *time.Time `json:"history_since,omitempty"`
 }
 
 // AccountStatus ist das Ergebnis des letzten Syncs eines Registrar-Kontos.

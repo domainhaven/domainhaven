@@ -95,6 +95,7 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 	}
 	writeNameservers(&b, records, rec, hasRec)
 	writePrices(&b, records, ds.Prices[name])
+	writeHistory(&b, ds, name)
 	writeContacts(&b, name, rec, hasRec)
 	writeCheckTools(&b, name)
 	writeArchive(&b, name, archived)
@@ -333,8 +334,9 @@ func writeNameservers(b *bytes.Buffer, records []model.Domain, rec model.Contact
 	tab.write(b)
 }
 
-// writePrices zeigt die aktuellen Preise, den Preis bei Aufnahme und bei
-// der letzten Verlängerung und den ganzen Preisverlauf, neueste zuerst.
+// writePrices zeigt die aktuellen Preise und den Preis bei Aufnahme und
+// bei der letzten Verlängerung. Den ganzen Preisverlauf zeigt die
+// Zeitleiste (writeHistory) zusammen mit den übrigen Änderungen.
 func writePrices(b *bytes.Buffer, records []model.Domain, history []model.PriceSnapshot) {
 	t := msg.Detail
 	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionPrices)
@@ -352,18 +354,6 @@ func writePrices(b *bytes.Buffer, records []model.Domain, history []model.PriceS
 	prices.add(msg.ColPriceAdded, snapshotText(summary.Added), snapshotFrom(summary.Added))
 	prices.add(msg.ColPriceRenewed, snapshotText(summary.LastRenewal), snapshotFrom(summary.LastRenewal))
 	prices.write(b)
-
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionHistory)
-	if len(history) == 0 {
-		fmt.Fprintf(b, "<p class=\"dh-empty\">%s</p>\n\n", t.NoHistory)
-		return
-	}
-	tab := newTable(t.ColDate, t.ColEvent, t.ColKind, t.ColPrice, t.ColFrom)
-	for i := len(history) - 1; i >= 0; i-- {
-		p := history[i]
-		tab.add(mono(date(&p.At)), priceEvent(p), priceKind(p.Kind), mono(Text(Money(p.Amount, p.Currency))+vatNote(p.VAT)), provenance(p.Source))
-	}
-	tab.write(b)
 }
 
 func snapshotFrom(s *model.PriceSnapshot) string {
@@ -378,22 +368,6 @@ func priceKind(k model.PriceKind) string {
 		return text
 	}
 	return Text(string(k))
-}
-
-func priceEvent(p model.PriceSnapshot) string {
-	t := msg.Detail
-	switch p.Event {
-	case model.PriceAdded:
-		return t.EventAdded
-	case model.PriceChanged:
-		return t.EventChanged
-	case model.PriceRenewed:
-		if p.Expires != nil {
-			return fmt.Sprintf(t.EventRenewedUntil, mono(date(p.Expires)))
-		}
-		return t.EventRenewed
-	}
-	return Text(string(p.Event))
 }
 
 // writeContacts zeigt Halter, Admin- und Tech-Kontakt aus dem Kontakt-Cache.

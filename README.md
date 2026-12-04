@@ -624,7 +624,9 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   follow the sync state of each registrar, then `// needs attention` with every
   domain that is expired, due within 30 days, unlocked or has no known expiry
   date, each with a hint what to do at the registrar. Domains without a
-  finding are collapsed under `// all good`.
+  finding are collapsed under `// all good`. Last, `// recent changes`
+  lists what changed in the last 30 days (see
+  [Change history](#change-history)).
 - **Domains** (`?page=domains`): all domains with expiry date, days left,
   lock status, auto-renew, registrar status, renewal cost and the source of
   each row (`API`, `manual` or `manual, RDAP`). Its tabs lead to
@@ -710,9 +712,10 @@ by hand*):
   `clientTransferProhibited`: "The registrar blocks transfers to another
   registrar (transfer lock)."
 - **Name servers** from RDAP.
-- **Prices:** the current prices, the renewal price when the domain was
-  added and at its last renewal, and the whole
-  [price history](#price-history), newest first.
+- **Prices:** the current prices and the renewal price when the domain was
+  added and at its last renewal.
+- **History:** every recorded change, newest first, with the value before
+  and after, prices included; see [Change history](#change-history).
 - **Notes** of domains entered by hand.
 - **Contacts (RDAP):** registrant, admin and tech contact, as far as the
   registry publishes them. Most registries redact personal data; a role is
@@ -746,7 +749,8 @@ An archived domain:
 - stays on **Domains**, hidden until you choose *Show: archived*
   above the table (`?page=domains&show=archived`), marked *archived* next to
   its name;
-- keeps its data, its price history and its detail page;
+- keeps its data, its change and price history and its detail page; archiving
+  and restoring appear in its history;
 - is no longer looked up through RDAP: its last RDAP data, contacts and name
   servers stay as they are;
 - stays archived when its registrar still returns it at the next sync. The
@@ -939,6 +943,41 @@ servers only if they are listed in the IANA file, and pauses a server that
 answers `429 Too Many Requests` for as long as its `Retry-After` asks. To
 switch RDAP off, for manual domains and for filling registrar gaps, set
 `"rdap_enabled": false` in `config.json`.
+
+## Change history
+
+DomainHaven keeps track of what changes on each domain and shows it on the
+domain's detail page under `// history`, newest first, with the value before
+and after, for example "Expiry date 1 Mar 2027 → 1 Mar 2028". The overview
+lists the changes of the last 30 days under `// recent changes` (up to
+eight, without prices); the section appears only when something changed.
+
+Every sync, every domain entered by hand and every archive or restore
+records:
+
+| Change | When |
+|--------|------|
+| `added` | A record appears for the first time: a new domain at a registrar or a domain entered by hand |
+| `removed` | A registrar no longer lists the domain |
+| `changed` | A field has a new value: expiry date, registration date, transfer lock, auto-renew, status, account (a domain that moved from one account to another), notes, name servers, or contacts |
+| `archived`, `restored` | You archived or restored the domain |
+
+Prices are part of the same timeline: the entries of the
+[price history](#price-history) appear next to the other changes, with the
+amount before and after. They are stored once, in the price history.
+
+- **Values:** dates, lock and auto-renew as before and after. Name servers
+  and contacts come from the RDAP data refreshed once a week; for contacts,
+  the history names the roles that changed (registrant, admin, tech), never
+  names, e-mail addresses or other personal data, because `domains.json` is
+  served by the API.
+- **Start:** after an update, the first sync sets the start of the history
+  and records nothing, so an existing portfolio does not show a flood of
+  changes. The detail page says since when DomainHaven keeps track.
+- **Storage:** in `domains.json` under `changes`, a map from domain name to
+  its entries, and `history_since`. Unchanged values write nothing, so the
+  history stays small; it is capped at 200 entries per domain, keeping the
+  first. It stays in place when a domain disappears from a registrar.
 
 ## Price history
 
