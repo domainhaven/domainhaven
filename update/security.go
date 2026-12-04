@@ -180,8 +180,29 @@ func (c *Checker) securityStatus() SecurityStatus {
 	return out
 }
 
+// SecurityNotices liefert alle Befunde zur laufenden Version, auch die, zu
+// denen schon eine Benachrichtigung ging: die Hinweise in der Oberfläche
+// bleiben, bis sie jemand wegklickt.
+func (c *Checker) SecurityNotices() []Notice {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.notices(func(string) bool { return false })
+}
+
 // pendingNotices sind die Befunde ohne Benachrichtigung. Aufruf mit c.mu.
 func (c *Checker) pendingNotices() []Notice {
+	s := c.st.Sec
+	if s == nil {
+		return nil
+	}
+	return c.notices(func(id string) bool { return slices.Contains(s.Notified, id) })
+}
+
+// notices sind die Befunde ohne die, für die skip true liefert. Aufruf mit c.mu.
+func (c *Checker) notices(skip func(id string) bool) []Notice {
 	s := c.st.Sec
 	if s == nil {
 		return nil
@@ -189,7 +210,7 @@ func (c *Checker) pendingNotices() []Notice {
 	status := c.securityStatus()
 	var out []Notice
 	for _, a := range status.Advisories {
-		if !slices.Contains(s.Notified, a.ID) {
+		if !skip(a.ID) {
 			out = append(out, Notice{ID: a.ID, Severity: strings.ToUpper(a.Severity), Summary: a.Summary, URL: a.URL, FixedIn: a.FixedIn})
 		}
 	}
@@ -198,7 +219,7 @@ func (c *Checker) pendingNotices() []Notice {
 		fixedIn = status.Vulns.FixedIn
 	}
 	for _, f := range s.Current {
-		if (f.Severity != SeverityCritical && f.Severity != SeverityHigh) || slices.Contains(s.Notified, f.ID) {
+		if (f.Severity != SeverityCritical && f.Severity != SeverityHigh) || skip(f.ID) {
 			continue
 		}
 		if slices.ContainsFunc(out, func(n Notice) bool { return n.ID == f.ID }) {

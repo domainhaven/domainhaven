@@ -196,34 +196,8 @@ func daysLeft(expires, now time.Time) int {
 
 func (s *Service) reminder(d due) Message {
 	t := render.Notifications()
-	name := render.DisplayName(d.domain.Name)
-	var title string
-	switch {
-	case d.days == 0:
-		title = fmt.Sprintf(t.ExpiresToday, name)
-	case d.days == 1:
-		title = fmt.Sprintf(t.ExpiresTomorrow, name)
-	case d.days > 1:
-		title = fmt.Sprintf(t.ExpiresInDays, name, d.days)
-	case d.days == -1:
-		title = fmt.Sprintf(t.ExpiredYesterday, name)
-	default:
-		title = fmt.Sprintf(t.ExpiredDaysAgo, name, -d.days)
-	}
-	origin := t.FromManual
-	if d.domain.Source != model.SourceManual && d.domain.Account != "" {
-		origin = fmt.Sprintf(t.FromAccount, d.domain.Account)
-	}
-	lines := []string{fmt.Sprintf(t.ExpiryBody, d.expires.Format(t.DateLayout), origin)}
-	if d.domain.AutoRenew != nil {
-		if *d.domain.AutoRenew {
-			lines = append(lines, t.AutoRenewOn)
-		} else {
-			lines = append(lines, t.AutoRenewOff)
-		}
-	}
-	lines = append(lines, t.ExpiryHint)
-	m := Message{Title: title, Body: strings.Join(lines, " "), Priority: PriorityDefault, Tags: []string{tagExpiry}}
+	title := t.ExpiryTitle(render.DisplayName(d.domain.Name), d.days)
+	m := Message{Title: title, Body: ExpiryBody(d.domain, d.expires), Priority: PriorityDefault, Tags: []string{tagExpiry}}
 	if d.days <= urgentDays {
 		m.Priority = PriorityHigh
 	}
@@ -234,6 +208,56 @@ func (s *Service) reminder(d due) Message {
 		m.Click = s.link(page)
 	}
 	return m
+}
+
+// ExpiryBody ist der Text einer Erinnerung an den Ablauf von d am Datum
+// expires, für ntfy und die Hinweise in der Oberfläche.
+func ExpiryBody(d model.Domain, expires time.Time) string {
+	t := render.Notifications()
+	origin := t.FromManual
+	if d.Source != model.SourceManual && d.Account != "" {
+		origin = fmt.Sprintf(t.FromAccount, d.Account)
+	}
+	lines := []string{fmt.Sprintf(t.ExpiryBody, expires.Format(t.DateLayout), origin)}
+	if d.AutoRenew != nil {
+		if *d.AutoRenew {
+			lines = append(lines, t.AutoRenewOn)
+		} else {
+			lines = append(lines, t.AutoRenewOff)
+		}
+	}
+	lines = append(lines, t.ExpiryHint)
+	return strings.Join(lines, " ")
+}
+
+// SyncFailed sind Titel und Text der Meldung über den gescheiterten Sync
+// eines Kontos, für ntfy und die Hinweise in der Oberfläche. Der
+// Fehlertext selbst gehört nicht hinein: er steht auf der Kontoseite.
+func SyncFailed(st model.AccountStatus) (title, body string) {
+	t := render.Notifications()
+	name := model.RegistrarAccount{ID: st.ID, Label: st.Label}.Name()
+	at := st.LastAttempt.UTC().Format(t.DateTimeLayout)
+	return fmt.Sprintf(t.SyncFailedTitle, name), fmt.Sprintf(t.SyncFailedBody, name, st.Adapter, at)
+}
+
+// Update sind Titel und Text der Meldung über eine neue Version.
+func Update(latest, current string) (title, body string) {
+	t := render.Notifications()
+	return fmt.Sprintf(t.UpdateTitle, latest), fmt.Sprintf(t.UpdateBody, latest, current)
+}
+
+// SecurityLine ist die Zeile eines Befunds in der Sicherheitsmeldung.
+func SecurityLine(f SecurityFinding) string {
+	t := render.Notifications()
+	fix := t.SecurityNoFix
+	if f.FixedIn != "" {
+		fix = fmt.Sprintf(t.SecurityFixedIn, f.FixedIn)
+	}
+	severity := f.Severity
+	if severity == "" {
+		severity = "UNKNOWN"
+	}
+	return fmt.Sprintf(t.SecurityLine, f.ID, severity, f.Summary, fix)
 }
 
 func (s *Service) summary(list []due) Message {
@@ -286,8 +310,8 @@ func (s *Service) accounts(ctx context.Context, state *model.NotifyState, accoun
 		at := st.LastAttempt.UTC().Format(t.DateTimeLayout)
 		switch {
 		case st.Error != "" && !alerted:
-			m := Message{Title: fmt.Sprintf(t.SyncFailedTitle, name), Body: fmt.Sprintf(t.SyncFailedBody, name, st.Adapter, at),
-				Priority: PriorityHigh, Tags: []string{tagFailed}, Click: s.link(render.AccountPage(st.ID))}
+			title, body := SyncFailed(st)
+			m := Message{Title: title, Body: body, Priority: PriorityHigh, Tags: []string{tagFailed}, Click: s.link(render.AccountPage(st.ID))}
 			if err := s.send(ctx, m); err != nil {
 				s.logger().Warn("sync failure notification not sent", "account", st.ID, "err", err)
 				continue
@@ -364,9 +388,8 @@ func (s *Service) logger() *slog.Logger {
 // UpdateAvailable meldet eine neue Version von DomainHaven. Der Link führt
 // zu den Release-Notes.
 func UpdateAvailable(ctx context.Context, n Notifier, latest, current, releaseURL string) error {
-	t := render.Notifications()
-	return n.Notify(ctx, Message{Title: fmt.Sprintf(t.UpdateTitle, latest), Body: fmt.Sprintf(t.UpdateBody, latest, current),
-		Priority: PriorityLow, Tags: []string{tagUpdate}, Click: releaseURL})
+	title, body := Update(latest, current)
+	return n.Notify(ctx, Message{Title: title, Body: body, Priority: PriorityLow, Tags: []string{tagUpdate}, Click: releaseURL})
 }
 
 // SecurityFinding ist ein Befund zur laufenden Version für SecurityNotice.
@@ -380,15 +403,7 @@ func SecurityNotice(ctx context.Context, n Notifier, current string, findings []
 	t := render.Notifications()
 	lines := make([]string, 0, len(findings)+1)
 	for _, f := range findings {
-		fix := t.SecurityNoFix
-		if f.FixedIn != "" {
-			fix = fmt.Sprintf(t.SecurityFixedIn, f.FixedIn)
-		}
-		severity := f.Severity
-		if severity == "" {
-			severity = "UNKNOWN"
-		}
-		lines = append(lines, fmt.Sprintf(t.SecurityLine, f.ID, severity, f.Summary, fix))
+		lines = append(lines, SecurityLine(f))
 	}
 	lines = append(lines, t.SecurityHint)
 	return n.Notify(ctx, Message{Title: fmt.Sprintf(t.SecurityTitle, current), Body: strings.Join(lines, "\n"),

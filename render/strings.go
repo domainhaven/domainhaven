@@ -39,6 +39,7 @@ type messages struct {
 	AllFine          string
 	NoDomains        string // %s: Link-Ziel der Seite "Add domain"
 	SectionSyncs     string
+	SectionNotices   string // Hinweise oben in der Übersicht; notices.js füllt sie
 	SectionAttention string
 	SectionGood      string
 	NothingToDo      string
@@ -217,6 +218,7 @@ var enGB = messages{
 	AllFine:          "All domains are fine.",
 	NoDomains:        "No domains yet. They appear here after the first successful sync, or <a href=\"?page=%s\">add a domain by hand</a>.",
 	SectionSyncs:     "// registrars",
+	SectionNotices:   "// notices",
 	SectionAttention: "// needs attention",
 	SectionGood:      "// all good",
 	NothingToDo:      "Nothing needs a look.",
@@ -890,3 +892,58 @@ var notifyEnGB = NotifyText{
 
 // Notifications liefert die Texte der Benachrichtigungen.
 func Notifications() NotifyText { return notifyEnGB }
+
+// ExpiryTitle ist der Titel einer Erinnerung an einen Ablauf, für ntfy und
+// die Hinweise in der Oberfläche. name ist der Domainname in Unicode, days
+// sind die Resttage, negativ nach dem Ablauf.
+func (t NotifyText) ExpiryTitle(name string, days int) string {
+	switch {
+	case days == 0:
+		return fmt.Sprintf(t.ExpiresToday, name)
+	case days == 1:
+		return fmt.Sprintf(t.ExpiresTomorrow, name)
+	case days > 1:
+		return fmt.Sprintf(t.ExpiresInDays, name, days)
+	case days == -1:
+		return fmt.Sprintf(t.ExpiredYesterday, name)
+	}
+	return fmt.Sprintf(t.ExpiredDaysAgo, name, -days)
+}
+
+// NoticesText sind die Texte der Hinweise in der Oberfläche (notices.js).
+// Die API schickt sie mit jeder Antwort von /api/notices, weil der Zähler
+// in der Kopfzeile auf jeder Seite steht; Klartext, kein HTML. {n} und
+// {status} setzt das Skript ein.
+type NoticesText struct {
+	Count       string `json:"count"`    // Zähler in der Kopfzeile; {n}
+	CountOne    string `json:"countOne"` // dasselbe für genau einen Hinweis
+	CountTitle  string `json:"countTitle"`
+	Dismiss     string `json:"dismiss"`
+	DismissAll  string `json:"dismissAll"`
+	DismissHint string `json:"dismissHint"`
+	Saving      string `json:"saving"`
+	Unreachable string `json:"unreachable"`
+	Failed      string `json:"failed"`
+	// Kurzform der Stufe vor dem Titel, für Screenreader und ohne Farbe
+	LevelAlarm string `json:"levelAlarm"`
+	LevelSoon  string `json:"levelSoon"`
+	LevelInfo  string `json:"levelInfo"`
+}
+
+var noticesEnGB = NoticesText{
+	Count:       "{n} notices",
+	CountOne:    "1 notice",
+	CountTitle:  "Show the notices on the overview",
+	Dismiss:     "Dismiss",
+	DismissAll:  "Dismiss all",
+	DismissHint: "A dismissed notice comes back only when something new happens, such as the next reminder before an expiry date.",
+	Saving:      "Saving…",
+	Unreachable: "DomainHaven is not reachable. Check your connection and try again.",
+	Failed:      "The notice could not be dismissed (status {status}). The log of DomainHaven shows the reason.",
+	LevelAlarm:  "needs a look",
+	LevelSoon:   "due soon",
+	LevelInfo:   "for your information",
+}
+
+// Notices liefert die Texte der Hinweise in der Oberfläche.
+func Notices() NoticesText { return noticesEnGB }

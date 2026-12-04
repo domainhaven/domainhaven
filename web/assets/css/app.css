@@ -75,10 +75,12 @@ header {
   border-bottom: 1px solid var(--dh-bar-border);
 }
 
+/* Wird die Kopfzeile zu breit (Zähler und Hinweise), bricht sie um, statt die Seite zu verbreitern */
 .site-header {
   display: flex;
   align-items: center;
-  gap: 0 2rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 2rem;
   min-height: 3.25rem;
   font-family: var(--dh-font-mono);
   font-size: 0.9rem;
@@ -1588,5 +1590,91 @@ td:has(br) {
 }
 
 .dh-calendar-status:empty {
+  display: none;
+}
+
+/* Hinweise: Zähler in der Kopfzeile, leise; Alarmfarbe nur, wenn ein Hinweis Handlung braucht */
+.dh-header-notices {
+  flex: none;
+  color: var(--dh-bar-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.dh-header-notices::before {
+  content: "● ";
+  color: var(--dh-bar-accent);
+}
+
+.dh-header-notices:hover {
+  text-decoration: underline;
+}
+
+.dh-header-notices-alarm,
+.dh-header-notices-alarm::before {
+  color: var(--dh-bar-alarm);
+}
+
+/* Hinweise in der Übersicht: Zeilen wie unter "// needs attention" */
+.dh-notices {
+  margin-bottom: 1.5rem;
+}
+
+.dh-notice .dh-row-line {
+  align-items: center;
+}
+
+.dh-notice-title {
+  font-weight: 600;
+}
+
+.dh-mark-info {
+  color: var(--dh-text-muted);
+}
+
+.dh-notice-dismiss {
+  margin-left: auto;
+  padding: 0.2rem 0.7rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--dh-text);
+  background: transparent;
+  border: 1px solid var(--dh-border-strong);
+  border-radius: var(--dh-radius-small);
+  cursor: pointer;
+}
+
+.dh-notice-dismiss:hover {
+  background: var(--dh-surface-2);
+}
+
+.dh-notice-dismiss:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.dh-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.6rem 0 0;
+}
+
+.dh-notice-actions .dh-notice-dismiss {
+  margin-left: 0;
+}
+
+.dh-notice-hint,
+.dh-notice-status {
+  color: var(--dh-text-muted);
+  font-size: 0.9rem;
+}
+
+.dh-notice-status {
+  margin: 0.4rem 0 0;
+}
+
+.dh-notice-status:empty {
   display: none;
 }

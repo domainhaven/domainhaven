@@ -46,6 +46,21 @@ func (m Mode) AllowsPlainHTTP() bool { return m.Dev() }
 // auch ohne Anmeldung (DOMAINHAVEN_AUTH=none) zeigt.
 func (m Mode) ShowsVersionWithoutSignIn() bool { return m.Dev() }
 
+// ShowsInstanceDetails meldet, ob die Oberfläche Angaben über die Instanz
+// selbst zeigt: Version und Commit, Hinweise auf Updates und
+// Sicherheitsmeldungen. Mit Anmeldung immer; ohne Anmeldung
+// (DOMAINHAVEN_AUTH=none) nur in dev, denn in prod sähe sonst jeder, der die
+// Adresse erreicht, welche Version läuft und welche Schwächen sie hat. Das
+// ist die eine Stelle für diese Entscheidung; Fußleiste und Hinweise fragen
+// sie.
+func ShowsInstanceDetails(auth AuthMode, mode Mode) bool {
+	return auth != AuthNone || mode.ShowsVersionWithoutSignIn()
+}
+
+// ShowsInstanceDetails ist ShowsInstanceDetails mit Anmeldung und Umgebung
+// dieser Konfiguration.
+func (c Config) ShowsInstanceDetails() bool { return ShowsInstanceDetails(c.Auth, c.Mode) }
+
 // DetailedErrors meldet, ob Antworten mit Status 500 den Grund nennen. In
 // prod steht er nur im Log.
 func (m Mode) DetailedErrors() bool { return m.Dev() }

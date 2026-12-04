@@ -251,7 +251,7 @@ func TestFooterHasNoSecurityNotices(t *testing.T) {
 // noSignInPaths sind die Antworten, die ohne Anmeldung (DOMAINHAVEN_AUTH=none)
 // jeder bekommt, der die Adresse erreicht.
 var noSignInPaths = []string{"/", "/index.html", "/footer.md", "/header.md", "/menu.json", "/pages/overview.md",
-	"/pages/dashboard.md", "/api/domains", "/api/accounts", "/healthz", "/does-not-exist"}
+	"/pages/dashboard.md", "/api/domains", "/api/accounts", "/api/notices", "/healthz", "/does-not-exist"}
 
 func TestNoVersionWithoutSignIn(t *testing.T) {
 	// Arrange

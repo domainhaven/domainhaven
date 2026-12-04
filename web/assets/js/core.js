@@ -412,6 +412,100 @@
 		return url.replace(/^https?:/, 'webcal:');
 	}
 
+	// --- Hinweise (Übersicht und Kopfzeile) ---
+
+	var NOTICE_LEVELS = {
+		alarm: { role: 'problem', glyph: '✕', text: 'levelAlarm' },
+		soon: { role: 'soon', glyph: '▲', text: 'levelSoon' },
+		info: { role: 'info', glyph: 'i', text: 'levelInfo' },
+	};
+
+	function hasLevel(level) {
+		return Object.prototype.hasOwnProperty.call(NOTICE_LEVELS, level);
+	}
+
+	var NOTICE_PAGE_LINK = /^\?page=[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$/;
+
+	// Nur Seiten der Oberfläche und https-Adressen; alles andere fällt weg
+	function noticeLink(link) {
+		if (typeof link !== 'string') {
+			return '';
+		}
+		if (NOTICE_PAGE_LINK.test(link)) {
+			return link;
+		}
+		var url;
+		try {
+			url = new URL(link);
+		} catch (e) {
+			return '';
+		}
+		return url.protocol === 'https:' ? url.href : '';
+	}
+
+	function isExternalLink(link) {
+		return link.indexOf('https:') === 0;
+	}
+
+	// Antwort von GET /api/notices oder POST /api/notices/dismiss; Einträge
+	// ohne Kennung oder Titel fallen weg, eine unbekannte Stufe gilt als
+	// info. null, wenn die Antwort nicht die erwartete Form hat.
+	function parseNotices(data) {
+		if (!data || typeof data !== 'object' || !Array.isArray(data.notices)) {
+			return null;
+		}
+		var texts = data.texts && typeof data.texts === 'object' ? data.texts : {};
+		var list = [];
+		data.notices.forEach(function (n) {
+			if (!n || typeof n.id !== 'string' || !n.id || typeof n.title !== 'string' || !n.title) {
+				return;
+			}
+			list.push({
+				id: n.id,
+				level: hasLevel(n.level) ? n.level : 'info',
+				title: n.title,
+				body: typeof n.body === 'string' ? n.body : '',
+				link: noticeLink(n.link),
+			});
+		});
+		return { notices: list, texts: texts };
+	}
+
+	// Rolle, Zeichen und Wort einer Stufe
+	function noticeMark(texts, level) {
+		var l = NOTICE_LEVELS[hasLevel(level) ? level : 'info'];
+		return { role: l.role, glyph: l.glyph, text: translate(texts, l.text) };
+	}
+
+	// Klassen der Zeile: Farbe am Rand nur für das, was Handlung braucht
+	function noticeRowClass(level) {
+		var role = NOTICE_LEVELS[hasLevel(level) ? level : 'info'].role;
+		return role === 'info' ? 'dh-row dh-notice' : 'dh-row dh-row-' + role + ' dh-notice';
+	}
+
+	// Text des Zählers in der Kopfzeile; leer ohne Hinweise
+	function noticeCount(texts, n) {
+		if (!n) {
+			return '';
+		}
+		return n === 1 ? translate(texts, 'countOne') : translate(texts, 'count', { n: n });
+	}
+
+	// Der Zähler nimmt die Alarmfarbe nur, wenn ein Hinweis Handlung braucht
+	function noticesNeedAction(list) {
+		return list.some(function (n) {
+			return n.level !== 'info';
+		});
+	}
+
+	function dismissBody(ids) {
+		return JSON.stringify({ ids: ids });
+	}
+
+	function noticeError(texts, res) {
+		return res.data && res.data.error ? res.data.error : translate(texts, 'failed', { status: res.status });
+	}
+
 	// "/" springt in die Suche, außer beim Tippen in ein Feld
 	function isSearchShortcut(event) {
 		if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
@@ -660,6 +754,17 @@
 			archivePath: archivePath,
 			archiveLabel: archiveLabel,
 			archiveError: archiveError,
+		},
+		notices: {
+			noticeLink: noticeLink,
+			isExternalLink: isExternalLink,
+			parseNotices: parseNotices,
+			noticeMark: noticeMark,
+			noticeRowClass: noticeRowClass,
+			noticeCount: noticeCount,
+			noticesNeedAction: noticesNeedAction,
+			dismissBody: dismissBody,
+			noticeError: noticeError,
 		},
 		calendar: {
 			parseCalendarTexts: parseCalendarTexts,

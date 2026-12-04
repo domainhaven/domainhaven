@@ -135,3 +135,25 @@ func TestModeIsReserved(t *testing.T) {
 		t.Fatalf("%s is not in ReservedEnv", EnvMode)
 	}
 }
+
+func TestShowsInstanceDetails(t *testing.T) {
+	cases := []struct {
+		auth AuthMode
+		mode Mode
+		want bool
+	}{
+		{AuthBasic, ModeProd, true},
+		{AuthBasic, ModeDev, true},
+		{AuthNone, ModeProd, false},
+		{AuthNone, ModeDev, true},
+	}
+	for _, c := range cases {
+		// Act
+		got := Config{Auth: c.auth, Mode: c.mode}.ShowsInstanceDetails()
+
+		// Assert
+		if got != c.want || ShowsInstanceDetails(c.auth, c.mode) != c.want {
+			t.Errorf("auth=%s env=%s: ShowsInstanceDetails = %v, want %v", c.auth, c.mode, got, c.want)
+		}
+	}
+}
