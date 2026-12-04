@@ -8,6 +8,7 @@ number.
 merged pull requests ──► milestone v0.1.0 ──► git tag v0.1.0 ──► release.yml:
                                                                   image 0.1.0, 0.1, latest
                                                                   GitHub release, milestone closed
+                                                                  vulnerabilities.json at the release
 
 code changes on main ──► nightly.yml (once a night) ──► image nightly
 ```
@@ -137,7 +138,10 @@ the commit it was built from, a build from source `dev`. The footer of the
 UI shows the same (`DomainHaven 0.1.0 · 1a2b3c4`). Only release images check
 once a day whether a newer release exists and then show
 `Update available: X.Y.Z`; nightly and source builds do not check (see
-[Version and update check](architecture.md#version-and-update-check)).
+[Version and update check](architecture.md#version-and-update-check)). The
+same check shows published security advisories and the
+[known vulnerabilities](#known-vulnerabilities-vulnerabilitiesjson) of the
+running release.
 
 Until `v0.1.0` is released, only `nightly` is published. Images built from
 `main` before releases were introduced keep their commit tags, but they are
@@ -155,6 +159,75 @@ cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
   --certificate-identity-regexp '^https://github.com/domainhaven/domainhaven/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+## Known vulnerabilities (vulnerabilities.json)
+
+Every release carries an asset `vulnerabilities.json`: the known
+vulnerabilities in its image, so that a running instance can show them in
+its footer (see [Version and updates](../README.md#version-and-updates)).
+It is for transparency; the Trivy gate above still decides whether an image
+is published.
+
+- **Release:** after the GitHub release exists, the job *Attach
+  vulnerabilities.json* of [`release.yml`](../.github/workflows/release.yml)
+  pulls the published image by digest, scans it and uploads the file.
+- **Weekly:** the job *Re-scan released images* of
+  [`security.yml`](../.github/workflows/security.yml) scans the images of the
+  last three releases (pre-releases excluded) again with a fresh vulnerability
+  database. It replaces the file only when the findings changed, so new CVEs
+  reach instances without a new release or a code change.
+- **Scanners:** Trivy on the whole image (base image packages and the Go
+  binary, every severity, with or without a fix) and govulncheck on the
+  binary taken from the image (only code that the binary calls). A
+  vulnerability both report in the same module is one finding with both
+  sources.
+- **Locally:** `REPORT_IMAGE=… REPORT_VERSION=… scripts/check.sh report`
+  writes the same file to `.vulnreport/` (see [Checks](checks.md)).
+- **Nightly images** get no file: `nightly` moves every night, and its Trivy
+  gate runs before each push. Instances running `nightly` show no notice.
+
+The file, schema version 1:
+
+```json
+{
+  "schema_version": 1,
+  "version": "0.1.0",
+  "image": "ghcr.io/domainhaven/domainhaven",
+  "digest": "sha256:…",
+  "generated_at": "2026-12-07T05:31:12Z",
+  "tools": { "govulncheck": "v1.10.0", "trivy": "0.77.0" },
+  "findings": [
+    {
+      "id": "CVE-2026-2222",
+      "aliases": ["GO-2026-0001"],
+      "severity": "HIGH",
+      "package": "stdlib",
+      "installed_version": "v1.27.1",
+      "fixed_version": "1.27.3",
+      "sources": ["govulncheck", "trivy"],
+      "url": "https://avd.aquasec.com/nvd/cve-2026-2222"
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `schema_version` | `1`. A change to the format gets a new number; instances read only the number they know and otherwise show nothing. |
+| `version` | the scanned version without `v` |
+| `image`, `digest` | the scanned image and its digest (the index over all platforms; the scan itself uses `linux/amd64`) |
+| `generated_at` | when the list last changed (UTC); a weekly scan with the same result keeps it |
+| `tools` | scanners and their versions |
+| `findings` | sorted by severity, then `id`; an empty list when nothing is known |
+| `findings[].id`, `aliases` | `CVE-…`, `GHSA-…` or `GO-…`, and other names of the same vulnerability |
+| `findings[].severity` | `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `UNKNOWN` (govulncheck findings that Trivy does not rate) |
+| `findings[].package` | package or Go module (`stdlib` for Go itself) |
+| `findings[].installed_version`, `fixed_version` | version in the image and the first version of that package with the fix; `fixed_version` is empty while there is none |
+| `findings[].sources` | `trivy`, `govulncheck` or both |
+| `findings[].url` | details, when the scanner names a page |
+
+An instance counts every finding except `LOW` and says *fixed in X.Y.Z*
+when the newest release's file no longer lists it.
 
 ## Nightly image
 

@@ -273,7 +273,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
 | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders, or `none` |
-| `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version (see [Version and updates](#version-and-updates)) |
+| `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version and for security notices (see [Version and updates](#version-and-updates)) |
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
@@ -778,6 +778,10 @@ invalid value stops `serve` and `sync` at start with the reason.
 - **New version:** "DomainHaven 0.2.0 is available" at low priority, linked
   to the release notes, once per version, from the daily
   [update check](#version-and-updates) of a release image.
+- **Security notice:** "Security notice for DomainHaven 0.1.0" at high
+  priority when an advisory or a `HIGH` or `CRITICAL` vulnerability for the
+  running version appears, once per advisory or vulnerability, from the same
+  daily check.
 
 What was sent is kept in `notifications.json` in the data directory. A
 message that could not be sent is tried again at the next sync.
@@ -891,26 +895,60 @@ is one, the footer adds `Update available: 0.2.0`, linked to the release
 notes, and, if [notifications](#notifications) are on, ntfy gets one message
 per new version. When DomainHaven is up to date, the footer stays as it is.
 
+The same daily check also looks for known security problems of the version
+that runs, from two public sources:
+
+- **Security advisories** published in the DomainHaven repository. If one
+  covers the running version, the footer shows
+  `Security update available: fixed in 0.1.2`, or
+  `Security advisory for this version: no fix released yet` while no release
+  has the fix. The line links to the advisory.
+- **`vulnerabilities.json`** attached to the running version's release: the
+  known vulnerabilities in its image (base image and Go binary), found by
+  Trivy and govulncheck and renewed weekly (see
+  [Releases](docs/releases.md#known-vulnerabilities-vulnerabilitiesjson)).
+  If it lists any, the footer shows for example
+  `2 known vulnerabilities (1 high) – fixed in 0.1.1` when the newest release
+  no longer has them, or `– no fix released yet`. The count links to the
+  release with the list. Findings rated `LOW` stay in the file only.
+
+These lines use the alarm colour and say in words what they mean. When
+nothing is known, the footer stays plain. With
+[notifications](#notifications) on, ntfy gets one message per advisory and
+per `HIGH` or `CRITICAL` vulnerability.
+
 For this, DomainHaven contacts `api.github.com` once a day:
 
-- It sends one HTTPS `GET` to
-  `https://api.github.com/repos/domainhaven/domainhaven/releases/latest`,
-  without sign-in and without cookies. The headers name the program and its
-  version (`User-Agent: domainhaven/0.1.0 (+https://github.com/domainhaven/domainhaven)`)
+- It sends HTTPS `GET` requests, without sign-in and without cookies, to
+  - `https://api.github.com/repos/domainhaven/domainhaven/releases/latest`,
+  - `https://api.github.com/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100`,
+  - `https://api.github.com/repos/domainhaven/domainhaven/releases/tags/v0.1.0`
+    (its own version; skipped when it is the newest release), and
+  - `https://api.github.com/repos/domainhaven/domainhaven/releases/assets/<id>`
+    for `vulnerabilities.json` of its own and of the newest release, only
+    when that file changed. GitHub serves the file from
+    `release-assets.githubusercontent.com` (formerly
+    `objects.githubusercontent.com`); these are the only other hosts allowed.
+
+  The headers name the program and its version
+  (`User-Agent: domainhaven/0.1.0 (+https://github.com/domainhaven/domainhaven)`)
   and repeat the `ETag` of the last answer, so an unchanged answer costs
   nothing. Nothing about your domains, accounts or settings is sent; GitHub
   sees the IP address the request comes from, as with any connection.
-- It keeps the answer in `/data/cache/update-check.json`, so restarts do not
+- It keeps the answers in `/data/cache/update-check.json`, so restarts do not
   ask again. After a failure it waits an hour before the next try.
 - Nightly and source builds do not check: they sit between two releases, so
-  the latest release says nothing about them. Their footer shows the build
-  label and commit only.
+  neither the latest release nor a release's list of vulnerabilities says
+  anything about them. Their footer shows the build label and commit only.
+  The nightly image is scanned with Trivy before it is published instead (see
+  [Checks](docs/checks.md)).
 - If GitHub cannot be reached, the log notes it once at `WARN` (later
-  failures at `DEBUG`), and the footer shows the version without a hint.
+  failures at `DEBUG`), and the footer shows the version and what it knew
+  from the last successful check.
 
 To switch the check off, set `DOMAINHAVEN_UPDATE_CHECK=false` (or
-`"update_check": false` in `config.json`); the footer then shows the version
-only.
+`"update_check": false` in `config.json`); this also stops the security
+notices, and the footer then shows the version only.
 
 ## Preview with sample data
 

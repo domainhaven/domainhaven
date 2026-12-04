@@ -9,6 +9,9 @@ name: Release
 #   3. GitHub-Release mit Notizen aus Tag-Nachricht, Meilenstein, generierten
 #      Notizen (.github/release.yml) und Commit-Liste; danach wird der
 #      Meilenstein geschlossen (nicht bei Vorabversionen).
+#   4. vulnerabilities.json am Release: Funde von Trivy (Image samt Basis und
+#      Go-Binary) und govulncheck im veröffentlichten Image; security.yml
+#      erneuert die Datei wöchentlich (docs/releases.md).
 on:
   push:
     tags: ["v*"]
@@ -62,6 +65,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [test, js-test]
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -274,3 +280,32 @@ jobs:
           fi
           gh api -X PATCH "repos/$GH_REPO/milestones/$MILESTONE" -f state=closed >/dev/null
           echo "Closed milestone $TAG."
+
+  vulnerabilities:
+    name: Attach vulnerabilities.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Erst wenn das Release existiert, gibt es etwas zum Anhängen
+    needs: [image, release]
+    permissions:
+      contents: write # Asset am Release hochladen
+      packages: read # Image aus GHCR holen
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.image.outputs.version }}
+      DIGEST: ${{ needs.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan the released image
+        run: REPORT_IMAGE="$IMAGE@$DIGEST" REPORT_VERSION="$VERSION" scripts/check.sh report
+      - name: Upload
+        run: gh release upload "$TAG" .vulnreport/vulnerabilities.json --clobber

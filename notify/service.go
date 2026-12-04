@@ -43,6 +43,7 @@ const (
 	tagRecovered = "white_check_mark"
 	tagTest      = "bell"
 	tagUpdate    = "package"
+	tagSecurity  = "shield"
 )
 
 // Service wertet nach jedem Sync den Bestand aus und verschickt fällige
@@ -366,4 +367,30 @@ func UpdateAvailable(ctx context.Context, n Notifier, latest, current, releaseUR
 	t := render.Notifications()
 	return n.Notify(ctx, Message{Title: fmt.Sprintf(t.UpdateTitle, latest), Body: fmt.Sprintf(t.UpdateBody, latest, current),
 		Priority: PriorityLow, Tags: []string{tagUpdate}, Click: releaseURL})
+}
+
+// SecurityFinding ist ein Befund zur laufenden Version für SecurityNotice.
+type SecurityFinding struct {
+	ID, Severity, Summary, FixedIn string
+}
+
+// SecurityNotice meldet neue Sicherheitsmeldungen oder schwere Funde zur
+// laufenden Version, alle in einer Nachricht. click führt zu den Details.
+func SecurityNotice(ctx context.Context, n Notifier, current string, findings []SecurityFinding, click string) error {
+	t := render.Notifications()
+	lines := make([]string, 0, len(findings)+1)
+	for _, f := range findings {
+		fix := t.SecurityNoFix
+		if f.FixedIn != "" {
+			fix = fmt.Sprintf(t.SecurityFixedIn, f.FixedIn)
+		}
+		severity := f.Severity
+		if severity == "" {
+			severity = "UNKNOWN"
+		}
+		lines = append(lines, fmt.Sprintf(t.SecurityLine, f.ID, severity, f.Summary, fix))
+	}
+	lines = append(lines, t.SecurityHint)
+	return n.Notify(ctx, Message{Title: fmt.Sprintf(t.SecurityTitle, current), Body: strings.Join(lines, "\n"),
+		Priority: PriorityHigh, Tags: []string{tagSecurity}, Click: click})
 }

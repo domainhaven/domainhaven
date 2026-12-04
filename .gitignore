@@ -24,3 +24,6 @@ secrets/
 
 # Files the Claude desktop app drops into the project
 Claude outputs/
+
+# Scan output of scripts/check.sh report
+/.vulnreport/

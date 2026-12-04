@@ -639,8 +639,8 @@ loads `footer.md` once per page. `render.Footer` writes the lines from a
 release) and the short commit linked to the commit on GitHub (when known).
 All values are escaped. A newer release adds the line
 `Update available: <version>` in the accent colour of the bar; an up-to-date
-release stays plain. Further notices (such as a security notice) get their
-own field in `FooterInfo` and their own line.
+release stays plain. Security notices have their own fields in `FooterInfo`
+(`Advisories`, `Vulns`) and their own lines (see *Security notices* below).
 
 **Check.** `update.Checker` exists only for release builds with
 `DOMAINHAVEN_UPDATE_CHECK` on (default). It runs next to the scheduler:
@@ -672,6 +672,52 @@ useful; their footer shows the label and commit only.
 **Notification.** With ntfy on, `OnNew` sends "DomainHaven X.Y.Z is
 available" at low priority, linked to the release notes, once per version.
 A failed send is tried again at the next check.
+
+**Security notices.** With `SecurityCheck` on (always for release builds,
+behind the same `DOMAINHAVEN_UPDATE_CHECK` switch), each check also runs
+`checkSecurity` after `releases/latest`:
+
+- `GET /repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100`
+  with its own `ETag`. This is the repository's public advisory list and
+  works without a token; code-scanning results are not public and are not
+  used. Withdrawn advisories and IDs that are not `GHSA-xxxx-xxxx-xxxx` are
+  skipped. An advisory counts when the running version matches one of its
+  `vulnerable_version_range` values (comma-separated `>=`, `>`, `<=`, `<`,
+  `=` conditions, parsed with `update.InRange`); a range the parser does not
+  understand is logged and skipped. Its fix is the lowest
+  `patched_versions` entry above the running version, shown as *fixed in*
+  only once that version is the latest release or older. The link is built
+  from the ID, never taken from the answer.
+- `vulnerabilities.json` (schema in
+  [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)) of the
+  running version: its asset ID comes from `releases/latest` when the running
+  version is the latest, otherwise from `GET /releases/tags/v<version>` with
+  its own `ETag`. The file is downloaded through
+  `GET /releases/assets/<id>` with `Accept: application/octet-stream`; GitHub
+  redirects to `release-assets.githubusercontent.com`, so the HTTP client
+  of the check allows that host and `objects.githubusercontent.com` besides
+  `api.github.com`. It is downloaded again only when the asset ID changes
+  (the weekly re-scan uploads a new asset only when findings changed).
+- the file of the newest release, when it is newer: a finding of the running
+  version that is missing there counts as fixed in that release.
+- the state lives in the `security` object of `update-check.json`, tagged
+  with the version it belongs to. After an upgrade it starts afresh, and the
+  `ETag` of `releases/latest` is dropped once so that the asset IDs come
+  again.
+- `Checker.Security()` returns the advisories and a summary (count, critical,
+  high, fixed in); `LOW` findings are not counted. `render.Footer` adds one
+  `footer-alert` line per advisory and one for the findings, in the bar's
+  alarm colour, with text that says the same without colour. Nothing known,
+  nothing shown.
+- a failed request keeps the last known state and is logged at `WARN`; the
+  next try is at the next daily check.
+- `OnSecurity` sends one ntfy message at high priority with every new
+  advisory and every new `HIGH` or `CRITICAL` finding, once per ID (kept in
+  the cache file); a failed send is tried again at the next check.
+
+Nightly and dev builds have no checker and therefore no security notice:
+`nightly` has no release and no `vulnerabilities.json`, and its Trivy gate
+runs before every push.
 
 ### Registrar access
 
@@ -817,7 +863,7 @@ Everything lives in the `/data` volume:
 | `/data/contacts.json` | Cache of contacts and name servers from RDAP per domain, refreshed weekly; can be deleted at any time (see [Detail pages and contacts](#detail-pages-and-contacts)) |
 | `/data/notifications.json` | Which notifications were sent: reminder days per domain and expiry date, accounts whose sync failure was reported; written only with notifications on, can be deleted (reminders that are due then come once more) |
 | `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
-| `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; `update-check.json`, the result of the last update check (release images only); can be deleted at any time |
+| `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; `update-check.json`, the result of the last update and security check (release images only); can be deleted at any time |
 
 Configuration is JSON so that DomainHaven can read it with the standard
 library alone. `domains.json` carries a `schema_version` so that later
@@ -1009,7 +1055,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
 | `ntfy_tags` | `DOMAINHAVEN_NTFY_TAGS` | none; comma-separated |
 | `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off |
-| `update_check` | `DOMAINHAVEN_UPDATE_CHECK` | `true`; `false` stops the daily check for a newer release (release images only, see [Version and update check](#version-and-update-check)) |
+| `update_check` | `DOMAINHAVEN_UPDATE_CHECK` | `true`; `false` stops the daily check for a newer release and for security notices (release images only, see [Version and update check](#version-and-update-check)) |
 | `accounts` | – | none |
 
 The data directory is set with `serve -data-dir`, `DOMAINHAVEN_DATA_DIR` or

@@ -1313,7 +1313,8 @@ footer {
 }
 
 .footer-build,
-.footer-update {
+.footer-update,
+.footer-alert {
   margin: 0;
 }
 
@@ -1339,6 +1340,16 @@ footer {
 }
 
 .site-footer .footer-update a {
+  text-decoration: underline;
+}
+
+/* Sicherheitshinweis: Alarmfarbe; der Text sagt es auch ohne Farbe */
+.footer-alert,
+.site-footer .footer-alert a {
+  color: var(--dh-bar-alarm);
+}
+
+.site-footer .footer-alert a {
   text-decoration: underline;
 }
 

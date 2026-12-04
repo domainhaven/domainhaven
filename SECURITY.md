@@ -34,3 +34,8 @@ CodeQL), the race detector, `govulncheck`, a Trivy scan of the container
 image and the `Dockerfile`, and an audit of the workflows (actionlint,
 zizmor). The scans repeat weekly, and no image is published with a fixable
 critical or high vulnerability. Details: [Checks](docs/checks.md).
+
+Every release carries `vulnerabilities.json`, the list of known
+vulnerabilities in its image, renewed weekly. Published advisories and that
+list show up in the footer of a running release (see
+[Version and updates](README.md#version-and-updates)).

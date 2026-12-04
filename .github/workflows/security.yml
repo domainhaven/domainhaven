@@ -6,6 +6,9 @@ name: Security
 # den Go-Code (govulncheck). In Pull Requests und auf main laufen dieselben
 # Prüfungen in ci.yml; nightly.yml und release.yml wiederholen Trivy als
 # Gate vor jedem Push ins Registry.
+# Der Job releases scannt die Images der letzten drei Releases neu und
+# ersetzt deren vulnerabilities.json, wenn sich die Funde geändert haben:
+# Instanzen sehen neue CVEs ihrer Version ohne neues Release.
 #
 # Lokal: scripts/check.sh workflows image vuln
 on:
@@ -71,3 +74,45 @@ jobs:
           persist-credentials: false
       - name: govulncheck
         run: scripts/check.sh vuln
+
+  releases:
+    name: Re-scan released images (vulnerabilities.json)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # vulnerabilities.json an den Releases ersetzen
+      packages: read # Images aus GHCR holen
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ghcr.io/domainhaven/domainhaven
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Re-scan the latest releases
+        run: |
+          tags=$(gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName')
+          if [ -z "$tags" ]; then
+            echo "No release yet - nothing to scan."
+            exit 0
+          fi
+          for tag in $tags; do
+            version=${tag#v}
+            rm -f previous.json vulnerabilities.json
+            gh release download "$tag" --pattern vulnerabilities.json --output previous.json || true
+            REPORT_IMAGE="$IMAGE:$version" REPORT_VERSION="$version" \
+              REPORT_PREVIOUS=previous.json REPORT_OUT=vulnerabilities.json \
+              scripts/check.sh report
+            if [ -f previous.json ] && cmp -s previous.json vulnerabilities.json; then
+              echo "$tag: findings unchanged."
+              continue
+            fi
+            gh release upload "$tag" vulnerabilities.json --clobber
+            echo "$tag: vulnerabilities.json replaced."
+          done
