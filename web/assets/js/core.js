@@ -382,6 +382,36 @@
 		return res.data && res.data.error ? res.data.error : translate(texts, 'failed', { status: res.status });
 	}
 
+	// --- Kalender-Abo (Fristen-Seite) ---
+
+	var CALENDAR_PATH = /^calendar\.ics\?token=[A-Za-z0-9_-]{1,128}$/;
+
+	// Texte aus data-dh-calendar; ungültiges JSON ergibt keine Texte, dann
+	// stehen die Schlüssel da
+	function parseCalendarTexts(json) {
+		var data;
+		try {
+			data = JSON.parse(json);
+		} catch (e) {
+			return {};
+		}
+		return data && typeof data === 'object' ? data : {};
+	}
+
+	// Volle Adresse des Feeds aus der Antwort von GET /api/calendar, relativ
+	// zur Oberfläche; null, wenn die Antwort nicht die erwartete Form hat
+	function calendarUrl(data, loc) {
+		if (!data || typeof data.path !== 'string' || !CALENDAR_PATH.test(data.path)) {
+			return null;
+		}
+		return apiUrl(data.path, loc);
+	}
+
+	// webcal:// öffnet die Kalender-App mit dem Abo statt der Datei im Browser
+	function webcalUrl(url) {
+		return url.replace(/^https?:/, 'webcal:');
+	}
+
 	// "/" springt in die Suche, außer beim Tippen in ein Feld
 	function isSearchShortcut(event) {
 		if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
@@ -630,6 +660,11 @@
 			archivePath: archivePath,
 			archiveLabel: archiveLabel,
 			archiveError: archiveError,
+		},
+		calendar: {
+			parseCalendarTexts: parseCalendarTexts,
+			calendarUrl: calendarUrl,
+			webcalUrl: webcalUrl,
 		},
 		lookup: {
 			formValue: formValue,

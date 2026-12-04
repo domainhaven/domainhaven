@@ -56,7 +56,7 @@ configured ntfy server only.
 
 ## Components
 
-DomainHaven is one Go binary, `domainhaven`, with five subcommands:
+DomainHaven is one Go binary, `domainhaven`, with six subcommands:
 
 | Subcommand | Purpose |
 |------------|---------|
@@ -64,6 +64,7 @@ DomainHaven is one Go binary, `domainhaven`, with five subcommands:
 | `sync` | Runs one sync of all accounts and exits. Useful for testing and for manual runs. |
 | `healthcheck` | Calls `/healthz` of the local server and exits with `0` or `1`. The container health check uses it, since the image has no shell or `curl`. |
 | `notify-test` | Sends a test message to the configured ntfy topic and exits with `0` or `1` (see [Notifications](#notifications)). |
+| `calendar-reset` | Replaces the key of the calendar subscription link; the old link stops working at once (see [Calendar feed](#calendar-feed)). It does not print the new link. |
 | `version` | Prints version, commit and build date. |
 
 `serve` contains:
@@ -475,7 +476,7 @@ address state of the domain list (`domain-list.js`; the chosen view is also
 kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a
 browser without storage keeps it for the page only), the rules of the account form
 (`registrars.js`), the texts of the lookup (`add-domain.js`) and the archive
-button (`archive.js`). The page
+button (`archive.js`) and the check of the calendar link (`calendar.js`). The page
 scripts read and change the page and call these functions. `core.js` is a
 classic script, loaded before the page scripts, that sets
 `window.DomainHavenCore`; under Node.js the same file exports the functions.
@@ -624,6 +625,80 @@ current configuration and prints the result. A subcommand instead of a
 button in the UI: it runs in the container with `docker exec`, shows the
 error where it was started and needs no new API endpoint.
 
+### Calendar feed
+
+`GET /calendar.ics` serves the expiry dates as an iCalendar feed (RFC 5545,
+`text/calendar; charset=utf-8`, `Cache-Control: no-store`), written by hand
+with the standard library in `calendar/`:
+
+- **Calendar:** `VERSION:2.0`, `PRODID:-//DomainHaven//Expiry dates//EN`
+  (no version number), `CALSCALE:GREGORIAN`, `METHOD:PUBLISH`, a name and
+  description (`NAME`, `X-WR-CALNAME`, `X-WR-CALDESC`), and a refresh
+  suggestion of six hours (`REFRESH-INTERVAL` from RFC 7986 and
+  `X-PUBLISHED-TTL`).
+- **Events:** one `VEVENT` per domain name with a known expiry date that is
+  not archived; with several records of one name, the earliest expiry
+  counts, as for the ntfy reminders. All-day: `DTSTART;VALUE=DATE` is the
+  expiry date in UTC, `DTEND` the day after. `UID` is
+  `expiry-<punycode name>@domainhaven` and stays the same when the date
+  changes, so calendar apps move the event instead of adding a second one.
+  `DTSTAMP` is the time of the request. `SUMMARY` shows the name in Unicode;
+  `DESCRIPTION` is the text of the ntfy reminder (`render.NotifyText`);
+  `URL` links the detail page when `base_url` is set; `TRANSP:TRANSPARENT`
+  keeps the day free. Events are sorted by date and name, so the feed is the
+  same for the same portfolio.
+- **Reminders:** one `VALARM` (`ACTION:DISPLAY`) per day of `notify_days`
+  (`notify.DefaultDays` without the setting, none with `none`). The trigger
+  is relative to the start of the event at midnight and lands at 09:00 the
+  given number of days before: 30 days is `-P29DT15H`, 0 days `PT9H`.
+- **Format:** lines end in CRLF and are folded after 75 octets without
+  splitting a UTF-8 character; `TEXT` values escape `\`, `;`, `,` and line
+  breaks and drop other control characters.
+
+```
+calendar app --GET /calendar.ics?token=…--> httpapi.calendarFeed --CheckToken--> calendar.Tokens (calendar.json)
+                                                  |
+                                                  +--Feed--> calendar.Service --Load--> store.Store (domains.json)
+```
+
+Figure 3: The feed checks the key from the link, or falls back to the
+sign-in of the UI, and builds the calendar from `domains.json` at every
+request.
+
+**Access.** Calendar apps handle Basic Auth poorly, so the subscription link
+carries a key in the query string: 32 bytes from `crypto/rand`, base64url
+encoded, stored in `calendar.json` (mode `0600`, atomic write). The key sits
+in the query and not in the path because the access log writes the path but
+never the query. `calendar.Tokens` compares SHA-256 values of the stored and
+the given key with `subtle.ConstantTimeCompare`, so neither the content nor
+the length leaks through timing. The file is read at every check, so a new
+key from `domainhaven calendar-reset` applies at once in a running server.
+
+| Request | `basic` | `none` |
+|---------|---------|--------|
+| valid key | feed | feed |
+| no key | Basic Auth as for the UI (`401` with challenge) | feed |
+| wrong key | feed with valid Basic Auth credentials, otherwise `403` without challenge and `calendar token rejected` at `WARN` | feed |
+
+A wrong key gets `403` without `WWW-Authenticate`, so the calendar app does
+not ask for a password where the link itself is outdated.
+
+**The link in the UI.** The key never goes into the generated pages in
+`/data/pages`. `deadlines.md` has an empty `data-dh-calendar` element with
+the texts from `render/strings.go`; `calendar.js` fetches
+`GET /api/calendar` (behind the sign-in; it creates the key on first use),
+checks the answer with `core.calendar.calendarUrl` (only
+`calendar.ics?token=` and base64url characters), resolves it against the
+address of the page, so it also works under a path behind a reverse proxy,
+and shows it in a text field with *Copy link*, *Open in calendar app*
+(`webcal://`) and *Create new link* (`POST /api/calendar/reset` after a
+confirmation; refused from foreign origins like every `POST`).
+
+**New key.** `POST /api/calendar/reset` and `domainhaven calendar-reset`
+both call `calendar.Service.ResetToken`, which writes a new key and emits
+the audit event `calendar.link_renewed` without it. The subcommand prints
+no link, because its output can end up in a log.
+
 ### Version and update check
 
 The build information (`-X main.version`, `main.commit`, `main.date`) is read
@@ -760,6 +835,7 @@ their own.
 | `secret/` | Secret interface and the environment variable backend |
 | `store/` | Storage interfaces and JSON file implementations with atomic writes (`domains.json`, `contacts.json`, `notifications.json`) |
 | `notify/` | `Notifier` interface, the ntfy implementation and the `Service` that turns a synced dataset into expiry reminders and sync failure messages |
+| `calendar/` | Calendar feed (RFC 5545 writer with line folding and escaping), the key of the subscription link in `calendar.json`, and the `Service` behind the HTTP routes |
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
 | `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
@@ -870,6 +946,7 @@ Everything lives in the `/data` volume:
 | `/data/domains.json` | Source of truth for all domains, with a `schema_version` field |
 | `/data/contacts.json` | Cache of contacts and name servers from RDAP per domain, refreshed weekly; can be deleted at any time (see [Detail pages and contacts](#detail-pages-and-contacts)) |
 | `/data/notifications.json` | Which notifications were sent: reminder days per domain and expiry date, accounts whose sync failure was reported; written only with notifications on, can be deleted (reminders that are due then come once more) |
+| `/data/calendar.json` | Key of the calendar subscription link (`schema_version`, `token`, `created_at`), created on first use with mode `0600`; deleting it creates a new key, and the old link stops working (see [Calendar feed](#calendar-feed)) |
 | `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
 | `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; `update-check.json`, the result of the last update and security check (release images only); can be deleted at any time |
 
@@ -884,7 +961,7 @@ The renderer writes these pages after every sync:
 |------|---------------|---------|
 | `overview.md` | home page (`.`) | One-sentence summary, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline, `// next to expire` with the next five domains; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), sync state per registrar, `// needs attention` (expired, due soon, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed |
 | `domains.md` | `?page=domains` | Table of all domains |
-| `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last |
+| `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last. Below the list, `// calendar` with the subscription link (filled in by `calendar.js`) |
 | `manual.md` | `?page=manual` | Every manual domain with its input, its RDAP data and the source of its expiry date |
 | `stats.md` | `?page=stats` | Summary, expiries per month, domains per registrar and top-level domain, renewal cost, lock and auto-renew, registration dates, per-domain table; see [Statistics](#statistics) |
 | `registrars.md` | `?page=registrars` | Registrar accounts and their sync state |
@@ -955,9 +1032,12 @@ numbers under *Show as table*.
 | `POST /api/accounts` | Add a registrar account to `config.json` |
 | `POST /api/accounts/{id}` | Change a registrar account in `config.json` |
 | `POST /api/accounts/{id}/delete` | Remove a registrar account from `config.json` |
+| `GET /api/calendar` | The calendar subscription link relative to the UI, `{"path": "calendar.ics?token=…"}`; creates the key on first use |
+| `POST /api/calendar/reset` | Replace the key of the calendar link; answers with the new link |
+| `GET /calendar.ics` | Calendar feed (`text/calendar`); the key in `?token=` or the normal sign-in; see [Calendar feed](#calendar-feed) |
 | `GET /healthz` | Health check for the container runtime |
 
-Every route except `GET /healthz` requires authentication (HTTP Basic Auth
+Every route except `GET /healthz` and `GET /calendar.ics` (key or sign-in) requires authentication (HTTP Basic Auth
 over TLS terminated in front of the container). User name and password are
 compared in constant time as HMAC-SHA-256 values under a key that each
 process draws at start with `crypto/rand`; the values stay in memory and are
@@ -1062,7 +1142,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `ntfy_url` | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh`; HTTPS only |
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
 | `ntfy_tags` | `DOMAINHAVEN_NTFY_TAGS` | none; comma-separated |
-| `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off |
+| `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off; also the reminders in the [calendar feed](#calendar-feed) |
 | `update_check` | `DOMAINHAVEN_UPDATE_CHECK` | `true`; `false` stops the daily check for a newer release and for security notices (release images only, see [Version and update check](#version-and-update-check)) |
 | `accounts` | – | none |
 
@@ -1204,6 +1284,7 @@ interface keeps the door open for it.
   `/domain` and `/domain/{serviceName}`. The INWX client calls the DomRobot
   methods on its allowlist (`account.login`, `account.unlock`,
   `account.logout`, `domain.list`, `domain.info`, `domain.getPrices`).
+- **Calendar link.** The calendar feed accepts a 256-bit key from the link instead of the sign-in, compared in constant time and never logged; it can be replaced at any time (see [Calendar feed](#calendar-feed)).
 - **Cross-origin requests.** `POST` requests from foreign origins are
   refused, so another site cannot start a sync with the browser's stored
   sign-in.
@@ -1257,6 +1338,7 @@ and `msg`, for log collectors.
 | Notifications | `INFO`, `WARN`, `ERROR` | At start `notifications on` (`channel`, `server`, `days`, `token` and `links` as booleans; never the topic) or `notifications off`. After a sync `expiry reminder sent` (`domain`, `days_left`), `expiry reminders sent` (`domains`, `summary`), `sync failure notification sent`, `sync recovery notification sent` (`account`); the same with `not sent` at `WARN` with `err`; `notifications skipped` and `notification state not saved` at `ERROR` |
 | HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`; `/healthz` only at `DEBUG` |
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name |
+| Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
 | Audit | `INFO`, `WARN` | `audit` with `audit=true`, `action`, `outcome` (see [Security and hardening](#security-and-hardening)) |
 | Registrar requests | `DEBUG` | Method or path, status and duration; INWX request parameters with secrets replaced |

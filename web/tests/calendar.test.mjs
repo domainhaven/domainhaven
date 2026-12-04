@@ -1,0 +1,57 @@
+// Tests für den Link zum Kalender-Abo auf der Fristen-Seite (core.js)
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import core from '../assets/js/core.js';
+
+const calendar = core.calendar;
+const token = 'AbC-123_xyzAbC-123_xyzAbC-123_xyzAbC-123_x';
+
+describe('parseCalendarTexts', () => {
+	test('reads the texts', () => {
+		assert.deepEqual(calendar.parseCalendarTexts('{"copy":"Copy link"}'), { copy: 'Copy link' });
+	});
+
+	test('falls back to no texts for invalid or non-object JSON', () => {
+		assert.deepEqual(['{', 'null', '"text"', '42'].map(calendar.parseCalendarTexts), [{}, {}, {}, {}]);
+	});
+});
+
+describe('calendarUrl', () => {
+	test('resolves the path against the page, also below a sub-path', () => {
+		// Arrange
+		const data = { path: 'calendar.ics?token=' + token };
+
+		// Act
+		const root = calendar.calendarUrl(data, { origin: 'https://dh.example.net', pathname: '/' });
+		const sub = calendar.calendarUrl(data, { origin: 'https://example.net', pathname: '/domainhaven/' });
+
+		// Assert
+		assert.equal(root, 'https://dh.example.net/calendar.ics?token=' + token);
+		assert.equal(sub, 'https://example.net/domainhaven/calendar.ics?token=' + token);
+	});
+
+	test('rejects anything but the calendar path with a token', () => {
+		const loc = { origin: 'https://dh.example.net', pathname: '/' };
+		const bad = [
+			null,
+			{},
+			{ path: 1 },
+			{ path: 'javascript:alert(1)' },
+			{ path: '//evil.example/calendar.ics?token=' + token },
+			{ path: 'https://evil.example/calendar.ics?token=' + token },
+			{ path: 'calendar.ics?token=' },
+			{ path: 'calendar.ics?token=a b' },
+			{ path: 'calendar.ics?token=' + token + '&x=1' },
+		];
+		assert.deepEqual(bad.map((d) => calendar.calendarUrl(d, loc)), bad.map(() => null));
+	});
+});
+
+describe('webcalUrl', () => {
+	test('swaps http and https for webcal', () => {
+		assert.deepEqual(
+			[calendar.webcalUrl('https://dh.example.net/calendar.ics?token=x'), calendar.webcalUrl('http://localhost:8080/calendar.ics?token=x')],
+			['webcal://dh.example.net/calendar.ics?token=x', 'webcal://localhost:8080/calendar.ics?token=x'],
+		);
+	});
+});

@@ -1,0 +1,107 @@
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"net/url"
+
+	"github.com/domainhaven/domainhaven/logsafe"
+)
+
+// CalendarPath ist der Pfad des Kalender-Abos.
+const CalendarPath = "/calendar.ics"
+
+// calendarTokenParam ist der Query-Parameter mit dem Token. Das Token steht
+// in der Query und nicht im Pfad, weil das Zugriffslog nur den Pfad
+// schreibt (siehe accessLog).
+const calendarTokenParam = "token"
+
+// Calendar liefert den Feed und verwaltet das Token des Links;
+// calendar.Service erfüllt das.
+type Calendar interface {
+	Feed(ctx context.Context) ([]byte, error)
+	Token(ctx context.Context) (string, error)
+	ResetToken(ctx context.Context) (string, error)
+	CheckToken(ctx context.Context, token string) (bool, error)
+}
+
+// calendarLink ist die Antwort von GET /api/calendar: der Link relativ zur
+// Oberfläche, damit er auch hinter einem Reverse Proxy mit Pfad stimmt.
+type calendarLink struct {
+	Path string `json:"path"`
+}
+
+func linkFor(token string) calendarLink {
+	return calendarLink{Path: CalendarPath[1:] + "?" + url.Values{calendarTokenParam: {token}}.Encode()}
+}
+
+// calendarFeed beantwortet GET /calendar.ics. Kalender-Apps können mit
+// Basic Auth schlecht umgehen; deshalb genügt das Token aus dem Link. Ohne
+// Token gilt dieselbe Anmeldung wie für die Oberfläche, mit
+// DOMAINHAVEN_AUTH=none also keine.
+func calendarFeed(c Calendar, auth Authenticator, log *slog.Logger) http.Handler {
+	feed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := c.Feed(r.Context())
+		if err != nil {
+			log.Error("build calendar", "err", logsafe.Err(err))
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+		w.Header().Set("Content-Disposition", `inline; filename="domainhaven.ics"`)
+		// Der Link enthält das Token; kein Cache soll die Antwort aufheben
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(body)
+	})
+	withAuth := requireAuth(auth, log, feed)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := r.URL.Query().Get(calendarTokenParam)
+		if token == "" {
+			withAuth.ServeHTTP(w, r)
+			return
+		}
+		ok, err := c.CheckToken(r.Context(), token)
+		if err != nil {
+			log.Error("check calendar token", "err", logsafe.Err(err))
+		}
+		if ok || auth.Authenticate(r) {
+			feed.ServeHTTP(w, r)
+			return
+		}
+		// Weder Token noch Wert ins Log, nur dass ein falsches kam. Ohne
+		// WWW-Authenticate, damit die Kalender-App nicht nach einem
+		// Passwort fragt, wo der Link selbst falsch ist.
+		log.Warn("calendar token rejected", "remote", logsafe.String(r.RemoteAddr),
+			"hint", "the calendar link was renewed; subscribe again with the link from the by-expiry list")
+		http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
+	})
+}
+
+// getCalendarLink beantwortet GET /api/calendar und erzeugt das Token beim
+// ersten Aufruf.
+func getCalendarLink(c Calendar, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, err := c.Token(r.Context())
+		if err != nil {
+			log.Error("calendar link", "err", logsafe.Err(err))
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "the calendar link could not be read; see the log"})
+			return
+		}
+		writeJSON(w, http.StatusOK, linkFor(token))
+	})
+}
+
+// resetCalendarLink beantwortet POST /api/calendar/reset: ein neues Token,
+// der alte Link gilt nicht mehr.
+func resetCalendarLink(c Calendar, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, err := c.ResetToken(r.Context())
+		if err != nil {
+			log.Error("renew calendar link", "err", logsafe.Err(err))
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "the calendar link could not be renewed; see the log"})
+			return
+		}
+		writeJSON(w, http.StatusOK, linkFor(token))
+	})
+}

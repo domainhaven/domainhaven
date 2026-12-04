@@ -128,6 +128,7 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DeadlinesLead+"</p>\n\n", SoonDays)
 	if len(sorted) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
+		writeCalendar(&b)
 		return b.Bytes()
 	}
 	writeListControls(&b)
@@ -141,7 +142,22 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 		fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s |\n",
 			mono(date(expires)), daysLeft(d, now), domainCell(d), registrarCell(d.Account, ds.Accounts), yesNo(d.AutoRenew), sourceText(d))
 	}
+	writeCalendar(&b)
 	return b.Bytes()
+}
+
+// writeCalendar schreibt den Abschnitt mit dem Link zum Kalender-Abo. Den
+// Link selbst holt calendar.js über die API, damit er nicht in den
+// erzeugten Seiten im Datenverzeichnis steht; die Texte kommen als JSON.
+func writeCalendar(b *bytes.Buffer) {
+	texts, err := json.Marshal(msg.Calendar)
+	if err != nil {
+		// Feste Strings; Marshal kann hier nicht scheitern
+		panic(err)
+	}
+	fmt.Fprintf(b, "\n<h2 class=\"dh-label\" id=\"calendar\">%s</h2>\n\n", msg.SectionCalendar)
+	fmt.Fprintf(b, "<p class=\"dh-lead\">%s</p>\n\n", msg.CalendarLead)
+	fmt.Fprintf(b, "<div class=\"dh-calendar\" data-dh-calendar=\"%s\"></div>\n", Text(string(texts)))
 }
 
 func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte {

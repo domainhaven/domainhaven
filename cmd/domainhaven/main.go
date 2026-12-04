@@ -26,6 +26,7 @@ import (
 
 	"github.com/domainhaven/domainhaven/accounts"
 	"github.com/domainhaven/domainhaven/audit"
+	"github.com/domainhaven/domainhaven/calendar"
 	"github.com/domainhaven/domainhaven/config"
 	"github.com/domainhaven/domainhaven/domainname"
 	"github.com/domainhaven/domainhaven/httpapi"
@@ -80,6 +81,8 @@ Commands:
   sync         run one sync of all registrar accounts and exit
   healthcheck  check that the local server answers on /healthz (container health check)
   notify-test  send a test notification to the configured ntfy topic and exit
+  calendar-reset
+               create a new calendar subscription link; the old link stops working
   version      print version information
 `
 
@@ -154,6 +157,12 @@ func run(ctx context.Context, args []string, e env) int {
 			return 1
 		}
 		return 0
+	case "calendar-reset":
+		if err := calendarReset(ctx, args[1:], e); err != nil {
+			fmt.Fprintln(e.stderr, "domainhaven calendar-reset:", err)
+			return 1
+		}
+		return 0
 	case "version":
 		b := e.buildInfo()
 		fmt.Fprintf(e.stdout, "domainhaven %s (commit %s, built %s)\n", b.Version, b.Commit, b.Date)
@@ -187,6 +196,7 @@ type app struct {
 	secrets   secret.Backend
 	// notifier ist nil, solange Benachrichtigungen aus sind
 	notifier notify.Notifier
+	calendar *calendar.Service
 	http     *registrar.HTTP
 	now      func() time.Time
 }
@@ -285,14 +295,12 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 		return app{}, err
 	}
 	if notifier != nil {
-		days := cfg.Notify.Days
-		if days == nil {
-			days = notify.DefaultDays
-		}
-		syncer.Observer = &notify.Service{Notifier: notifier, State: store.NewNotifyJSON(dataDir), Days: days,
+		syncer.Observer = &notify.Service{Notifier: notifier, State: store.NewNotifyJSON(dataDir), Days: reminderDays(cfg),
 			BaseURL: cfg.BaseURL, Logger: log, Now: now}
 	}
 	return app{
+		calendar: &calendar.Service{Store: st, Tokens: calendar.NewTokens(dataDir, now), Days: reminderDays(cfg),
+			BaseURL: cfg.BaseURL, Audit: auditLog, Now: now},
 		notifier:   notifier,
 		http:       httpClient,
 		now:        now,
@@ -317,6 +325,16 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 			Now:      now,
 		},
 	}, nil
+}
+
+// reminderDays sind die Schwellen der Erinnerungen an Abläufe, für ntfy und
+// für die Erinnerungen im Kalender: ohne Einstellung die Standardwerte,
+// mit DOMAINHAVEN_NOTIFY_DAYS=none keine.
+func reminderDays(cfg config.Config) []int {
+	if cfg.Notify.Days == nil {
+		return notify.DefaultDays
+	}
+	return cfg.Notify.Days
 }
 
 // newNotifier baut den Kanal für Benachrichtigungen, oder nil, solange
@@ -354,6 +372,23 @@ func notifyTest(ctx context.Context, args []string, e env) error {
 		return err
 	}
 	fmt.Fprintf(e.stdout, "test notification sent to %s\n", a.cfg.Notify.NtfyURL)
+	return nil
+}
+
+// calendarReset erzeugt einen neuen Link zum Kalender-Abo, etwa wenn der
+// alte in falsche Hände geraten ist. Das Token steht nicht in der Ausgabe:
+// sie kann in Logs landen. Den neuen Link zeigt die Seite Deadlines; ein
+// laufender Server liest das neue Token beim nächsten Abruf.
+func calendarReset(ctx context.Context, args []string, e env) error {
+	a, err := setup("calendar-reset", args, e, nil)
+	if err != nil {
+		return err
+	}
+	if _, err := a.calendar.ResetToken(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintln(e.stdout, "new calendar link created; the old link stops working. "+
+		"Copy the new link from the calendar section of the by-expiry list (Deadlines) and subscribe again in your calendar apps.")
 	return nil
 }
 
@@ -558,13 +593,14 @@ func serve(ctx context.Context, args []string, e env) error {
 	}
 
 	opts := httpapi.Options{
-		Store:   a.store,
-		Auth:    auth,
-		UI:      ui,
-		Pages:   pages,
-		Domains: a.domains,
-		Archive: a.archiver,
-		Logger:  a.log,
+		Store:    a.store,
+		Auth:     auth,
+		UI:       ui,
+		Pages:    pages,
+		Domains:  a.domains,
+		Archive:  a.archiver,
+		Calendar: a.calendar,
+		Logger:   a.log,
 	}
 	accountsService := &accounts.Service{
 		DataDir:  a.cfg.DataDir,
