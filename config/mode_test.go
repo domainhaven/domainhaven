@@ -40,7 +40,7 @@ func TestModePolicies(t *testing.T) {
 		plainHTTP, version, detail, isDev bool
 		level                             slog.Level
 	}{
-		{ModeProd, false, false, false, false, slog.LevelInfo},
+		{ModeProd, false, false, false, false, slog.LevelWarn},
 		{ModeDev, true, true, true, true, slog.LevelDebug},
 	}
 	for _, c := range cases {
@@ -58,7 +58,7 @@ func TestLoadDefaultsToProd(t *testing.T) {
 	cfg, err := Load("/data", env(nil), files(nil))
 
 	// Assert
-	if err != nil || cfg.Mode != ModeProd || cfg.LogLevel != slog.LevelInfo {
+	if err != nil || cfg.Mode != ModeProd || cfg.LogLevel != slog.LevelWarn {
 		t.Fatalf("mode = %q, level = %v, err = %v", cfg.Mode, cfg.LogLevel, err)
 	}
 }

@@ -37,7 +37,7 @@ func TestLoadUsesDefaultsWithoutConfigFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.DataDir != "/data" || cfg.ListenAddr != ":8080" || cfg.LogLevel != slog.LevelInfo ||
+	if cfg.DataDir != "/data" || cfg.ListenAddr != ":8080" || cfg.LogLevel != slog.LevelWarn ||
 		cfg.SyncInterval != 6*time.Hour || len(cfg.Accounts) != 0 {
 		t.Fatalf("cfg = %+v", cfg)
 	}

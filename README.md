@@ -160,19 +160,22 @@ docker compose logs --since 1h domainhaven
 docker logs domainhaven                # without Compose
 ```
 
-What the log shows at the default level `info`:
+By default (`DOMAINHAVEN_ENV=prod`) the log level is `warn`: the log shows
+only problems and warnings, such as a failed account sync, a rejected
+sign-in or calendar key, `DOMAINHAVEN_AUTH=none` and incomplete credentials.
+With `DOMAINHAVEN_LOG_LEVEL=info` it also shows the normal course of events:
 
 - **Start:** environment (`env=prod` or `env=dev`), version, listen
-  address, data directory, sign-in mode, sync interval, RDAP on or off, log level and format. For each account detected
-  from the environment, `account detected from environment` with the
-  variable names, and at `WARN` `incomplete credentials` with the missing
-  ones or `variable not recognised` for a name that matches no secret. Then
+  address, data directory, sign-in mode, sync interval, RDAP on or off,
+  log level and format. For each account detected from the environment,
+  `account detected from environment` with the variable names, and at
+  `WARN` `incomplete credentials` with the missing ones or `variable not recognised` for a name that matches no secret. Then
   one line per
   account with its id, adapter, endpoint and origin, and
   `notifications on` with the ntfy server, the reminder days and whether a
   token and a base URL are set (never the topic or the token), or
   `notifications off`. With `DOMAINHAVEN_AUTH=none` a warning follows, and
-  with `DOMAINHAVEN_ENV=dev` a `DEVELOPMENT MODE` warning.
+  with `DOMAINHAVEN_ENV=dev` a `DEV – do not run publicly` warning.
 - **Sync:** `sync started` with the reason (`start`, `schedule` or
   `request`), one line per account (`account synced` with the number of
   domains and the duration, or `account sync failed` at `WARN` with the
@@ -197,8 +200,8 @@ What the log shows at the default level `info`:
 Secret values never reach the log: they are held in a type that prints
 `[REDACTED]`, and responses of registrar APIs are not logged.
 
-`DOMAINHAVEN_LOG_LEVEL=warn` keeps only problems. `debug` is for finding a
-fault and adds, still without any secret value:
+`DOMAINHAVEN_LOG_LEVEL=error` keeps only errors. `debug`, the default with
+`DOMAINHAVEN_ENV=dev`, is for finding a fault and adds, still without any secret value:
 
 - **Configuration:** `effective config` and `effective account config` with
   the settings in force, and for each secret only whether it is set and
@@ -268,7 +271,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_DATA_DIR` | `/data` | Data directory (also `serve -data-dir`) |
 | `DOMAINHAVEN_LISTEN_ADDR` | `:8080` | Listen address |
 | `DOMAINHAVEN_ENV` | `prod` | `prod` or `dev`; see [Environment: prod and dev](#environment-prod-and-dev) |
-| `DOMAINHAVEN_LOG_LEVEL` | `info` (`debug` with `DOMAINHAVEN_ENV=dev`) | `debug`, `info`, `warn` or `error` (see [Logs](#logs)) |
+| `DOMAINHAVEN_LOG_LEVEL` | `warn` (`debug` with `DOMAINHAVEN_ENV=dev`) | `debug`, `info`, `warn` or `error` (see [Logs](#logs)) |
 | `DOMAINHAVEN_LOG_FORMAT` | `text` | `text` or `json` (see [Logs](#logs)) |
 | `DOMAINHAVEN_AUTH` | `basic` | `basic` requires the sign-in below; `none` switches it off |
 | `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
@@ -323,16 +326,18 @@ your own machine and trades some of that hardening for convenience:
 | Outbound connections | HTTPS only: ntfy, update check, security advisories, registrars, RDAP | `DOMAINHAVEN_NTFY_URL` may also be `http://`, for example a local ntfy without TLS; everything else stays HTTPS only |
 | Version and commit in the UI | Only with sign-in | Also with `DOMAINHAVEN_AUTH=none` |
 | Update and security notices | Through ntfy, never in the UI | The same |
-| Default log level | `info` | `debug` |
+| Default log level (`DOMAINHAVEN_LOG_LEVEL` overrides it) | `warn`: problems and warnings only | `debug` |
 | Log content | Values from requests neutralised; never secret values, tokens, request bodies or the query string | The same |
 | Responses with status 500 | Generic text; the reason is in the log only | The reason follows the generic text, neutralised like in the log |
 | Security headers | Content Security Policy and the other headers as described in [docs/architecture.md](docs/architecture.md) | The same |
-| Header of the UI | No note | A dashed **development mode** note |
-| Start | `env=prod` in the start line; with `DOMAINHAVEN_AUTH=none` the warning above | `env=dev` in the start line and a `DEVELOPMENT MODE` warning that `dev` is not meant for an instance that others can reach |
+| Header of the UI | No note | A dashed **DEV – do not run publicly** note |
+| Start | `env=prod` in the start line (from level `info`); with `DOMAINHAVEN_AUTH=none` the warning above | `env=dev` in the start line and the warning `DEV – do not run publicly` |
 
-`DOMAINHAVEN_LOG_LEVEL` overrides the default log level in both
-environments, so a `prod` instance can log at `debug` while you look for a
-fault, and a `dev` instance can be quieter. Like `DOMAINHAVEN_AUTH`,
+`DOMAINHAVEN_LOG_LEVEL` (`debug`, `info`, `warn` or `error`) overrides the
+default log level in both environments, so a `prod` instance can log at
+`info` to follow syncs and requests, or at `debug` while you look for a
+fault, and a `dev` instance can be quieter. Secret values and tokens are
+never logged, at any level. Like `DOMAINHAVEN_AUTH`,
 `DOMAINHAVEN_ENV` is read from the environment only, never from
 `config.json`, and any value other than `prod`, `dev` or empty stops the
 start with an error, so a typo does not switch an instance to `dev`.

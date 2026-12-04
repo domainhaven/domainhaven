@@ -199,7 +199,7 @@ var enGB = messages{
 
 	Updated: "updated %s",
 	AuthOff: "<span class=\"dh-header-note\" title=\"Sign-in is switched off (DOMAINHAVEN_AUTH=none). Anyone who can reach this address can use DomainHaven.\">authentication is off</span>",
-	DevMode: "<span class=\"dh-header-note dh-header-note-dev\" title=\"Development mode (DOMAINHAVEN_ENV=dev): error details, version without sign-in, http:// for ntfy. Not meant for an instance that others can reach.\">development mode</span>",
+	DevMode: "<span class=\"dh-header-note dh-header-note-dev\" title=\"Development mode (DOMAINHAVEN_ENV=dev): error details, version without sign-in, http:// for ntfy. Not meant for an instance that others can reach.\">DEV – do not run publicly</span>",
 
 	FooterVersion:      "DomainHaven %s",
 	FooterReleaseTitle: "Release notes of this version",

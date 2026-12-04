@@ -445,7 +445,7 @@ func logStartup(log *slog.Logger, cfg config.Config, build update.Build, account
 			"addr", addr, "env", config.EnvAuth+"="+string(config.AuthNone))
 	}
 	if cfg.Mode.Dev() {
-		log.Warn("DEVELOPMENT MODE: not meant for an instance that others can reach; "+
+		log.Warn("DEV – do not run publicly; "+
 			"it allows http:// for ntfy, shows the version without sign-in, puts error details into responses and logs at debug by default",
 			"addr", addr, "env", config.EnvMode+"="+string(config.ModeDev), "fix", "unset "+config.EnvMode+" or set it to "+string(config.ModeProd))
 	}

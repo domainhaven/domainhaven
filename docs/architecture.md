@@ -1133,7 +1133,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | Key | Variable | Default |
 |-----|----------|---------|
 | `listen_addr` | `DOMAINHAVEN_LISTEN_ADDR` | `:8080` |
-| `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `info`; `debug` with `DOMAINHAVEN_ENV=dev` |
+| `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `warn`; `debug` with `DOMAINHAVEN_ENV=dev` |
 | `log_format` | `DOMAINHAVEN_LOG_FORMAT` | `text`; `json` writes one JSON object per line |
 | `sync_interval` | – | `6h` (at least `1m`) |
 | `rdap_enabled` | – | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
@@ -1226,8 +1226,8 @@ the value, so `config/mode.go` lists everything `dev` allows:
 | `AllowsPlainHTTP` | false | true | `config.ParseNtfyURL` accepts `http://`; `newNotifier` uses `registrar.HTTP.ClientAllowingHTTP`, which keeps the host allowlist and the redirect limit |
 | `ShowsVersionWithoutSignIn` | false | true | `serve` adds the footer with version and commit also with `DOMAINHAVEN_AUTH=none` |
 | `DetailedErrors` | false | true | `httpapi.Options.DetailedErrors`: a response with status 500 appends the reason, passed through `logsafe.Err` |
-| `DefaultLogLevel` | `info` | `debug` | `config.Load` when `DOMAINHAVEN_LOG_LEVEL` is not set |
-| `Dev` | false | true | the `development mode` note in the header (`render.DevModeNote`) and the `DEVELOPMENT MODE` warning at start |
+| `DefaultLogLevel` | `warn` | `debug` | `config.Load` when `DOMAINHAVEN_LOG_LEVEL` is not set |
+| `Dev` | false | true | the `DEV – do not run publicly` note in the header (`render.DevModeNote`) and the `DEV – do not run publicly` warning at start |
 
 What stays the same in both: the security headers and the Content Security
 Policy, the sign-in, cross-origin protection, the redaction and
@@ -1363,7 +1363,7 @@ and `msg`, for log collectors.
 
 | Event | Level | Message and fields |
 |-------|-------|--------------------|
-| Start | `INFO` | `starting`: `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
+| Start | `INFO` | `starting`: `env`, `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
 | Detected accounts | `INFO`, `WARN` | `account detected from environment` (`account`, `adapter`, `variables`: names only); `incomplete credentials` (`missing`) and `variable not recognised` (`variable`) at `WARN`; `detected credentials ignored; config.json takes precedence` (`config_account`, `reason`). Logged by `serve` and `sync` |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
 | Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |

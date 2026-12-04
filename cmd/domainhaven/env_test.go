@@ -9,7 +9,7 @@ import (
 
 func TestServeInDevShowsVersionWithoutSignInAndMarksTheUI(t *testing.T) {
 	// Arrange
-	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_AUTH": "none", "DOMAINHAVEN_ENV": "dev"}
+	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_AUTH": "none", "DOMAINHAVEN_ENV": "dev", "DOMAINHAVEN_LOG_LEVEL": ""}
 	base, stop, stderr := startServeWith(t, vars, newOfflineInternet(t), releaseBuild("0.1.0"), "-no-sync")
 
 	// Act
@@ -21,23 +21,23 @@ func TestServeInDevShowsVersionWithoutSignInAndMarksTheUI(t *testing.T) {
 	if !strings.Contains(footer, "DomainHaven 0.1.0") || !strings.Contains(footer, testBuildCommit[:7]) {
 		t.Errorf("footer lacks version and commit in dev:\n%s", footer)
 	}
-	if !strings.Contains(header, "dh-header-note-dev") || !strings.Contains(header, "development mode") {
+	if !strings.Contains(header, "dh-header-note-dev") || !strings.Contains(header, "DEV – do not run publicly") {
 		t.Errorf("header.md lacks the development note:\n%s", header)
 	}
 	if !strings.Contains(header, "authentication is off") {
 		t.Errorf("header.md lacks the note on authentication:\n%s", header)
 	}
 	logs := stderr.String()
-	for _, want := range []string{"env=dev", "DEVELOPMENT MODE", "level=DEBUG"} {
+	for _, want := range []string{"env=dev", "DEV – do not run publicly", "level=DEBUG"} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %q:\n%s", want, logs)
 		}
 	}
 }
 
-func TestServeInProdHasNoDevelopmentNote(t *testing.T) {
+func TestServeInProdHasNoDevelopmentNoteAndLogsWarningsOnly(t *testing.T) {
 	// Arrange
-	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_AUTH": "none"}
+	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_AUTH": "none", "DOMAINHAVEN_LOG_LEVEL": ""}
 	base, stop, stderr := startServeWith(t, vars, newOfflineInternet(t), releaseBuild("0.1.0"), "-no-sync")
 
 	// Act
@@ -45,12 +45,13 @@ func TestServeInProdHasNoDevelopmentNote(t *testing.T) {
 	stop()
 
 	// Assert
-	if strings.Contains(header, "development mode") {
+	if strings.Contains(header, "DEV – do not run publicly") {
 		t.Errorf("header.md shows the development note in prod:\n%s", header)
 	}
 	logs := stderr.String()
-	if !strings.Contains(logs, "env=prod") || strings.Contains(logs, "DEVELOPMENT MODE") || strings.Contains(logs, "level=DEBUG") {
-		t.Errorf("unexpected start-up log in prod:\n%s", logs)
+	// Default in prod ist warn: nur Warnungen, keine INFO- oder DEBUG-Zeilen
+	if strings.Contains(logs, "DEV – do not run publicly") || strings.Contains(logs, "level=DEBUG") || strings.Contains(logs, "level=INFO") {
+		t.Errorf("unexpected log in prod at the default level:\n%s", logs)
 	}
 	if !strings.Contains(logs, "AUTHENTICATION IS OFF") {
 		t.Errorf("prod with %s lacks the warning:\n%s", "DOMAINHAVEN_AUTH=none", logs)
@@ -94,5 +95,19 @@ func TestNotifyTestOverPlainHTTPOnlyInDev(t *testing.T) {
 				t.Fatalf("dev: code = %d, requests = %+v, stderr = %q", code, ntfy.requests, stderr.String())
 			}
 		})
+	}
+}
+
+func TestServeInProdLogsTheEnvironmentAtInfo(t *testing.T) {
+	// Arrange
+	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_AUTH": "none", "DOMAINHAVEN_LOG_LEVEL": "info"}
+	_, stop, stderr := startServeWithEnv(t, vars, newOfflineInternet(t), "-no-sync")
+
+	// Act
+	stop()
+
+	// Assert
+	if logs := stderr.String(); !strings.Contains(logs, "msg=starting env=prod") {
+		t.Errorf("start line lacks env=prod:\n%s", logs)
 	}
 }

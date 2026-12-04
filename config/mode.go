@@ -56,5 +56,5 @@ func (m Mode) DefaultLogLevel() slog.Level {
 	if m.Dev() {
 		return slog.LevelDebug
 	}
-	return slog.LevelInfo
+	return slog.LevelWarn
 }

@@ -23,7 +23,7 @@ services:
       # DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_SECRET_FILE: /run/secrets/ovhcloud_application_secret
       # DOMAINHAVEN_OVHCLOUD_MAIN_CONSUMER_KEY_FILE: /run/secrets/ovhcloud_consumer_key
       # Logs gehen nach stderr, also in docker compose logs; json für Log-Sammler
-      DOMAINHAVEN_LOG_LEVEL: ${DOMAINHAVEN_LOG_LEVEL:-info}
+      DOMAINHAVEN_LOG_LEVEL: ${DOMAINHAVEN_LOG_LEVEL:-warn}
       DOMAINHAVEN_LOG_FORMAT: ${DOMAINHAVEN_LOG_FORMAT:-text}
       # Benachrichtigungen über ntfy, aus ohne Topic (siehe README.md, Notifications)
       DOMAINHAVEN_NTFY_TOPIC: ${DOMAINHAVEN_NTFY_TOPIC:-}
