@@ -42,6 +42,7 @@ const (
 	tagFailed    = "warning"
 	tagRecovered = "white_check_mark"
 	tagTest      = "bell"
+	tagUpdate    = "package"
 )
 
 // Service wertet nach jedem Sync den Bestand aus und verschickt fällige
@@ -357,4 +358,12 @@ func (s *Service) logger() *slog.Logger {
 		return s.Logger
 	}
 	return slog.New(slog.DiscardHandler)
+}
+
+// UpdateAvailable meldet eine neue Version von DomainHaven. Der Link führt
+// zu den Release-Notes.
+func UpdateAvailable(ctx context.Context, n Notifier, latest, current, releaseURL string) error {
+	t := render.Notifications()
+	return n.Notify(ctx, Message{Title: fmt.Sprintf(t.UpdateTitle, latest), Body: fmt.Sprintf(t.UpdateBody, latest, current),
+		Priority: PriorityLow, Tags: []string{tagUpdate}, Click: releaseURL})
 }

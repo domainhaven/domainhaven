@@ -133,7 +133,11 @@ Pin `X.Y.Z` for anything you keep running and update on purpose; `X.Y`
 brings patch releases automatically. `latest` always points to a release,
 never to `nightly`. `domainhaven version` reports the version without the
 `v`, the commit and the commit date; a nightly image reports `nightly` and
-the commit it was built from.
+the commit it was built from, a build from source `dev`. The footer of the
+UI shows the same (`DomainHaven 0.1.0 · 1a2b3c4`). Only release images check
+once a day whether a newer release exists and then show
+`Update available: X.Y.Z`; nightly and source builds do not check (see
+[Version and update check](architecture.md#version-and-update-check)).
 
 Until `v0.1.0` is released, only `nightly` is published. Images built from
 `main` before releases were introduced keep their commit tags, but they are

@@ -73,8 +73,17 @@ func startServe(t *testing.T, dir string, internet *offlineInternet, args ...str
 // darf erst nach stop gelesen werden, solange schreibt serve hinein.
 func startServeWithEnv(t *testing.T, vars map[string]string, internet *offlineInternet, args ...string) (string, func(), *bytes.Buffer) {
 	t.Helper()
+	return startServeWith(t, vars, internet, nil, args...)
+}
+
+// startServeWith ist startServeWithEnv; adjust ändert env vor dem Start.
+func startServeWith(t *testing.T, vars map[string]string, internet *offlineInternet, adjust func(*env), args ...string) (string, func(), *bytes.Buffer) {
+	t.Helper()
 	e, _, stderr := fileEnv(vars, fakeRegistry(t))
 	e.http = registrar.NewHTTPWith(internet, 5*time.Second, 0)
+	if adjust != nil {
+		adjust(&e)
+	}
 	addr := make(chan string, 1)
 	e.listen = func(network, address string) (net.Listener, error) {
 		ln, err := net.Listen(network, address)

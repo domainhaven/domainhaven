@@ -429,3 +429,21 @@ func TestTestMessage(t *testing.T) {
 		t.Errorf("with = %+v", m)
 	}
 }
+
+func TestUpdateAvailableMessage(t *testing.T) {
+	// Arrange
+	rec := &recorder{}
+
+	// Act
+	err := UpdateAvailable(context.Background(), rec, "0.2.0", "0.1.0", "https://github.com/domainhaven/domainhaven/releases/tag/v0.2.0")
+
+	// Assert
+	if err != nil || len(rec.sent) != 1 {
+		t.Fatalf("err = %v, sent = %+v", err, rec.sent)
+	}
+	m := rec.sent[0]
+	if m.Title != "DomainHaven 0.2.0 is available" || !strings.Contains(m.Body, "This instance runs 0.1.0") ||
+		m.Click != "https://github.com/domainhaven/domainhaven/releases/tag/v0.2.0" || m.Priority != PriorityLow {
+		t.Fatalf("message = %+v", m)
+	}
+}

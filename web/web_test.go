@@ -95,3 +95,43 @@ func TestWithHeaderNoteFileIsARegularSeekableFile(t *testing.T) {
 		t.Error("header.md is not an io.ReadSeeker")
 	}
 }
+
+func TestWithFooterAddsFreshLinesOnEveryOpen(t *testing.T) {
+	// Arrange
+	line := "<p>one</p>"
+	ui, err := WithFooter(FS(), func() string { return line })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	first, err1 := fs.ReadFile(ui, "footer.md")
+	line = "<p>two</p>"
+	second, err2 := fs.ReadFile(ui, "footer.md")
+
+	// Assert
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	if !strings.Contains(string(first), "<p>one</p>\n</div>") || !strings.Contains(string(second), "<p>two</p>\n</div>") {
+		t.Fatalf("first = %s\nsecond = %s", first, second)
+	}
+	if !strings.Contains(string(second), "footer-note") {
+		t.Fatalf("footer note lost: %s", second)
+	}
+}
+
+func TestWithFooterAndHeaderNoteStack(t *testing.T) {
+	ui, err := WithHeaderNote(FS(), "<span>note</span>")
+	if err == nil {
+		ui, err = WithFooter(ui, func() string { return "<p>build</p>" })
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, _ := fs.ReadFile(ui, "header.md")
+	footer, _ := fs.ReadFile(ui, "footer.md")
+	if !strings.Contains(string(header), "<span>note</span>") || !strings.Contains(string(footer), "<p>build</p>") {
+		t.Fatalf("header = %s\nfooter = %s", header, footer)
+	}
+}
