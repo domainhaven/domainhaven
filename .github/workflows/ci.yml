@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   # Manuell startbar, veröffentlicht dann aber nichts: Images gibt es nur aus
-  # einem Push auf main (edge, sha-<kurz>, Job publish) und aus Versions-Tags
+  # einem Push auf main (edge, Job publish) und aus Versions-Tags
   # (release.yml), siehe docs/releases.md
   workflow_dispatch:
 
@@ -207,10 +207,12 @@ jobs:
 
   # Nur bei einem Push auf main in diesem Repository und nur bei
   # Code-Änderungen, nie aus Pull Requests oder Forks: veröffentlicht das
-  # Image für beide Plattformen als sha-<kurzer Commit> (bleibt) und edge
-  # (wandert mit main), mit SBOM, Provenance und cosign-Signatur
-  # (docs/releases.md#edge-image). Smoke-Test und Trivy-Gate liefen schon im
-  # Job image desselben Laufs.
+  # Image für beide Plattformen als edge (wandert mit main), mit SBOM,
+  # Provenance und cosign-Signatur (docs/releases.md#edge-image). Es gibt
+  # keinen Tag pro Commit; welchen Commit ein Image enthält, sagt das Label
+  # org.opencontainers.image.revision, festhalten lässt es sich über den
+  # Digest. Smoke-Test und Trivy-Gate liefen schon im Job image desselben
+  # Laufs.
   publish:
     name: Publish edge image
     runs-on: ubuntu-latest
@@ -233,13 +235,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: rev
-        name: Commit, date and tag
+        name: Commit and date
         run: |
-          sha=$(git rev-parse HEAD)
           {
-            echo "sha=$sha"
+            echo "sha=$(git rev-parse HEAD)"
             echo "date=$(git log -1 --format=%cI)"
-            echo "tag=sha-${sha::7}"
           } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -248,28 +248,40 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # sha-<kurz> wird nie überschrieben: ein erneut ausgeführter Lauf nimmt
-      # das vorhandene Image, statt eines mit anderem Digest zu pushen
-      - id: existing
-        name: Existing sha image
+      # Steht edge schon auf diesem Commit (Lauf erneut ausgeführt) oder auf
+      # einem neueren Commit von main, bleibt es dort und es wird nichts
+      # gebaut.
+      - id: edge
+        name: Current edge
         env:
-          TAG: ${{ steps.rev.outputs.tag }}
+          SHA: ${{ steps.rev.outputs.sha }}
         run: |
-          digest=$(docker buildx imagetools inspect "$IMAGE:$TAG" 2>/dev/null \
-            | awk '/^Digest:/ {print $2; exit}' || true)
-          if [ -n "$digest" ]; then
-            echo "::notice::$IMAGE:$TAG exists already ($digest); not rebuilding."
+          # .Image ist bei Multi-Plattform-Images eine Map Plattform -> Image;
+          # die Revision steht in jeder Plattform gleich
+          current=$(docker buildx imagetools inspect "$IMAGE:edge" --format '{{json .Image}}' 2>/dev/null \
+            | jq -r '[.. | objects | .config?.Labels?["org.opencontainers.image.revision"]? // empty] | first // empty' \
+            || true)
+          echo "Current edge: ${current:-none}"
+          skip=false
+          if [ "$current" = "$SHA" ]; then
+            echo "::notice::edge is already at $SHA; nothing to publish."
+            skip=true
+          elif [ -n "$current" ] && git merge-base --is-ancestor "$SHA" "$current" 2>/dev/null; then
+            echo "::notice::edge is already at the newer commit $current; leaving it there."
+            skip=true
           fi
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+      # Erst ohne Tag nach Digest pushen und signieren, dann edge setzen: edge
+      # zeigt so nie auf ein unsigniertes Image. Frühere edge-Images bleiben
+      # in der Registry und sind über ihren Digest weiter abrufbar.
       - id: build
-        name: Build and push
-        if: steps.existing.outputs.digest == ''
+        name: Build and push by digest
+        if: steps.edge.outputs.skip != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.IMAGE }}:${{ steps.rev.outputs.tag }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # Version "edge": die App zeigt "DomainHaven edge" mit Commit und
           # fragt nicht nach Updates (update.KindEdge)
           labels: |
@@ -285,29 +297,18 @@ jobs:
           sbom: true
           provenance: mode=max
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: steps.edge.outputs.skip != 'true'
       - name: Sign image
+        if: steps.edge.outputs.skip != 'true'
         env:
-          DIGEST: ${{ steps.build.outputs.digest || steps.existing.outputs.digest }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
-      # edge zeigt auf denselben Digest wie sha-<kurz>; die Signatur gilt damit
-      # für beide. Steht edge schon auf einem neueren Commit von main (alter
-      # Lauf erneut ausgeführt), bleibt es dort.
       - name: Move edge
+        if: steps.edge.outputs.skip != 'true'
         env:
-          DIGEST: ${{ steps.build.outputs.digest || steps.existing.outputs.digest }}
+          DIGEST: ${{ steps.build.outputs.digest }}
           SHA: ${{ steps.rev.outputs.sha }}
         run: |
-          # .Image ist bei Multi-Plattform-Images eine Map Plattform -> Image;
-          # die Revision steht in jeder Plattform gleich
-          current=$(docker buildx imagetools inspect "$IMAGE:edge" --format '{{json .Image}}' 2>/dev/null \
-            | jq -r '[.. | objects | .config?.Labels?["org.opencontainers.image.revision"]? // empty] | first // empty' \
-            || true)
-          echo "Current edge: ${current:-none}"
-          if [ -n "$current" ] && [ "$current" != "$SHA" ] \
-            && git merge-base --is-ancestor "$SHA" "$current" 2>/dev/null; then
-            echo "::notice::edge is already at the newer commit $current; leaving it there."
-            exit 0
-          fi
           # Eine Quelle ohne Annotationen: der Index wird unverändert kopiert
           docker buildx imagetools create --tag "$IMAGE:edge" "$IMAGE@$DIGEST"
           moved=$(docker buildx imagetools inspect "$IMAGE:edge" | awk '/^Digest:/ {print $2; exit}')
