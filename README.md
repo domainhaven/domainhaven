@@ -36,6 +36,11 @@ DomainHaven is a single Go binary that runs as one container:
 
 ## Run with Docker
 
+> **For now, use `ghcr.io/domainhaven/domainhaven:edge`.** No version has
+> been released yet. The `latest` tag in the registry is an outdated build
+> from before releases were set up; once the first version is released,
+> `latest` and the version tags are the right choice.
+
 Every released version is published as a signed multi-arch image
 (`linux/amd64`, `linux/arm64`) at `ghcr.io/domainhaven/domainhaven`. Release
 images are built when a version is tagged (see [Releases](docs/releases.md)):
@@ -63,8 +68,9 @@ you update on purpose. The versions are listed on the
 docker pull ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
-The first version is `v0.1.0`. Until it is released, use `edge` or
-build the image yourself as below.
+The first version is `v0.1.0`. Until it is released, use `edge` (for
+example in the commands below, instead of `0.1.0`) or build the image
+yourself as below.
 
 To build the image yourself instead, run `docker build -t domainhaven:local .`
 in the repository root.
@@ -97,7 +103,7 @@ limits, a named volume for `/data` and the port on `127.0.0.1` only. The
 sign-in is read from Docker secrets through the `_FILE` variables:
 
 ```sh
-cp .env.example .env              # set DOMAINHAVEN_VERSION to an image tag
+cp .env.example .env              # set DOMAINHAVEN_VERSION=edge for now
 mkdir -p secrets
 printf 'admin' > secrets/auth_user
 printf '%s' 'choose-a-long-password' > secrets/auth_password
@@ -124,7 +130,8 @@ changed and the login fails. `docker run --env-file` does the opposite and
 keeps quotes as part of the value, so do not quote values there.
 
 `DOMAINHAVEN_VERSION` holds the image tag, for example
-`DOMAINHAVEN_VERSION=0.1.0` (see [Run with Docker](#run-with-docker)).
+`DOMAINHAVEN_VERSION=0.1.0` (see [Run with Docker](#run-with-docker)). Until
+the first version is released, set `DOMAINHAVEN_VERSION=edge`.
 For a locally built image, tag it as `ghcr.io/domainhaven/domainhaven:dev`
 and set `DOMAINHAVEN_VERSION=dev`.
 
