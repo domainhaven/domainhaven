@@ -465,7 +465,7 @@ func TestSecurityNoticeMessage(t *testing.T) {
 	m := rec.sent[0]
 	want := "GHSA-abcd-efgh-ijkl (HIGH): Session cookie leaks – fixed in 0.1.2.\n" +
 		"CVE-2026-0001 (UNKNOWN): stdlib – no fix released yet.\n" +
-		"The footer of DomainHaven links to the details."
+		"Open the notification for the details."
 	if m.Title != "Security notice for DomainHaven 0.1.0" || m.Body != want || m.Priority != PriorityHigh ||
 		m.Click != "https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0" {
 		t.Fatalf("message = %+v", m)

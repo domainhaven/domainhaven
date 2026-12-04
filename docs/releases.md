@@ -134,14 +134,14 @@ Pin `X.Y.Z` for anything you keep running and update on purpose; `X.Y`
 brings patch releases automatically. `latest` always points to a release,
 never to `nightly`. `domainhaven version` reports the version without the
 `v`, the commit and the commit date; a nightly image reports `nightly` and
-the commit it was built from, a build from source `dev`. The footer of the
-UI shows the same (`DomainHaven 0.1.0 · 1a2b3c4`). Only release images check
-once a day whether a newer release exists and then show
-`Update available: X.Y.Z`; nightly and source builds do not check (see
+the commit it was built from, a build from source `dev`. With sign-in on,
+the footer of the UI shows the same (`DomainHaven 0.1.0 · 1a2b3c4`). Only
+release images check once a day whether a newer release exists and send it
+to ntfy; nightly and source builds do not check (see
 [Version and update check](architecture.md#version-and-update-check)). The
-same check shows published security advisories and the
+same check sends published security advisories and the
 [known vulnerabilities](#known-vulnerabilities-vulnerabilitiesjson) of the
-running release.
+running release to ntfy.
 
 Until `v0.1.0` is released, only `nightly` is published. Images built from
 `main` before releases were introduced keep their commit tags, but they are
@@ -163,8 +163,8 @@ cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
 ## Known vulnerabilities (vulnerabilities.json)
 
 Every release carries an asset `vulnerabilities.json`: the known
-vulnerabilities in its image, so that a running instance can show them in
-its footer (see [Version and updates](../README.md#version-and-updates)).
+vulnerabilities in its image, so that a running instance can report them
+through ntfy (see [Version and updates](../README.md#version-and-updates)).
 It is for transparency; the Trivy gate above still decides whether an image
 is published.
 

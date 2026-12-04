@@ -191,7 +191,7 @@ func (c *Checker) Check(ctx context.Context) {
 	c.mu.Unlock()
 
 	if isNewer {
-		c.logger().Info("update available", "current", c.Current.String(), "latest", r.Version, "url", r.URL)
+		c.logger().Info("update available", "latest", r.Version, "url", r.URL)
 	} else {
 		c.logger().Debug("update check done; no newer release", "current", c.Current.String(), "latest", known)
 	}

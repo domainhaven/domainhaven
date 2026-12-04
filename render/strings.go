@@ -24,27 +24,11 @@ type messages struct {
 	Updated string // %s: Datum und Uhrzeit
 	AuthOff string // Hinweis in der Kopfzeile bei DOMAINHAVEN_AUTH=none
 
-	// Fußleiste: laufende Version und Hinweise
+	// Fußleiste: laufende Version
 	FooterVersion      string // %s: Version ("0.1.0", "nightly", "dev")
 	FooterReleaseTitle string // title des Versionslinks bei einem Release
 	FooterCommitTitle  string // title des Commit-Links
 	FooterCommitDated  string // title des Commit-Links; %s: Datum des Commits
-	FooterUpdate       string // %s: Link auf das Release mit der Version
-	FooterUpdateTitle  string // title des Update-Links
-	// Sicherheitsmeldungen und bekannte Schwachstellen (in Alarmfarbe; der
-	// Text sagt es auch ohne Farbe)
-	FooterAdvisoryFixed string // %s: Version mit der Korrektur
-	FooterAdvisoryOpen  string
-	FooterAdvisoryTitle string // title; %s: Kennung, %s: Zusammenfassung
-	FooterVulnOne       string
-	FooterVulnMany      string // %d: Anzahl
-	FooterVulnCritical  string // %d: Anzahl
-	FooterVulnHigh      string // %d: Anzahl
-	FooterVulnOpen      string // %s: Anzahl mit Link
-	FooterVulnFixed     string // %s: Anzahl mit Link, %s: Version mit Link
-	FooterVulnSomeFixed string // %s: Anzahl mit Link, %d: davon behoben, %s: Version mit Link
-	FooterVulnTitle     string // title des Links auf das Release mit der Fund-Datei
-	FooterVulnFixTitle  string // title des Links auf das Release mit der Korrektur
 
 	// Übersicht
 	OverviewTitle    string
@@ -211,24 +195,10 @@ var enGB = messages{
 	Updated: "updated %s",
 	AuthOff: "<span class=\"dh-header-note\" title=\"Sign-in is switched off (DOMAINHAVEN_AUTH=none). Anyone who can reach this address can use DomainHaven.\">authentication is off</span>",
 
-	FooterVersion:       "DomainHaven %s",
-	FooterReleaseTitle:  "Release notes of this version",
-	FooterCommitTitle:   "Commit of this build",
-	FooterCommitDated:   "Commit of this build, %s",
-	FooterUpdate:        "Update available: %s",
-	FooterUpdateTitle:   "Release notes of the new version",
-	FooterAdvisoryFixed: "Security update available: fixed in %s",
-	FooterAdvisoryOpen:  "Security advisory for this version: no fix released yet",
-	FooterAdvisoryTitle: "%s: %s",
-	FooterVulnOne:       "1 known vulnerability",
-	FooterVulnMany:      "%d known vulnerabilities",
-	FooterVulnCritical:  "%d critical",
-	FooterVulnHigh:      "%d high",
-	FooterVulnOpen:      "%s – no fix released yet",
-	FooterVulnFixed:     "%s – fixed in %s",
-	FooterVulnSomeFixed: "%s – %d of them fixed in %s",
-	FooterVulnTitle:     "Vulnerability scan of this version (vulnerabilities.json in the release)",
-	FooterVulnFixTitle:  "Release notes of the version with the fix",
+	FooterVersion:      "DomainHaven %s",
+	FooterReleaseTitle: "Release notes of this version",
+	FooterCommitTitle:  "Commit of this build",
+	FooterCommitDated:  "Commit of this build, %s",
 
 	OverviewTitle:    "Overview",
 	NeedLook:         "%s need a look.",
@@ -804,7 +774,7 @@ var notifyEnGB = NotifyText{
 	SecurityLine:       "%s (%s): %s – %s.",
 	SecurityFixedIn:    "fixed in %s",
 	SecurityNoFix:      "no fix released yet",
-	SecurityHint:       "The footer of DomainHaven links to the details.",
+	SecurityHint:       "Open the notification for the details.",
 }
 
 // Notifications liefert die Texte der Benachrichtigungen.

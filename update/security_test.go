@@ -1,6 +1,7 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -404,7 +405,7 @@ func TestSecurityNotificationOncePerFinding(t *testing.T) {
 	c.Check(context.Background())
 	c.Check(context.Background())
 
-	// Assert: MEDIUM meldet nur die Fußleiste
+	// Assert: MEDIUM geht nicht an ntfy
 	if len(sent) != 2 || len(sent[1]) != 2 {
 		t.Fatalf("sent = %+v", sent)
 	}
@@ -439,5 +440,73 @@ func TestResponseLargerThanLimitIsAnError(t *testing.T) {
 
 	if _, ok := c.Available(); ok || api.count(pathAdvisories) != 0 {
 		t.Fatal("oversized answer was used")
+	}
+}
+
+func TestSecurityNotificationNotRepeatedAfterRestart(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "update-check.json")
+	api := newFakeAPI()
+	api.set(pathLatest, 0, releaseWithAsset("v0.1.0", 7), "")
+	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "<= 0.1.0", "", false)+"]", "")
+	api.set("/download/7", 0, report("0.1.0", high), "")
+	var sent [][]Notice
+	onSecurity := func(_ context.Context, n []Notice) error { sent = append(sent, n); return nil }
+	c := newSecChecker(t, api, "0.1.0", path)
+	c.OnSecurity = onSecurity
+	c.Check(context.Background())
+
+	// Act: Neustart mit demselben Cache, dann eine neue Advisory
+	restarted := newSecChecker(t, api, "0.1.0", path)
+	restarted.OnSecurity = onSecurity
+	restarted.Check(context.Background())
+	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "<= 0.1.0", "", false)+","+
+		advisory("GHSA-bbbb-bbbb-bbbb", "<= 0.1.0", "", false)+"]", "")
+	restarted.Check(context.Background())
+
+	// Assert
+	if len(sent) != 2 || len(sent[0]) != 2 || len(sent[1]) != 1 || sent[1][0].ID != "GHSA-bbbb-bbbb-bbbb" {
+		t.Fatalf("sent = %+v", sent)
+	}
+}
+
+func TestWithoutNotifierLogsOnlyASummary(t *testing.T) {
+	// Arrange
+	api := newFakeAPI()
+	api.set(pathLatest, 0, releaseWithAsset("v0.1.1", 8), "")
+	api.set("/repos/domainhaven/domainhaven/releases/tags/v0.1.0", 0, releaseWithAsset("v0.1.0", 7), "")
+	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "< 0.1.1", "0.1.1", false)+"]", "")
+	api.set("/download/7", 0, report("0.1.0", high, medium), "")
+	api.set("/download/8", 0, report("0.1.1"), "")
+	c := newSecChecker(t, api, "0.1.0", "")
+	var logs bytes.Buffer
+	c.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	// Act
+	c.Check(context.Background())
+
+	// Assert
+	out := logs.String()
+	if !strings.Contains(out, "level=INFO msg=\"security notices for this version") ||
+		!strings.Contains(out, "advisories=1 vulnerabilities=2 fixed_in=0.1.1") {
+		t.Fatalf("log lacks the summary:\n%s", out)
+	}
+	for _, detail := range []string{"GHSA-aaaa", "CVE-2026", "stdlib", "Something leaks", "level=WARN"} {
+		if strings.Contains(out, detail) {
+			t.Errorf("log contains %q:\n%s", detail, out)
+		}
+	}
+}
+
+func TestNewest(t *testing.T) {
+	for _, tc := range []struct{ a, b, want string }{
+		{"", "0.1.1", "0.1.1"},
+		{"0.1.2", "0.1.1", "0.1.2"},
+		{"0.1.1", "0.2.0", "0.2.0"},
+		{"0.1.1", "x", "0.1.1"},
+	} {
+		if got := newest(tc.a, tc.b); got != tc.want {
+			t.Errorf("newest(%q, %q) = %q, want %q", tc.a, tc.b, got, tc.want)
+		}
 	}
 }

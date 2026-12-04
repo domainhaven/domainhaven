@@ -72,7 +72,7 @@ type Finding struct {
 // key fasst dieselbe Schwachstelle im selben Paket zusammen.
 func (f Finding) key() string { return f.ID + " " + f.Package }
 
-// Shown sagt, ob ein Fund in der Fußleiste zählt. LOW steht nur in der
+// Shown sagt, ob ein Fund in der Zusammenfassung zählt. LOW steht nur in der
 // Datei: Basis-Images tragen oft solche Funde ohne Korrektur, und ein
 // Dauerhinweis würde echte Hinweise übertönen.
 func (f Finding) Shown() bool { return f.Severity != SeverityLow }
