@@ -45,7 +45,7 @@ func calendarFeed(c Calendar, auth Authenticator, log *slog.Logger) http.Handler
 		body, err := c.Feed(r.Context())
 		if err != nil {
 			log.Error("build calendar", "err", logsafe.Err(err))
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			http.Error(w, internalMessage(r, http.StatusText(http.StatusInternalServerError), err), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
@@ -85,7 +85,7 @@ func getCalendarLink(c Calendar, log *slog.Logger) http.Handler {
 		token, err := c.Token(r.Context())
 		if err != nil {
 			log.Error("calendar link", "err", logsafe.Err(err))
-			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "the calendar link could not be read; see the log"})
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, "the calendar link could not be read; see the log", err)})
 			return
 		}
 		writeJSON(w, http.StatusOK, linkFor(token))
@@ -99,7 +99,7 @@ func resetCalendarLink(c Calendar, log *slog.Logger) http.Handler {
 		token, err := c.ResetToken(r.Context())
 		if err != nil {
 			log.Error("renew calendar link", "err", logsafe.Err(err))
-			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "the calendar link could not be renewed; see the log"})
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, "the calendar link could not be renewed; see the log", err)})
 			return
 		}
 		writeJSON(w, http.StatusOK, linkFor(token))

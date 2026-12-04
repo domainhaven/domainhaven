@@ -290,7 +290,7 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 		syncer.Fill = rdapClient
 		syncer.Contacts = contacts
 	}
-	notifier, err := newNotifier(cfg.Notify, secrets, httpClient)
+	notifier, err := newNotifier(cfg.Notify, cfg.Mode, secrets, httpClient)
 	if err != nil {
 		return app{}, err
 	}
@@ -339,8 +339,9 @@ func reminderDays(cfg config.Config) []int {
 
 // newNotifier baut den Kanal für Benachrichtigungen, oder nil, solange
 // kein Topic gesetzt ist. Das Token ist optional; eine Datei hinter _FILE,
-// die sich nicht lesen lässt, ist aber ein Fehler.
-func newNotifier(cfg config.Notify, secrets secret.Backend, httpClient *registrar.HTTP) (notify.Notifier, error) {
+// die sich nicht lesen lässt, ist aber ein Fehler. http:// geht nur, wenn
+// mode es erlaubt; config.Load hat die URL schon danach geprüft.
+func newNotifier(cfg config.Notify, mode config.Mode, secrets secret.Backend, httpClient *registrar.HTTP) (notify.Notifier, error) {
 	if !cfg.Enabled() {
 		return nil, nil
 	}
@@ -352,8 +353,12 @@ func newNotifier(cfg config.Notify, secrets secret.Backend, httpClient *registra
 	if err != nil && !errors.Is(err, secret.ErrNotFound) {
 		return nil, fmt.Errorf("ntfy token: %w", err)
 	}
+	client := httpClient.Client(u.Host)
+	if mode.AllowsPlainHTTP() {
+		client = httpClient.ClientAllowingHTTP(u.Host)
+	}
 	return &notify.Ntfy{URL: cfg.NtfyURL, Topic: cfg.Topic, Token: token, Priority: cfg.Priority, Tags: cfg.Tags,
-		Client: httpClient.Client(u.Host)}, nil
+		Client: client}, nil
 }
 
 // notifyTest schickt eine Testnachricht an das eingestellte Topic. Ein
@@ -405,7 +410,7 @@ func newLogger(w io.Writer, format config.LogFormat, level slog.Level) *slog.Log
 // logStartup fasst beim Start zusammen, womit serve läuft: ohne Geheimnisse,
 // die Konten nur mit ID, Adapter und Endpunkt.
 func logStartup(log *slog.Logger, cfg config.Config, build update.Build, accounts []model.RegistrarAccount, addr string, syncOn bool, getenv func(string) string) {
-	log.Info("starting", "version", build.Version, "commit", build.Commit, "addr", addr, "data_dir", cfg.DataDir,
+	log.Info("starting", "env", string(cfg.Mode), "version", build.Version, "commit", build.Commit, "addr", addr, "data_dir", cfg.DataDir,
 		"auth", string(cfg.Auth), "accounts", len(accounts), "sync", syncOn,
 		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT,
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat))
@@ -438,6 +443,11 @@ func logStartup(log *slog.Logger, cfg config.Config, build update.Build, account
 		log.Warn("AUTHENTICATION IS OFF: anyone who can reach this address can use the UI and the API; "+
 			"use this only for local development or behind a reverse proxy that handles authentication",
 			"addr", addr, "env", config.EnvAuth+"="+string(config.AuthNone))
+	}
+	if cfg.Mode.Dev() {
+		log.Warn("DEV – do not run publicly; "+
+			"it allows http:// for ntfy, shows the version without sign-in, puts error details into responses and logs at debug by default",
+			"addr", addr, "env", config.EnvMode+"="+string(config.ModeDev), "fix", "unset "+config.EnvMode+" or set it to "+string(config.ModeProd))
 	}
 	if log.Enabled(context.Background(), slog.LevelDebug) {
 		logEffectiveConfig(log, cfg, accounts, getenv)
@@ -474,7 +484,7 @@ func logDetection(log *slog.Logger, m registrar.Merged) {
 // Geheimnissen steht nur da, ob und woher sie gesetzt sind, nie der Wert;
 // Dateien hinter _FILE werden dafür nicht gelesen.
 func logEffectiveConfig(log *slog.Logger, cfg config.Config, accounts []model.RegistrarAccount, getenv func(string) string) {
-	log.Debug("effective config", "listen_addr", cfg.ListenAddr, "data_dir", cfg.DataDir,
+	log.Debug("effective config", "env", string(cfg.Mode), "listen_addr", cfg.ListenAddr, "data_dir", cfg.DataDir,
 		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT, "auth", string(cfg.Auth),
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat),
 		slog.Group("auth_secrets", "user", secretSource(getenv, envAuthUser), "password", secretSource(getenv, envAuthPassword)),
@@ -564,17 +574,17 @@ func serve(ctx context.Context, args []string, e env) error {
 		return err
 	}
 	ui := web.FS()
-	if a.cfg.Auth == config.AuthNone {
-		if ui, err = web.WithHeaderNote(ui, render.AuthOffNote()); err != nil {
+	if note := headerNotes(a.cfg); note != "" {
+		if ui, err = web.WithHeaderNote(ui, note); err != nil {
 			return err
 		}
 	}
 	build := e.buildInfo()
 	checker := newUpdateChecker(a, build, e.updateURL)
-	// Version und Commit nur mit Anmeldung: ohne sie sähe jeder, der die
-	// Adresse erreicht, welche Version läuft. Hinweise auf Updates und
+	// Version und Commit in prod nur mit Anmeldung: ohne sie sähe jeder, der
+	// die Adresse erreicht, welche Version läuft. Hinweise auf Updates und
 	// Sicherheitsmeldungen gehen über ntfy, nicht in die Oberfläche.
-	if a.cfg.Auth != config.AuthNone {
+	if a.cfg.Auth != config.AuthNone || a.cfg.Mode.ShowsVersionWithoutSignIn() {
 		footer := render.Footer(footerInfo(build))
 		if ui, err = web.WithFooter(ui, func() string { return footer }); err != nil {
 			return err
@@ -601,6 +611,8 @@ func serve(ctx context.Context, args []string, e env) error {
 		Archive:  a.archiver,
 		Calendar: a.calendar,
 		Logger:   a.log,
+		// In dev nennen Antworten mit 500 den Grund, in prod nur das Log
+		DetailedErrors: a.cfg.Mode.DetailedErrors(),
 	}
 	accountsService := &accounts.Service{
 		DataDir:  a.cfg.DataDir,
@@ -671,6 +683,19 @@ func serve(ctx context.Context, args []string, e env) error {
 	}
 	a.log.Info("stopped")
 	return nil
+}
+
+// headerNotes sind die Hinweise am Ende der Kopfzeile (HTML): abgeschaltete
+// Anmeldung und Entwicklungsumgebung, leer, wenn keiner gilt.
+func headerNotes(cfg config.Config) string {
+	var notes []string
+	if cfg.Mode.Dev() {
+		notes = append(notes, render.DevModeNote())
+	}
+	if cfg.Auth == config.AuthNone {
+		notes = append(notes, render.AuthOffNote())
+	}
+	return strings.Join(notes, "\n")
 }
 
 // logShutdown loggt, sobald ctx endet, etwa durch SIGTERM von docker stop.

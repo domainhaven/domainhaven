@@ -180,6 +180,13 @@ header {
   white-space: nowrap;
 }
 
+/* Entwicklungsumgebung (DOMAINHAVEN_ENV=dev): sichtbar, aber zurückhaltend, kein Alarm */
+.dh-header-note-dev {
+  color: var(--dh-bar-muted);
+  border-style: dashed;
+  border-color: var(--dh-bar-muted);
+}
+
 /* Schmale Bildschirme: Marke und Aktion oben, Navigation darunter */
 @media (max-width: 40rem) {
   .site-header {

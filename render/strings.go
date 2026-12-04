@@ -23,6 +23,7 @@ type messages struct {
 
 	Updated string // %s: Datum und Uhrzeit
 	AuthOff string // Hinweis in der Kopfzeile bei DOMAINHAVEN_AUTH=none
+	DevMode string // Hinweis in der Kopfzeile bei DOMAINHAVEN_ENV=dev
 
 	// Fußleiste: laufende Version
 	FooterVersion      string // %s: Version ("0.1.0", "nightly", "dev")
@@ -198,6 +199,7 @@ var enGB = messages{
 
 	Updated: "updated %s",
 	AuthOff: "<span class=\"dh-header-note\" title=\"Sign-in is switched off (DOMAINHAVEN_AUTH=none). Anyone who can reach this address can use DomainHaven.\">authentication is off</span>",
+	DevMode: "<span class=\"dh-header-note dh-header-note-dev\" title=\"Development mode (DOMAINHAVEN_ENV=dev): error details, version without sign-in, http:// for ntfy. Not meant for an instance that others can reach.\">DEV – do not run publicly</span>",
 
 	FooterVersion:      "DomainHaven %s",
 	FooterReleaseTitle: "Release notes of this version",
@@ -632,6 +634,9 @@ var msg = enGB
 
 // AuthOffNote ist der Hinweis in der Kopfzeile, wenn die Anmeldung aus ist (HTML).
 func AuthOffNote() string { return msg.AuthOff }
+
+// DevModeNote ist der Hinweis in der Kopfzeile in der Entwicklungsumgebung (HTML).
+func DevModeNote() string { return msg.DevMode }
 
 // Money setzt einen Betrag (Dezimalstring wie "1234.50") mit Währung so,
 // wie en-GB ihn schreibt: "€1,234.50", "£12.00", "CHF 12.00". Der Betrag

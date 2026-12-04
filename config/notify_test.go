@@ -72,13 +72,14 @@ func TestParseNtfyURL(t *testing.T) {
 		"https://ntfy.example/base/":   true,
 		"https://ntfy.example:8443":    true,
 		"http://ntfy.example":          false,
+		"ftp://ntfy.example":           false,
 		"https://":                     false,
 		"https://user:pw@ntfy.example": false,
 		"https://ntfy.example/?x=1":    false,
 		"https://ntfy.example/#f":      false,
 		"https://ntfy.example/%zz":     false,
 	} {
-		got, err := ParseNtfyURL(in)
+		got, err := ParseNtfyURL(in, ModeProd)
 		if (err == nil) != ok {
 			t.Errorf("ParseNtfyURL(%q) = %q, %v", in, got, err)
 		}
@@ -136,5 +137,38 @@ func TestParseDays(t *testing.T) {
 		if _, err := ParseDays(in); err == nil {
 			t.Errorf("ParseDays(%q) accepted", in)
 		}
+	}
+}
+
+func TestParseNtfyURLAllowsPlainHTTPOnlyInDev(t *testing.T) {
+	for in, ok := range map[string]bool{
+		"https://ntfy.sh":            true,
+		"http://ntfy.local":          true,
+		"http://192.168.1.5:8080/nt": true,
+		"http://":                    false,
+		"ftp://ntfy.example":         false,
+		"http://u:pw@ntfy.local":     false,
+		"http://ntfy.local/?x=1":     false,
+	} {
+		// Act
+		got, err := ParseNtfyURL(in, ModeDev)
+
+		// Assert
+		if (err == nil) != ok {
+			t.Errorf("ParseNtfyURL(%q, dev) = %q, %v", in, got, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "pw") {
+			t.Errorf("error shows the password: %v", err)
+		}
+	}
+}
+
+func TestParseNtfyURLNamesDevForPlainHTTPInProd(t *testing.T) {
+	// Act
+	_, err := ParseNtfyURL("http://ntfy.local", ModeProd)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), EnvMode+"=dev") {
+		t.Fatalf("err = %v, want a hint to %s=dev", err, EnvMode)
 	}
 }

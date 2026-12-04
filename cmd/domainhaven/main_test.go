@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -22,8 +23,18 @@ import (
 	"github.com/domainhaven/domainhaven/registrar"
 )
 
+// testEnv setzt DOMAINHAVEN_LOG_LEVEL=info, solange vars die Variable nicht
+// nennt: die meisten Tests prüfen Zeilen auf INFO, der Default in prod ist
+// aber warn. Wer den Default prüft, nennt die Variable mit leerem Wert.
 func testEnv(vars map[string]string) (env, *bytes.Buffer, *bytes.Buffer) {
 	var stdout, stderr bytes.Buffer
+	if _, set := vars["DOMAINHAVEN_LOG_LEVEL"]; !set {
+		vars = maps.Clone(vars)
+		if vars == nil {
+			vars = map[string]string{}
+		}
+		vars["DOMAINHAVEN_LOG_LEVEL"] = "info"
+	}
 	return env{
 		getenv: func(name string) string { return vars[name] },
 		environ: func() []string {

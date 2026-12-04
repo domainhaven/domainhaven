@@ -9,6 +9,8 @@ services:
     environment:
       DOMAINHAVEN_AUTH_USER_FILE: /run/secrets/auth_user
       DOMAINHAVEN_AUTH_PASSWORD_FILE: /run/secrets/auth_password
+      # prod härtet die Instanz (Default); dev nur für die Entwicklung auf dem eigenen Rechner
+      DOMAINHAVEN_ENV: prod
       # Registrar-Konten werden an diesen Namen erkannt, config.json ist nicht nötig
       # (DOMAINHAVEN_<ADAPTER>_<NAME>_<SECRET>_FILE, siehe README.md). INWX zum Beispiel:
       # DOMAINHAVEN_INWX_MAIN_USER_FILE: /run/secrets/inwx_user
@@ -21,7 +23,7 @@ services:
       # DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_SECRET_FILE: /run/secrets/ovhcloud_application_secret
       # DOMAINHAVEN_OVHCLOUD_MAIN_CONSUMER_KEY_FILE: /run/secrets/ovhcloud_consumer_key
       # Logs gehen nach stderr, also in docker compose logs; json für Log-Sammler
-      DOMAINHAVEN_LOG_LEVEL: ${DOMAINHAVEN_LOG_LEVEL:-info}
+      DOMAINHAVEN_LOG_LEVEL: ${DOMAINHAVEN_LOG_LEVEL:-warn}
       DOMAINHAVEN_LOG_FORMAT: ${DOMAINHAVEN_LOG_FORMAT:-text}
       # Benachrichtigungen über ntfy, aus ohne Topic (siehe README.md, Notifications)
       DOMAINHAVEN_NTFY_TOPIC: ${DOMAINHAVEN_NTFY_TOPIC:-}

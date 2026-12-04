@@ -30,6 +30,8 @@ const (
 	EnvLogLevel   = EnvPrefix + "LOG_LEVEL"
 	EnvLogFormat  = EnvPrefix + "LOG_FORMAT"
 	EnvAuth       = EnvPrefix + "AUTH"
+	// Umgebung der Instanz: prod (Default) oder dev
+	EnvMode = EnvPrefix + "ENV"
 	// Zugangsdaten der Oberfläche, jeweils auch mit _FILE
 	EnvAuthUser     = EnvPrefix + "AUTH_USER"
 	EnvAuthPassword = EnvPrefix + "AUTH_PASSWORD"
@@ -49,7 +51,7 @@ const (
 // ReservedEnv sind die Variablen der Instanz selbst. Ein Registrar-Konto aus
 // der Oberfläche darf sie nicht als Secret nennen, sonst ginge etwa das
 // Passwort der Oberfläche an einen Registrar.
-var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvAuthUser, EnvAuthPassword,
+var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvMode, EnvAuthUser, EnvAuthPassword,
 	EnvBaseURL, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck}
 
 // LogFormat bestimmt das Format der Logzeilen.
@@ -99,6 +101,9 @@ type Config struct {
 	// unterscheidet (Default).
 	PricesWithVAT bool
 	Auth          AuthMode
+	// Mode ist die Umgebung (prod oder dev). Sie bestimmt den Default der
+	// Log-Stufe und, was nach außen und in der Oberfläche erlaubt ist.
+	Mode Mode
 	// BaseURL ist die Adresse der Oberfläche, wie der Browser sie aufruft;
 	// leer heißt keine Links in Benachrichtigungen
 	BaseURL string
@@ -191,6 +196,11 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 	}
 
 	var errs []error
+	// Nur aus der Umgebung, aus demselben Grund wie die Anmeldung unten. Die
+	// Umgebung steht zuerst fest, weil sie Defaults und Prüfungen bestimmt.
+	cfg.Mode, err = ParseMode(getenv(EnvMode))
+	errs = append(errs, err)
+	cfg.LogLevel = cfg.Mode.DefaultLogLevel()
 	if v := firstNonEmpty(getenv(EnvListenAddr), f.ListenAddr); v != "" {
 		cfg.ListenAddr = v
 	}
