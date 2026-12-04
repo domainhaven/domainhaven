@@ -1297,7 +1297,8 @@ What stays the same in both: the security headers and the Content Security
 Policy, the sign-in, cross-origin protection, the redaction and
 neutralisation in the log, HTTPS for registrars, RDAP, reference data and
 GitHub, and update and security notices through ntfy only. The start line
-of `serve` carries `env`.
+of `serve` carries `env` and is written at every log level (see
+[Logging](#logging)).
 
 ### Detected accounts
 
@@ -1425,9 +1426,18 @@ since there is no logger yet.
 `slog.JSONHandler` with one object per line and the keys `time`, `level`
 and `msg`, for log collectors.
 
+At start, `serve` writes the line `starting` at every log level:
+`logAlways` hands the record straight to the handler, past the level check
+of the logger, so `env` and `version` are in the log even at the `prod`
+default `warn`. In `text` format a plain ASCII banner (`startBanner`: the
+mark and the name as in the header of the UI, between separator lines, at
+most 72 columns, no colour codes) goes to stderr right before it; in `json`
+format the banner is left out, so every line stays one JSON object. `sync`,
+`notify-test`, `healthcheck` and `version` print no banner.
+
 | Event | Level | Message and fields |
 |-------|-------|--------------------|
-| Start | `INFO` | `starting`: `env`, `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
+| Start | `INFO` | `starting` (always written, see above): `env`, `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
 | Detected accounts | `INFO`, `WARN` | `account detected from environment` (`account`, `adapter`, `variables`: names only); `incomplete credentials` (`missing`) and `variable not recognised` (`variable`) at `WARN`; `detected credentials ignored; config.json takes precedence` (`config_account`, `reason`). Logged by `serve` and `sync` |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
 | Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |

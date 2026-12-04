@@ -160,10 +160,32 @@ docker compose logs --since 1h domainhaven
 docker logs domainhaven                # without Compose
 ```
 
-By default (`DOMAINHAVEN_ENV=prod`) the log level is `warn`: the log shows
-only problems and warnings, such as a failed account sync, a rejected
-sign-in or calendar key, `DOMAINHAVEN_AUTH=none` and incomplete credentials.
-With `DOMAINHAVEN_LOG_LEVEL=info` it also shows the normal course of events:
+Every start of `serve` opens with a banner and the start line, whatever the
+log level, so the log always shows which environment and version run:
+
+```text
+======================================================================
+----------------------------------------------------------------------
+.----------.
+| ,---.    |       _                _      _
+| |    \   |    __| |___ _ __  __ _(_)_ _ | |_  __ ___ _____ _ _
+| |     |  |   / _` / _ \ '  \/ _` | | ' \| ' \/ _` \ V / -_) ' \
+| |     *  |   \__,_\___/_|_|_\__,_|_|_||_|_||_\__,_|\_/\___|_||_|___
+| '==      |
+'----------'
+----------------------------------------------------------------------
+======================================================================
+time=2026-12-04T14:08:40.350Z level=INFO msg=starting env=prod version=0.1.0 commit=0123456 addr=[::]:8080 ...
+```
+
+With `DOMAINHAVEN_LOG_FORMAT=json` the banner is left out so that every line
+stays one JSON object; the start line is still written.
+
+By default (`DOMAINHAVEN_ENV=prod`) the log level is `warn`: apart from the
+start line, the log shows only problems and warnings, such as a failed
+account sync, a rejected sign-in or calendar key, `DOMAINHAVEN_AUTH=none`
+and incomplete credentials. With `DOMAINHAVEN_LOG_LEVEL=info` it also shows
+the normal course of events:
 
 - **Start:** environment (`env=prod` or `env=dev`), version, listen
   address, data directory, sign-in mode, sync interval, RDAP on or off,
@@ -331,7 +353,7 @@ your own machine and trades some of that hardening for convenience:
 | Responses with status 500 | Generic text; the reason is in the log only | The reason follows the generic text, neutralised like in the log |
 | Security headers | Content Security Policy and the other headers as described in [docs/architecture.md](docs/architecture.md) | The same |
 | Header of the UI | No note | A dashed **DEV – do not run publicly** note |
-| Start | `env=prod` in the start line (from level `info`); with `DOMAINHAVEN_AUTH=none` the warning above | `env=dev` in the start line and the warning `DEV – do not run publicly` |
+| Start | The banner and `env=prod` in the start line, at every log level; with `DOMAINHAVEN_AUTH=none` the warning above | The banner, `env=dev` in the start line and the warning `DEV – do not run publicly` |
 
 `DOMAINHAVEN_LOG_LEVEL` (`debug`, `info`, `warn` or `error`) overrides the
 default log level in both environments, so a `prod` instance can log at

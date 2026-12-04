@@ -407,10 +407,42 @@ func newLogger(w io.Writer, format config.LogFormat, level slog.Level) *slog.Log
 	return slog.New(slog.NewTextHandler(w, opts))
 }
 
+// startBanner steht im Textformat vor der Zeile "starting": links die
+// Bildmarke (das D als Hafenbecken mit Mole und Leuchtfeuer), rechts der
+// Schriftzug wie in der Kopfzeile. Nur ASCII, keine Farben, damit es in
+// jedem Log-Betrachter gleich aussieht.
+const startBanner = `======================================================================
+----------------------------------------------------------------------
+.----------.
+| ,---.    |       _                _      _
+| |    \   |    __| |___ _ __  __ _(_)_ _ | |_  __ ___ _____ _ _
+| |     |  |   / _` + "`" + ` / _ \ '  \/ _` + "`" + ` | | ' \| ' \/ _` + "`" + ` \ V / -_) ' \
+| |     *  |   \__,_\___/_|_|_\__,_|_|_||_|_||_\__,_|\_/\___|_||_|___
+| '==      |
+'----------'
+----------------------------------------------------------------------
+======================================================================
+`
+
+// logAlways schreibt einen Eintrag an der eingestellten Logstufe vorbei.
+// Nur für die Zeile beim Start: Umgebung und Version sollen auch bei warn
+// im Log stehen, ohne dass alle anderen INFO-Zeilen mitkommen.
+func logAlways(ctx context.Context, log *slog.Logger, msg string, args ...any) {
+	r := slog.NewRecord(time.Now(), slog.LevelInfo, msg, 0)
+	r.Add(args...)
+	// Ein Fehler beim Schreiben ins Log hat keinen Ort, an dem er sich melden könnte
+	_ = log.Handler().Handle(ctx, r)
+}
+
 // logStartup fasst beim Start zusammen, womit serve läuft: ohne Geheimnisse,
-// die Konten nur mit ID, Adapter und Endpunkt.
-func logStartup(log *slog.Logger, cfg config.Config, build update.Build, accounts []model.RegistrarAccount, addr string, syncOn bool, getenv func(string) string) {
-	log.Info("starting", "env", string(cfg.Mode), "version", build.Version, "commit", build.Commit, "addr", addr, "data_dir", cfg.DataDir,
+// die Konten nur mit ID, Adapter und Endpunkt. Banner und Zeile "starting"
+// stehen unabhängig von der Logstufe im Log; im JSON-Format entfällt das
+// Banner, damit jede Zeile ein JSON-Objekt bleibt.
+func logStartup(w io.Writer, log *slog.Logger, cfg config.Config, build update.Build, accounts []model.RegistrarAccount, addr string, syncOn bool, getenv func(string) string) {
+	if cfg.LogFormat != config.LogFormatJSON {
+		fmt.Fprint(w, startBanner)
+	}
+	logAlways(context.Background(), log, "starting", "env", string(cfg.Mode), "version", build.Version, "commit", build.Commit, "addr", addr, "data_dir", cfg.DataDir,
 		"auth", string(cfg.Auth), "accounts", len(accounts), "sync", syncOn,
 		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT,
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat))
@@ -659,7 +691,7 @@ func serve(ctx context.Context, args []string, e env) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 
-	logStartup(a.log, a.cfg, build, a.accounts, ln.Addr().String(), scheduler != nil, e.getenv)
+	logStartup(e.stderr, a.log, a.cfg, build, a.accounts, ln.Addr().String(), scheduler != nil, e.getenv)
 	waitShutdownLog := logShutdown(ctx, a.log)
 
 	ctx, cancel := context.WithCancel(ctx)

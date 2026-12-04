@@ -498,6 +498,79 @@ func TestServeLogsTextByDefault(t *testing.T) {
 	}
 }
 
+func TestServeShowsBannerAndEnvironmentAtDefaultLevel(t *testing.T) {
+	for _, tc := range []struct {
+		mode, want string
+	}{
+		{mode: "", want: "env=prod"},
+		{mode: "dev", want: "env=dev"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			// Arrange
+			vars := map[string]string{
+				"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_ENV": tc.mode, "DOMAINHAVEN_LOG_LEVEL": "",
+				"DOMAINHAVEN_AUTH_USER": "admin", "DOMAINHAVEN_AUTH_PASSWORD": "test-only-password",
+			}
+			_, stop, stderr := startServeWithEnv(t, vars, newOfflineInternet(t), "-no-sync")
+
+			// Act
+			stop()
+
+			// Assert
+			out := stderr.String()
+			if !strings.Contains(out, startBanner) {
+				t.Errorf("log lacks the banner:\n%s", out)
+			}
+			if !strings.Contains(out, "level=INFO msg=starting "+tc.want+" ") {
+				t.Errorf("log lacks the starting line with %s:\n%s", tc.want, out)
+			}
+			if tc.mode == "dev" != strings.Contains(out, "DEV – do not run publicly") {
+				t.Errorf("dev warning does not match mode %q:\n%s", tc.mode, out)
+			}
+			if strings.Contains(out, "test-only-password") {
+				t.Errorf("log contains the password:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestStartBannerIsPlainNarrowASCII(t *testing.T) {
+	for line := range strings.Lines(startBanner) {
+		line = strings.TrimSuffix(line, "\n")
+		if len(line) > 72 {
+			t.Errorf("line is %d columns wide: %q", len(line), line)
+		}
+		for _, r := range line {
+			if r < 0x20 || r > 0x7e {
+				t.Errorf("line contains %U: %q", r, line)
+			}
+		}
+	}
+}
+
+func TestServeLogsOnlyJSONWithEnvironmentAtDefaultLevel(t *testing.T) {
+	// Arrange
+	vars := map[string]string{
+		"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_LOG_LEVEL": "", "DOMAINHAVEN_LOG_FORMAT": "json",
+		"DOMAINHAVEN_AUTH_USER": "admin", "DOMAINHAVEN_AUTH_PASSWORD": "test-only-password",
+	}
+	_, stop, stderr := startServeWithEnv(t, vars, newOfflineInternet(t), "-no-sync")
+
+	// Act
+	stop()
+
+	// Assert
+	out := stderr.String()
+	lines := logLines(t, out)
+	start := findLine(lines, "starting")
+	if start == nil || start["env"] != "prod" || start["level"] != "INFO" || start["log_level"] != "WARN" {
+		t.Errorf("startup line = %v\n%s", start, out)
+	}
+	if strings.Contains(out, "test-only-password") {
+		t.Errorf("log contains the password:\n%s", out)
+	}
+}
+
 func TestDebugLogsEffectiveConfigWithoutSecretValues(t *testing.T) {
 	// Arrange
 	cfg := config.Config{ListenAddr: ":8080", DataDir: "/data", Auth: config.AuthBasic, LogFormat: config.LogFormatText,
