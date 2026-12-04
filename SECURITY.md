@@ -36,6 +36,6 @@ zizmor). The scans repeat weekly, and no image is published with a fixable
 critical or high vulnerability. Details: [Checks](docs/checks.md).
 
 Every release carries `vulnerabilities.json`, the list of known
-vulnerabilities in its image, renewed weekly. Published advisories and that
-list show up in the footer of a running release (see
-[Version and updates](README.md#version-and-updates)).
+vulnerabilities in its image, renewed weekly. A running release checks
+published advisories and that list daily and reports what affects it
+through ntfy (see [Version and updates](README.md#version-and-updates)).

@@ -57,31 +57,21 @@ func newUpdateChecker(a app, build update.Build, apiURL string) *update.Checker 
 			}
 			return notify.SecurityNotice(ctx, notifier, current.String(), findings, click)
 		}
+	} else {
+		a.log.Info("update and security notices go to ntfy; set " + config.EnvNtfyTopic + " to receive them, until then the log only says that there is one")
 	}
 	a.log.Info("update check on; asks "+update.APIHost+" once a day for the latest release, security advisories and known vulnerabilities of this version",
 		"version", current.String(), "env", config.EnvUpdateCheck+"=false turns it off")
 	return c
 }
 
-// footerInfo sind die Angaben der Fußleiste; checker darf nil sein.
-func footerInfo(build update.Build, checker *update.Checker) render.FooterInfo {
-	f := render.FooterInfo{
+// footerInfo sind die Angaben der Fußleiste.
+func footerInfo(build update.Build) render.FooterInfo {
+	return render.FooterInfo{
 		Version:    build.Label(),
 		ReleaseURL: build.ReleaseURL(),
 		Commit:     build.ShortCommit(),
 		CommitURL:  build.CommitURL(),
 		CommitDate: build.BuiltOn(),
 	}
-	if r, ok := checker.Available(); ok {
-		f.Update = &render.FooterLink{Text: r.Version, URL: r.URL}
-	}
-	sec := checker.Security()
-	for _, a := range sec.Advisories {
-		f.Advisories = append(f.Advisories, render.FooterAdvisory{ID: a.ID, Summary: a.Summary, URL: a.URL, FixedIn: a.FixedIn})
-	}
-	if v := sec.Vulns; v != nil {
-		f.Vulns = &render.FooterVulns{Count: v.Count, Critical: v.Critical, High: v.High, ReportURL: v.ReportURL,
-			Fixed: v.Fixed, FixedIn: v.FixedIn, FixURL: v.FixURL}
-	}
-	return f
 }

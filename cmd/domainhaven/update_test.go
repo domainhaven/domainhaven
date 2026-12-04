@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/domainhaven/domainhaven/registrar"
 	"github.com/domainhaven/domainhaven/update"
 )
 
@@ -65,30 +69,30 @@ func TestFooterShowsLocalBuildWithoutAskingGitHub(t *testing.T) {
 	}
 }
 
-func TestFooterShowsUpdateForReleaseBuild(t *testing.T) {
+func TestFooterShowsVersionButNoUpdateHint(t *testing.T) {
 	// Arrange
 	internet := newOfflineInternet(t)
 	withGitHubRelease(t, internet, "v0.2.0")
 	dir := t.TempDir()
 	base, stop, _ := startServeWith(t, serveVars(dir, nil), internet, releaseBuild("0.1.0"), "--no-sync")
 	defer stop()
+	waitForFile(t, filepath.Join(dir, "cache", "update-check.json"), `"latest": "0.2.0"`)
 
 	// Act
-	footer := waitFor(t, base+"/footer.md", "Update available")
+	_, footer := call(t, http.MethodGet, base+"/footer.md", "")
 
 	// Assert
 	for _, want := range []string{
 		`<a href="https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0" title="Release notes of this version">DomainHaven 0.1.0</a>`,
 		`<a href="https://github.com/domainhaven/domainhaven/commit/` + testBuildCommit + `"`,
 		`<code>0123456</code>`,
-		`<p class="footer-update">Update available: <a href="https://github.com/domainhaven/domainhaven/releases/tag/v0.2.0"`,
 	} {
 		if !strings.Contains(footer, want) {
 			t.Errorf("footer lacks %s:\n%s", want, footer)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, "cache", "update-check.json")); err != nil {
-		t.Errorf("cache file: %v", err)
+	if strings.Contains(footer, "0.2.0") || strings.Contains(footer, "Update available") {
+		t.Errorf("footer shows the update:\n%s", footer)
 	}
 }
 
@@ -210,25 +214,124 @@ func withSecurityFixtures(t *testing.T, internet *offlineInternet) {
 	}
 }
 
-func TestFooterShowsSecurityNotices(t *testing.T) {
+func TestFooterHasNoSecurityNotices(t *testing.T) {
 	// Arrange
 	internet := newOfflineInternet(t)
 	withSecurityFixtures(t, internet)
-	base, stop, _ := startServeWith(t, serveVars(t.TempDir(), nil), internet, releaseBuild("0.1.0"), "--no-sync")
-	defer stop()
+	dir := t.TempDir()
+	base, stop, stderr := startServeWith(t, serveVars(dir, nil), internet, releaseBuild("0.1.0"), "--no-sync")
+	waitForFile(t, filepath.Join(dir, "cache", "update-check.json"), "CVE-2026-2222")
 
 	// Act
-	footer := waitFor(t, base+"/footer.md", "known vulnerabilities")
+	_, footer := call(t, http.MethodGet, base+"/footer.md", "")
+	stop()
 
 	// Assert
-	for _, want := range []string{
-		`<p class="footer-update">Update available:`,
-		`<p class="footer-alert"><a href="https://github.com/domainhaven/domainhaven/security/advisories/GHSA-aaaa-bbbb-cccc" title="GHSA-aaaa-bbbb-cccc: Session cookie leaks">Security update available: fixed in 0.1.1</a></p>`,
-		`<p class="footer-alert"><a href="https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0" title="Vulnerability scan of this version (vulnerabilities.json in the release)">2 known vulnerabilities (1 high)</a> – fixed in <a href="https://github.com/domainhaven/domainhaven/releases/tag/v0.1.1"`,
-	} {
-		if !strings.Contains(footer, want) {
-			t.Errorf("footer lacks %s:\n%s", want, footer)
+	if !strings.Contains(footer, "DomainHaven 0.1.0") {
+		t.Fatalf("footer = %s", footer)
+	}
+	for _, hint := range []string{"footer-alert", "footer-update", "vulnerab", "Security", "GHSA", "0.1.1"} {
+		if strings.Contains(footer, hint) {
+			t.Errorf("footer contains %q:\n%s", hint, footer)
 		}
+	}
+	// Ohne ntfy: keine Kennungen und Pakete im Log; die Zusammenfassung
+	// prüft das Paket update (TestWithoutNotifierLogsOnlyASummary)
+	log := stderr.String()
+	if !strings.Contains(log, "set DOMAINHAVEN_NTFY_TOPIC to receive them") {
+		t.Errorf("log lacks the summary:\n%s", log)
+	}
+	for _, detail := range []string{"GHSA-aaaa", "CVE-2026", "Session cookie"} {
+		if strings.Contains(log, detail) {
+			t.Errorf("log contains %q:\n%s", detail, log)
+		}
+	}
+}
+
+// noSignInPaths sind die Antworten, die ohne Anmeldung (DOMAINHAVEN_AUTH=none)
+// jeder bekommt, der die Adresse erreicht.
+var noSignInPaths = []string{"/", "/index.html", "/footer.md", "/header.md", "/menu.json", "/pages/overview.md",
+	"/pages/dashboard.md", "/api/domains", "/api/accounts", "/healthz", "/does-not-exist"}
+
+func TestNoVersionWithoutSignIn(t *testing.T) {
+	// Arrange
+	internet := newOfflineInternet(t)
+	withSecurityFixtures(t, internet)
+	dir := t.TempDir()
+	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_AUTH": "none"}
+	base, stop, _ := startServeWith(t, vars, internet, releaseBuild("0.1.0"), "--no-sync")
+	defer stop()
+	waitForFile(t, filepath.Join(dir, "cache", "update-check.json"), "CVE-2026-2222")
+
+	for _, path := range noSignInPaths {
+		// Act
+		resp, err := http.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+
+		// Assert
+		var headers strings.Builder
+		_ = resp.Header.Write(&headers)
+		for _, leak := range []string{"0.1.0", "0.1.1", testBuildCommit[:7], "footer-build", "Update available", "vulnerab", "GHSA"} {
+			if strings.Contains(string(data), leak) || strings.Contains(headers.String(), leak) {
+				t.Errorf("%s (status %d) contains %q:\n%s\n%s", path, resp.StatusCode, leak, headers.String(), data)
+			}
+		}
+	}
+	if _, body := call(t, http.MethodGet, base+"/footer.md", ""); !strings.Contains(body, "footer-note") {
+		t.Fatalf("footer without its note: %s", body)
+	}
+}
+
+// ntfyAndInternet schickt Anfragen an ntfy.test an ntfy, alle anderen an
+// internet.
+type ntfyAndInternet struct {
+	ntfy     *fakeNtfy
+	internet *offlineInternet
+}
+
+func (r ntfyAndInternet) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host == "ntfy.test" {
+		return r.ntfy.RoundTrip(req)
+	}
+	return r.internet.RoundTrip(req)
+}
+
+func TestUpdateAndSecurityNoticesGoToNtfy(t *testing.T) {
+	// Arrange
+	internet := newOfflineInternet(t)
+	withSecurityFixtures(t, internet)
+	ntfy := &fakeNtfy{t: t}
+	dir := t.TempDir()
+	vars := serveVars(dir, map[string]string{"DOMAINHAVEN_NTFY_URL": "https://ntfy.test", "DOMAINHAVEN_NTFY_TOPIC": "dh-test-topic"})
+	adjust := func(e *env) {
+		releaseBuild("0.1.0")(e)
+		e.http = registrar.NewHTTPWith(ntfyAndInternet{ntfy: ntfy, internet: internet}, 5*time.Second, 0)
+	}
+	cache := filepath.Join(dir, "cache", "update-check.json")
+
+	// Act: dass es nach einem Neustart nicht noch einmal meldet, prüft das
+	// Paket update (TestOnNewOncePerVersion, TestSecurityNotificationNotRepeatedAfterRestart)
+	_, stop, _ := startServeWith(t, vars, internet, adjust, "--no-sync")
+	waitForFile(t, cache, `"notified": "0.1.1"`)
+	waitForFile(t, cache, `"notified": [`)
+	stop()
+
+	// Assert
+	var titles []string
+	ntfy.mu.Lock()
+	for _, r := range ntfy.requests {
+		titles = append(titles, fmt.Sprint(r.Body["title"]))
+	}
+	ntfy.mu.Unlock()
+	want := []string{"DomainHaven 0.1.1 is available", "Security notice for DomainHaven 0.1.0"}
+	slices.Sort(titles)
+	slices.Sort(want)
+	if !slices.Equal(titles, want) {
+		t.Fatalf("ntfy titles = %q, want %q", titles, want)
 	}
 }
 

@@ -632,15 +632,18 @@ has global build state. `version` is `X.Y.Z` for a release (from the tag,
 without `v`), `nightly` for the nightly image and `dev` for a build from
 source (see [Releases](releases.md#image-tags)).
 
-**Footer.** `serve` wraps the embedded UI with `web.WithFooter`, which appends
-the result of a function to `footer.md` on every request; markdown-pages.js
-loads `footer.md` once per page. `render.Footer` writes the lines from a
+**Footer.** With sign-in on (`DOMAINHAVEN_AUTH=basic`), `serve` wraps the
+embedded UI with `web.WithFooter`, which appends a line to `footer.md`;
+markdown-pages.js loads `footer.md` once per page, behind the sign-in like
+every route except `/healthz`. `render.Footer` writes the line from a
 `render.FooterInfo`: `DomainHaven <version>` linked to the release notes (a
 release) and the short commit linked to the commit on GitHub (when known).
-All values are escaped. A newer release adds the line
-`Update available: <version>` in the accent colour of the bar; an up-to-date
-release stays plain. Security notices have their own fields in `FooterInfo`
-(`Advisories`, `Vulns`) and their own lines (see *Security notices* below).
+All values are escaped. With `DOMAINHAVEN_AUTH=none` the footer gets no
+version line, so no response without sign-in names the version or commit;
+`/healthz` answers `ok` only and no header carries the version. Update and
+security notices are not shown in the UI at all; they go to ntfy (see
+*Notification* and *Security notices* below), so the UI never tells a
+visitor that the running version has known weaknesses.
 
 **Check.** `update.Checker` exists only for release builds with
 `DOMAINHAVEN_UPDATE_CHECK` on (default). It runs next to the scheduler:
@@ -667,11 +670,13 @@ release stays plain. Security notices have their own fields in `FooterInfo`
 release, build metadata ignored). A pre-release build such as `0.2.0-rc.1`
 is offered `0.2.0`. Nightly and dev builds do not check: they sit between
 two releases, and comparing them with the latest release would say nothing
-useful; their footer shows the label and commit only.
+useful; their footer (with sign-in) shows the label and commit only.
 
 **Notification.** With ntfy on, `OnNew` sends "DomainHaven X.Y.Z is
 available" at low priority, linked to the release notes, once per version.
-A failed send is tried again at the next check.
+A failed send is tried again at the next check. Without ntfy, `OnNew` is
+nil and the check logs `update available` at `INFO` with the new version and
+its release notes, nothing else.
 
 **Security notices.** With `SecurityCheck` on (always for release builds,
 behind the same `DOMAINHAVEN_UPDATE_CHECK` switch), each check also runs
@@ -705,15 +710,18 @@ behind the same `DOMAINHAVEN_UPDATE_CHECK` switch), each check also runs
   `ETag` of `releases/latest` is dropped once so that the asset IDs come
   again.
 - `Checker.Security()` returns the advisories and a summary (count, critical,
-  high, fixed in); `LOW` findings are not counted. `render.Footer` adds one
-  `footer-alert` line per advisory and one for the findings, in the bar's
-  alarm colour, with text that says the same without colour. Nothing known,
-  nothing shown.
+  high, fixed in); `LOW` findings are not counted. The UI does not use it.
 - a failed request keeps the last known state and is logged at `WARN`; the
   next try is at the next daily check.
 - `OnSecurity` sends one ntfy message at high priority with every new
   advisory and every new `HIGH` or `CRITICAL` finding, once per ID (kept in
-  the cache file); a failed send is tried again at the next check.
+  the cache file); a failed send is tried again at the next check. A
+  restart sends nothing again; only a new ID leads to a new message.
+- without ntfy, `OnSecurity` is nil and each check logs one line at `INFO`,
+  `security notices for this version`, with the number of advisories and
+  vulnerabilities and the highest *fixed in*, never IDs, packages or
+  summaries. At start, `serve` logs once that update and security notices
+  go to ntfy and which variable turns it on.
 
 Nightly and dev builds have no checker and therefore no security notice:
 `nightly` has no release and no `vulnerabilities.json`, and its Trivy gate

@@ -21,11 +21,9 @@ colours:
   the keys of the current page. (Built: `/` on the Domains and by-expiry
   pages. Planned: the other keys come with the detail view; until then the
   footer bar shows a one-line summary of what DomainHaven does.) On the
-  right, the footer bar shows the running version and commit; a newer
-  release adds "Update available" in the Leuchtfeuer accent, an up-to-date
-  one stays plain. A security advisory or known vulnerabilities of the
-  running version add their own lines in the bar's alarm colour
-  (`--dh-bar-alarm`), worded so they read the same without colour.
+  right, the footer bar shows the running version and commit, only when
+  sign-in is on. Update and security notices are not part of the UI; they
+  arrive through ntfy.
 
 ## Emphasis rule
 

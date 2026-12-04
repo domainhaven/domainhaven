@@ -273,7 +273,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
 | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders, or `none` |
-| `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version and for security notices (see [Version and updates](#version-and-updates)) |
+| `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version and for security notices, which go to ntfy (see [Version and updates](#version-and-updates)) |
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
@@ -781,10 +781,12 @@ invalid value stops `serve` and `sync` at start with the reason.
 - **Security notice:** "Security notice for DomainHaven 0.1.0" at high
   priority when an advisory or a `HIGH` or `CRITICAL` vulnerability for the
   running version appears, once per advisory or vulnerability, from the same
-  daily check.
+  daily check. The UI shows neither update nor security notices; ntfy is
+  where they arrive.
 
-What was sent is kept in `notifications.json` in the data directory. A
-message that could not be sent is tried again at the next sync.
+What was sent is kept in `notifications.json` in the data directory (update
+and security notices in `cache/update-check.json`). A message that could
+not be sent is tried again at the next sync or check.
 
 **Check your setup** with a test message:
 
@@ -884,38 +886,44 @@ unknown until the next sync. See [docs/registrars/inwx.md](docs/registrars/inwx.
 
 ## Version and updates
 
-The footer of every page shows the version that runs, for example
-`DomainHaven 0.1.0 · 1a2b3c4`. The version links to its release notes, the
-short commit to the source code on GitHub. A nightly image shows
+When sign-in is on, the footer of every page shows the version that runs,
+for example `DomainHaven 0.1.0 · 1a2b3c4`. The version links to its release
+notes, the short commit to the source code on GitHub. A nightly image shows
 `DomainHaven nightly` with its commit, a build from source `DomainHaven dev`.
 `domainhaven version` prints the same on the command line.
 
-A release image checks once a day whether a newer version is out. When there
-is one, the footer adds `Update available: 0.2.0`, linked to the release
-notes, and, if [notifications](#notifications) are on, ntfy gets one message
-per new version. When DomainHaven is up to date, the footer stays as it is.
+With `DOMAINHAVEN_AUTH=none` the UI shows no version and no commit, and no
+response gives them away: anyone who reaches the address would otherwise
+see which version runs. `/healthz` answers `ok` only, in either mode.
 
-The same daily check also looks for known security problems of the version
-that runs, from two public sources:
+A release image checks once a day whether a newer version is out and whether
+known security problems affect the version that runs. The results go to
+[ntfy](#notifications), not into the UI:
 
-- **Security advisories** published in the DomainHaven repository. If one
-  covers the running version, the footer shows
-  `Security update available: fixed in 0.1.2`, or
-  `Security advisory for this version: no fix released yet` while no release
-  has the fix. The line links to the advisory.
+- **New version:** one message per new version, for example
+  "DomainHaven 0.2.0 is available", linked to the release notes.
+- **Security advisories** published in the DomainHaven repository that cover
+  the running version, with the version that fixes them, or "no fix released
+  yet".
 - **`vulnerabilities.json`** attached to the running version's release: the
   known vulnerabilities in its image (base image and Go binary), found by
   Trivy and govulncheck and renewed weekly (see
   [Releases](docs/releases.md#known-vulnerabilities-vulnerabilitiesjson)).
-  If it lists any, the footer shows for example
-  `2 known vulnerabilities (1 high) – fixed in 0.1.1` when the newest release
-  no longer has them, or `– no fix released yet`. The count links to the
-  release with the list. Findings rated `LOW` stay in the file only.
+  Every `HIGH` or `CRITICAL` vulnerability is reported, with the release that
+  no longer has it, if there is one. Findings rated `MEDIUM` and `LOW` stay
+  in the file.
 
-These lines use the alarm colour and say in words what they mean. When
-nothing is known, the footer stays plain. With
-[notifications](#notifications) on, ntfy gets one message per advisory and
-per `HIGH` or `CRITICAL` vulnerability.
+Advisories and vulnerabilities come in one message, "Security notice for
+DomainHaven 0.1.0", at high priority. Each version, advisory and
+vulnerability is sent once; what was sent is kept in
+`/data/cache/update-check.json`, so a restart sends nothing again and only
+something new leads to a new message. A message that could not be sent is
+tried again at the next check.
+
+Without ntfy, the log says at `INFO` that an update is available (with its
+version) or that security notices exist for the running version (how many
+advisories and vulnerabilities, and the version with the fix), without
+naming them. Set `DOMAINHAVEN_NTFY_TOPIC` to get the details.
 
 For this, DomainHaven contacts `api.github.com` once a day:
 
@@ -939,16 +947,14 @@ For this, DomainHaven contacts `api.github.com` once a day:
   ask again. After a failure it waits an hour before the next try.
 - Nightly and source builds do not check: they sit between two releases, so
   neither the latest release nor a release's list of vulnerabilities says
-  anything about them. Their footer shows the build label and commit only.
-  The nightly image is scanned with Trivy before it is published instead (see
-  [Checks](docs/checks.md)).
+  anything about them. The nightly image is scanned with Trivy before it is
+  published instead (see [Checks](docs/checks.md)).
 - If GitHub cannot be reached, the log notes it once at `WARN` (later
-  failures at `DEBUG`), and the footer shows the version and what it knew
-  from the last successful check.
+  failures at `DEBUG`).
 
 To switch the check off, set `DOMAINHAVEN_UPDATE_CHECK=false` (or
 `"update_check": false` in `config.json`); this also stops the security
-notices, and the footer then shows the version only.
+notices.
 
 ## Preview with sample data
 

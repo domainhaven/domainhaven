@@ -43,8 +43,8 @@ type Advisory struct {
 	Patched string `json:"patched,omitempty"`
 }
 
-// SecurityStatus ist, was die Fußleiste zur Sicherheit der laufenden
-// Version zeigt. Ohne Befund ist alles leer.
+// SecurityStatus fasst zusammen, was zur Sicherheit der laufenden
+// Version bekannt ist. Ohne Befund ist alles leer.
 type SecurityStatus struct {
 	Advisories []AdvisoryNotice
 	// Vulns ist nil, wenn es keine (gezeigten) Funde gibt
@@ -120,7 +120,7 @@ func (r releaseAssets) report() int64 {
 	return 0
 }
 
-// Security liefert, was die Fußleiste zur Sicherheit zeigt.
+// Security liefert, was zur Sicherheit der laufenden Version bekannt ist.
 func (c *Checker) Security() SecurityStatus {
 	if c == nil {
 		return SecurityStatus{}
@@ -284,17 +284,9 @@ func (c *Checker) checkSecurity(ctx context.Context, latestAsset *int64) {
 
 	c.mu.Lock()
 	c.save()
-	status := c.securityStatus()
 	c.mu.Unlock()
 	for _, err := range errs {
 		c.logger().Warn("security check incomplete; trying again at the next check", "err", err)
-	}
-	for _, a := range status.Advisories {
-		c.logger().Warn("security advisory for this version", "id", a.ID, "fixed_in", a.FixedIn, "url", a.URL)
-	}
-	if status.Vulns != nil {
-		c.logger().Warn("known vulnerabilities in this version", "count", status.Vulns.Count,
-			"critical", status.Vulns.Critical, "high", status.Vulns.High, "fixed_in", status.Vulns.FixedIn, "url", status.Vulns.ReportURL)
 	}
 }
 
@@ -308,8 +300,14 @@ func (c *Checker) sec() *securityState {
 }
 
 // notifySecurity meldet neue Befunde einmal. Ein Fehler lässt sie offen.
+// Ohne OnSecurity steht nur eine knappe Zeile im Log: Anzahl und die
+// Version mit der Korrektur, keine Kennungen und keine Pakete.
 func (c *Checker) notifySecurity(ctx context.Context) {
 	if c.OnSecurity == nil {
+		c.mu.Lock()
+		status := c.securityStatus()
+		c.mu.Unlock()
+		c.logSecuritySummary(ctx, status)
 		return
 	}
 	c.mu.Lock()
@@ -322,6 +320,7 @@ func (c *Checker) notifySecurity(ctx context.Context) {
 		c.logger().Warn("security notification not sent; trying again at the next check", "err", err)
 		return
 	}
+	c.logger().Info("security notification sent", "notices", len(pending))
 	c.mu.Lock()
 	s := c.sec()
 	for _, n := range pending {
@@ -542,4 +541,37 @@ func truncate(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return s
+}
+
+// logSecuritySummary schreibt eine Zeile, wenn die laufende Version
+// betroffen ist. Die Einzelheiten gehen nur über OnSecurity hinaus.
+func (c *Checker) logSecuritySummary(ctx context.Context, status SecurityStatus) {
+	vulns, fixedIn := 0, ""
+	if status.Vulns != nil {
+		vulns, fixedIn = status.Vulns.Count, status.Vulns.FixedIn
+	}
+	for _, a := range status.Advisories {
+		if a.FixedIn != "" {
+			fixedIn = newest(fixedIn, a.FixedIn)
+		}
+	}
+	if len(status.Advisories) == 0 && vulns == 0 {
+		return
+	}
+	c.logger().InfoContext(ctx, "security notices for this version; update to the version named in fixed_in, if any",
+		"advisories", len(status.Advisories), "vulnerabilities", vulns, "fixed_in", fixedIn)
+}
+
+// newest liefert die höhere der beiden Versionen; eine, die sich nicht
+// lesen lässt, verliert.
+func newest(a, b string) string {
+	va, okA := ParseVersion(a)
+	vb, okB := ParseVersion(b)
+	switch {
+	case !okB:
+		return a
+	case !okA || vb.Compare(va) > 0:
+		return b
+	}
+	return a
 }

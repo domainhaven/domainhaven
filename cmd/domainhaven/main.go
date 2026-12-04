@@ -397,7 +397,7 @@ func logStartup(log *slog.Logger, cfg config.Config, build update.Build, account
 			"token", strings.TrimSpace(getenv(config.EnvNtfyToken+"_FILE")) != "" || getenv(config.EnvNtfyToken) != "",
 			"links", cfg.BaseURL != "")
 	} else {
-		log.Info("notifications off; set " + config.EnvNtfyTopic + " to send expiry reminders and sync failures to ntfy")
+		log.Info("notifications off; set " + config.EnvNtfyTopic + " to send expiry reminders, sync failures, update and security notices to ntfy")
 	}
 	if cfg.Auth == config.AuthNone {
 		log.Warn("AUTHENTICATION IS OFF: anyone who can reach this address can use the UI and the API; "+
@@ -536,8 +536,14 @@ func serve(ctx context.Context, args []string, e env) error {
 	}
 	build := e.buildInfo()
 	checker := newUpdateChecker(a, build, e.updateURL)
-	if ui, err = web.WithFooter(ui, func() string { return render.Footer(footerInfo(build, checker)) }); err != nil {
-		return err
+	// Version und Commit nur mit Anmeldung: ohne sie sähe jeder, der die
+	// Adresse erreicht, welche Version läuft. Hinweise auf Updates und
+	// Sicherheitsmeldungen gehen über ntfy, nicht in die Oberfläche.
+	if a.cfg.Auth != config.AuthNone {
+		footer := render.Footer(footerInfo(build))
+		if ui, err = web.WithFooter(ui, func() string { return footer }); err != nil {
+			return err
+		}
 	}
 
 	// os.Root hält Zugriffe im Datenverzeichnis, auch bei Symlinks nach außen

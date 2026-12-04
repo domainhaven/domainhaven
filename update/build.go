@@ -1,6 +1,7 @@
 // Package update kennt die laufende Version (Build-Infos aus -ldflags) und
 // fragt höchstens einmal am Tag bei GitHub nach, ob es eine neuere Version
-// gibt. Die Oberfläche zeigt beides in der Fußleiste.
+// gibt. Die Fußleiste zeigt die Version (nur mit Anmeldung), Hinweise auf
+// Updates und Sicherheitsmeldungen gehen über ntfy.
 package update
 
 import (
@@ -9,7 +10,7 @@ import (
 )
 
 // Repository ist die öffentliche Adresse des Projekts; Links in der
-// Fußleiste und die Abfrage der Releases zeigen dorthin.
+// Fußleiste, Benachrichtigungen und die Abfrage der Releases zeigen dorthin.
 const Repository = "https://github.com/domainhaven/domainhaven"
 
 // Kind ist die Art eines Builds.

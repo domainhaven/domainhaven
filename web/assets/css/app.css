@@ -1312,9 +1312,7 @@ footer {
   margin: 0;
 }
 
-.footer-build,
-.footer-update,
-.footer-alert {
+.footer-build {
   margin: 0;
 }
 
@@ -1331,26 +1329,6 @@ footer {
 
 .footer-build code {
   font-size: inherit;
-}
-
-/* Ein Update ist zu tun: Leuchtfeuer wie die aktive Seite; "aktuell" bleibt schlicht */
-.footer-update,
-.site-footer .footer-update a {
-  color: var(--dh-bar-accent);
-}
-
-.site-footer .footer-update a {
-  text-decoration: underline;
-}
-
-/* Sicherheitshinweis: Alarmfarbe; der Text sagt es auch ohne Farbe */
-.footer-alert,
-.site-footer .footer-alert a {
-  color: var(--dh-bar-alarm);
-}
-
-.site-footer .footer-alert a {
-  text-decoration: underline;
 }
 
 .dh-key {
