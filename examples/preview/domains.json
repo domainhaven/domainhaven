@@ -135,6 +135,20 @@
       "fetched_at": "2026-11-28T06:00:00Z"
     }
   ],
+  "history_since": "2026-11-01T06:00:00Z",
+  "changes": {
+    "example.com": [
+      {"at": "2026-11-14T06:00:00Z", "event": "changed", "field": "expires", "old": "2026-08-13T04:00:00Z", "new": "2027-08-13T04:00:00Z", "account": "inwx-demo", "source": "registrar"},
+      {"at": "2026-11-21T06:00:00Z", "event": "changed", "field": "nameservers", "old": "a.iana-servers.net, b.iana-servers.net", "new": "a.iana-servers.net, b.iana-servers.net, c.iana-servers.net"}
+    ],
+    "example.net": [
+      {"at": "2026-11-27T06:00:00Z", "event": "changed", "field": "locked", "old": "true", "new": "false", "account": "inwx-demo", "source": "registrar"},
+      {"at": "2026-11-27T06:00:00Z", "event": "changed", "field": "auto_renew", "old": "true", "new": "false", "account": "inwx-demo", "source": "registrar"}
+    ],
+    "old-shop.example": [
+      {"at": "2026-11-20T06:00:00Z", "event": "removed", "account": "ovhcloud-demo", "source": "registrar"}
+    ]
+  },
   "accounts": [
     {
       "id": "inwx-demo",

@@ -110,9 +110,10 @@ One sync works through the accounts one after the other, first those from
    such as manual entries, and attach the fresh RDAP data to the manual
    ones. Records of accounts that are no longer configured are dropped.
    Archived records stay archived (see [Archived domains](#archived-domains)).
-7. Update the price history (see [Price history](#price-history)), sort
-   the records by name, write `domains.json` atomically, then render the
-   pages.
+7. Update the price history and the change history (see
+   [Price history](#price-history) and [Change history](#change-history)),
+   sort the records by name, write `domains.json` atomically, then render
+   the pages.
 
 Steps 2 to 5 run without a lock. Only the merge, the write and the rendering
 run under the lock of `sync.Repo`, against the data as it is at that moment.
@@ -298,8 +299,9 @@ The page shows the registrar account, expiry with days left, registration,
 last change, last fetch and the last RDAP check, the status codes with a
 short explanation each (RFC 5731 and RFC 8056 names; EPP and RDAP spelling
 are matched), lock, auto-renew, name servers, the current prices, the price
-when the domain was added and at the last renewal, the whole price history
-(newest first) and, for manual domains, the notes. A *From* column names the
+when the domain was added and at the last renewal, the change history with
+the price history in one timeline (newest first, see
+[Change history](#change-history)) and, for manual domains, the notes. A *From* column names the
 source of each value: *registrar API*, *RDAP* or *entered by hand*, taken
 from the record's source and its `filled_from` map.
 
@@ -369,11 +371,12 @@ external data); `web/assets/js/archive.js` turns it into the button, sends
 reloads the page. The path is built and the answer read by functions in
 `core.js`.
 
-An archived record stays in `domains.json` with its data and price history.
+An archived record stays in `domains.json` with its data, change history and
+price history; archiving and restoring are recorded in the change history.
 Effects:
 
 - **Pages.** `render.ActiveDataset` removes archived records, and the price
-  history of names whose records are all archived, before the overview,
+  and change history of names whose records are all archived, before the overview,
   *by expiry*, *entered by hand*, the stats and the account pages are
   rendered; future reminders use the same view. The *Domains* page keeps all
   rows: archived rows carry `data-dh-archived="yes"`, and `domain-list.js`
@@ -388,7 +391,7 @@ Effects:
   A registrar that still returns an archived domain therefore updates its
   data silently. The same name in another account is a new record and is
   not archived. A domain a registrar no longer returns is removed by the
-  sync as before, its `archived_at` with it; its price history stays.
+  sync as before, its `archived_at` with it; its price and change history stay.
 - **RDAP.** Archived records are left out of the gap filling and of the
   manual lookups, and keep their last RDAP data. Their entries in
   `contacts.json` are kept as they are and not refreshed.
@@ -876,6 +879,8 @@ in the commit message.
 | `Cost` | renewal price, currency |
 | `Price` | kind (`renewal`, `registration`, `transfer`), amount (decimal string), currency, VAT (`included`, `excluded` or unknown) |
 | `PriceSnapshot` | time, event (`added`, `changed`, `renewed`), kind, amount, currency, source (`registrar`, `manual`, `unknown`), account, VAT, new expiry (for `renewed`) |
+| `Change` | time, event (`added`, `removed`, `changed`, `archived`, `restored`), field, old value, new value (text), account, source |
+| `HistoryEntry` | a `Change` or a `PriceSnapshot` (with the previous snapshot of the same kind) of one domain name, for the timeline; not stored |
 | `Deadline` | derived from `Domain.expires`; not stored |
 
 - **Domain names** are stored in punycode (ASCII). The UI may show the
@@ -904,6 +909,10 @@ in the commit message.
   summed as integers in 1/10,000, never as floating-point numbers.
 - **Price history** is stored in `domains.json` under `prices`, a map from
   domain name to its snapshots (see [Price history](#price-history)).
+- **Change history** is stored in `domains.json` under `changes`, a map from
+  domain name to its entries, with its start in `history_since` (see
+  [Change history](#change-history)). Both are optional and were added
+  without a new `schema_version`.
 - **Account status** is stored in `domains.json` under `accounts`, one entry
   per configured account, after every sync. It is how a failing account shows
   up in the API and on the pages.
@@ -938,6 +947,61 @@ DomainHaven refuse version 2 instead of silently dropping the history.
 The registrar interface is unchanged: adapters fill `Domain.prices` in
 `ListDomains`, so a wrapper around a reader needs no new method.
 
+### Change history
+
+`sync.TrackChanges` runs inside every `sync.Repo.Update`, right after
+`sync.TrackPrices`, with the same records before and after the change, so
+syncs, domains added by hand and archiving all go through it. It appends
+`model.Change` entries to `Dataset.changes`, keyed by domain name:
+
+- `added` / `removed`: a record (name, account, source) is new or gone.
+  When a name disappears from exactly one record and appears in exactly one
+  other in the same update, that is one `changed` entry for the field
+  `account` (old and new account ID) instead of a removal and an addition;
+  the other fields of the two records are compared as well.
+- `changed`: a field of a matched record differs. Compared are the
+  effective expiry date (`Domain.ExpiryDate`, as the pages show it),
+  `created`, `locked`, `auto_renew`, `status` and `notes` (whitespace
+  collapsed, cut at 200 characters). Prices are left out: they are the
+  price history.
+- `archived` / `restored`: `archived_at` was set or cleared; one entry per
+  name, however many records it has.
+- Name servers and contacts live in `contacts.json`, not in `domains.json`.
+  `refreshContacts` compares each refreshed entry with the cached one, only
+  when both lookups succeeded, and hands the differences to the merge:
+  `nameservers` with the old and new list, `contacts` with the roles whose
+  data changed, never the data itself, because `domains.json` is served by
+  `GET /api/domains`. The differences are only passed on when the cache was
+  saved; otherwise the next sync would report them again.
+
+Old and new values are text in a fixed form: times as RFC 3339 in UTC,
+booleans as `true` or `false`, lists lowercased, sorted and joined with
+`, `; empty means unknown. `render` turns them back into dates and words.
+
+**Baseline.** `Dataset.history_since` is the start of the history. When it
+is missing, as after an update from a version without the history, the
+next `Repo.Update` sets it and records nothing; `Dataset.AppendChanges`
+ignores entries until then. The first sync after the update is therefore
+the baseline and does not report every field it now compares as changed.
+Both fields are optional, so `schema_version` stays 2; older versions read
+the file and ignore them.
+
+**One timeline.** `model.Dataset.DomainHistory` merges the changes and the
+price history of a name into `HistoryEntry` values, newest first; a price
+entry carries the previous entry of the same kind, so a `changed` price
+shows its old and new amount. Prices are stored once, in `prices`.
+`Dataset.RecentChanges` lists the changes of all names since a time, without
+prices (the first sync records a price for every domain). The detail page
+shows the timeline under `// history`; the overview shows up to eight
+changes of the last 30 days under `// recent changes` (`render/history.go`,
+`recentDays`, `recentMax`) and leaves the section out when there are none.
+`render.ActiveDataset` drops the changes of archived names like their
+prices.
+
+The history is capped at 200 entries per name (`model.MaxChangesPerDomain`),
+keeping the first, like the price history. It is kept when a domain leaves
+the portfolio.
+
 ## Data files
 
 Everything lives in the `/data` volume:
@@ -961,7 +1025,7 @@ The renderer writes these pages after every sync:
 
 | Page | URL in the UI | Content |
 |------|---------------|---------|
-| `overview.md` | home page (`.`) | One-sentence summary, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline, `// next to expire` with the next five domains; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), sync state per registrar, `// needs attention` (expired, due soon, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed |
+| `overview.md` | home page (`.`) | One-sentence summary, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline, `// next to expire` with the next five domains; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), sync state per registrar, `// needs attention` (expired, due soon, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed, `// recent changes` (up to eight changes of the last 30 days, left out when there are none) |
 | `domains.md` | `?page=domains` | Table of all domains |
 | `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last. Below the list, `// calendar` with the subscription link (filled in by `calendar.js`) |
 | `manual.md` | `?page=manual` | Every manual domain with its input, its RDAP data and the source of its expiry date |

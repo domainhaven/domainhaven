@@ -23,9 +23,13 @@ const DefaultContactsTTL = 7 * 24 * time.Hour
 // archivierten Domains in keep bleiben unverändert stehen. Eine Domain, die
 // beim Ergänzen gerade abgefragt wurde, kommt aus dem Speicher des
 // RDAP-Clients, ohne neue Anfrage.
-func (s *Syncer) refreshContacts(ctx context.Context, names, keep []string, now time.Time) {
+//
+// Das Ergebnis sind die geänderten Nameserver und Kontakte je Domain für
+// den Änderungsverlauf, nur wenn der Cache gespeichert wurde; sonst käme
+// dieselbe Änderung beim nächsten Sync noch einmal.
+func (s *Syncer) refreshContacts(ctx context.Context, names, keep []string, now time.Time) map[string][]model.Change {
 	if s.Contacts == nil || s.Fill == nil {
-		return
+		return nil
 	}
 	log := s.logger()
 	cache, err := s.Contacts.LoadContacts(ctx)
@@ -54,6 +58,7 @@ func (s *Syncer) refreshContacts(ctx context.Context, names, keep []string, now 
 	}
 
 	var mu gosync.Mutex
+	changes := map[string][]model.Change{}
 	queue := make(chan string)
 	var wg gosync.WaitGroup
 	for range min(fillWorkers, len(due)) {
@@ -68,6 +73,9 @@ func (s *Syncer) refreshContacts(ctx context.Context, names, keep []string, now 
 				}
 				mu.Lock()
 				cache.Domains[name] = rec
+				if c := contactChanges(old, rec, now); had && len(c) > 0 {
+					changes[name] = c
+				}
 				mu.Unlock()
 			}
 		})
@@ -83,9 +91,10 @@ func (s *Syncer) refreshContacts(ctx context.Context, names, keep []string, now 
 
 	if err := s.Contacts.SaveContacts(ctx, cache); err != nil {
 		log.Warn("contacts cache not saved", "file", store.ContactsFile, "err", err)
-		return
+		return nil
 	}
 	log.Debug("contacts refreshed", "domains", len(cache.Domains), "looked_up", len(due))
+	return changes
 }
 
 // lookupContacts fragt RDAP für name ab. keep ist false, wenn der alte

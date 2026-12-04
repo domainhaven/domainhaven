@@ -107,7 +107,7 @@ with four items it needs no menu yet.
 | Domains | List of all domains: name with the top-level domain set apart, registrar and account, expiry date, days-left badge, lock, auto-renew, status, cost per year, source; search, filter and sort, as a table or a compact list (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
 | Domains: calendar | Below the by-expiry list, `// calendar` with the subscription link for calendar apps (iCal feed, one all-day event per expiry date with reminders), a *Copy link* button, *Open in calendar app* and *Create new link* | built |
 | Domains: export | Export as CSV and JSON | planned |
-| Domain detail | Registration (account, dates, status codes with explanations, lock, auto-renew) with the source of each value, name servers, prices and price history, notes, contacts from RDAP, links to external check tools (see below), and `// archive` with a plain button to archive or restore the domain; an archived domain says so in a muted note at the top, not in the alarm colour | built |
+| Domain detail | Registration (account, dates, status codes with explanations, lock, auto-renew) with the source of each value, name servers, prices, `// history` (every recorded change and price, newest first, before → after), notes, contacts from RDAP, links to external check tools (see below), and `// archive` with a plain button to archive or restore the domain; an archived domain says so in a muted note at the top, not in the alarm colour | built |
 | Domain detail: monitoring | Status headline, security hints first, then SSL, DNS (A/AAAA, MX, SPF, DMARC, DNSSEC, CAA) and change history | planned |
 | Security | All SSL and DNS findings across all domains, sorted by urgency, then a matrix per domain (certificate, TLS version, DNSSEC, SPF, DMARC, CAA) | planned |
 | Stats | One-sentence summary, expiries per month for the next 12 months, domains per registrar and per top-level domain, known renewal cost per year, lock and auto-renew shares, registration dates by decade, a collapsed table per domain (registration date, age, expiry, cost) | built |
@@ -149,6 +149,12 @@ left out. Bar and strip are inline SVG without `style` attributes and are
 hidden from screen readers; the counts next to them carry the same
 information as text (each month reads "Dec 2026, 2 expiring"). The page
 needs no script.
+
+At the end of the overview, `// recent changes` lists up to eight changes of
+the last 30 days in the same plain rows as `// history`, each with the domain
+name (a link to its detail page while it is in the portfolio), the change and
+the date. It is left out when nothing changed, and it shows no prices: the
+first sync records a price for every domain.
 
 ## Search, filter and sort
 
@@ -254,7 +260,7 @@ JetBrains Mono with the Punycode form next to it in Fog, then sections with
 comment labels:
 
 - `// registration`, `// status codes`, `// name servers`, `// prices`,
-  `// price history`, `// notes` (manual domains only),
+  `// history`, `// notes` (manual domains only),
   `// contacts (RDAP)` and `// check with external tools`.
 - Registration and prices are three-column tables: item, value, *From*.
   *From* is plain secondary information (*registrar API*, *RDAP*,
@@ -268,6 +274,13 @@ comment labels:
   finding. A sentence below explains registries without contact data.
 - The external check tools are a plain list of links, each with a short
   note on what the service checks.
+- `// history` is a list of plain white rows, newest first: one sentence per
+  change with the old and new value in JetBrains Mono ("Lock `unlocked` →
+  `locked`"), and on the right in Fog the date and, where it matters, the
+  account. A muted note above says since when DomainHaven keeps track. A
+  change is information, not a finding, so the rows get no colour, edge or
+  glyph, even when a lock was turned off; the overview's `// needs
+  attention` already marks that.
 
 The detail tables are HTML tables with the class `dh-detail-table`, because
 Markdown tables cannot carry a class. On phone width they become stacked

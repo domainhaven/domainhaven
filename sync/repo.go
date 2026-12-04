@@ -51,7 +51,9 @@ func (r *Repo) Update(ctx context.Context, fn func(ds *model.Dataset) error) (mo
 	if r.Now != nil {
 		now = r.Now
 	}
-	TrackPrices(&ds, before, now(), r.RecordPriceChanges)
+	at := now()
+	TrackPrices(&ds, before, at, r.RecordPriceChanges)
+	TrackChanges(&ds, before, at)
 	ds.SchemaVersion = model.CurrentSchemaVersion
 	if ds.Domains == nil {
 		ds.Domains = []model.Domain{}

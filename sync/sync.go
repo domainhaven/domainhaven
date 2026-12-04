@@ -173,7 +173,7 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 	}
 	rdap := s.enrichManual(ctx, prev.Domains, now)
 	active, archived := portfolioNames(results, prev.Domains)
-	s.refreshContacts(ctx, active, archived, now)
+	contactDiffs := s.refreshContacts(ctx, active, archived, now)
 
 	ds, err := s.Repo.Update(ctx, func(cur *model.Dataset) error {
 		// Der aktuelle Bestand entscheidet: wer während des Syncs archiviert
@@ -201,6 +201,9 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 			cur.Accounts = append(cur.Accounts, r.status)
 		}
 		cur.Domains = domains
+		for _, name := range slices.Sorted(maps.Keys(contactDiffs)) {
+			cur.AppendChanges(name, contactDiffs[name]...)
+		}
 		return nil
 	})
 	res.Accounts = ds.Accounts

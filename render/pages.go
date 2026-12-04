@@ -576,9 +576,9 @@ func PagesWithContacts(ds model.Dataset, contacts map[string]model.ContactRecord
 }
 
 // ActiveDataset ist ds ohne archivierte Domains, für Übersicht, Fristen und
-// Statistik und künftige Erinnerungen. Der Preisverlauf eines Namens, dessen
-// Datensätze alle archiviert sind, fehlt ebenfalls; der Verlauf von Domains,
-// die nicht mehr im Bestand stehen, bleibt wie bisher.
+// Statistik und künftige Erinnerungen. Preis- und Änderungsverlauf eines
+// Namens, dessen Datensätze alle archiviert sind, fehlen ebenfalls; der
+// Verlauf von Domains, die nicht mehr im Bestand stehen, bleibt wie bisher.
 func ActiveDataset(ds model.Dataset) model.Dataset {
 	archived := map[string]bool{}
 	for _, d := range ds.Domains {
@@ -602,6 +602,14 @@ func ActiveDataset(ds model.Dataset) model.Dataset {
 		for name, history := range ds.Prices {
 			if !archived[name] {
 				out.Prices[name] = history
+			}
+		}
+	}
+	if ds.Changes != nil {
+		out.Changes = make(map[string][]model.Change, len(ds.Changes))
+		for name, history := range ds.Changes {
+			if !archived[name] {
+				out.Changes[name] = history
 			}
 		}
 	}
