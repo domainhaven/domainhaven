@@ -862,8 +862,9 @@ behind the same `DOMAINHAVEN_UPDATE_CHECK` switch), each check also runs
 - without ntfy, `OnSecurity` is nil and each check logs one line at `INFO`,
   `security notices for this version`, with the number of advisories and
   vulnerabilities and the highest *fixed in*, never IDs, packages or
-  summaries. At start, `serve` logs once that update and security notices
-  go to ntfy and which variable turns it on.
+  summaries. At start, `serve` logs once where update and security notices
+  appear (the overview, see [Notices in the UI](#notices-in-the-ui)) and
+  which variable sends them to ntfy as well.
 
 Nightly and dev builds have no checker and therefore no security notice:
 `nightly` has no release and no `vulnerabilities.json`, and its Trivy gate

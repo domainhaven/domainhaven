@@ -58,7 +58,7 @@ func newUpdateChecker(a app, build update.Build, apiURL string) *update.Checker 
 			return notify.SecurityNotice(ctx, notifier, current.String(), findings, click)
 		}
 	} else {
-		a.log.Info("update and security notices go to ntfy; set " + config.EnvNtfyTopic + " to receive them, until then the log only says that there is one")
+		a.log.Info("update and security notices show on the overview after sign-in (or with " + config.EnvMode + "=dev); set " + config.EnvNtfyTopic + " to receive them through ntfy as well")
 	}
 	a.log.Info("update check on; asks "+update.APIHost+" once a day for the latest release, security advisories and known vulnerabilities of this version",
 		"version", current.String(), "env", config.EnvUpdateCheck+"=false turns it off")
