@@ -110,6 +110,7 @@ func overview(ds model.Dataset, now time.Time) []byte {
 		b.WriteString(msg.AllFine)
 	}
 	b.WriteString("</p>\n\n")
+	writeNotices(&b)
 
 	if len(ds.Domains) > 0 {
 		writeDashboard(&b, ds.Domains, ds.Accounts, now)
@@ -217,4 +218,17 @@ func lastSuccess(st model.AccountStatus) string {
 		return msg.SyncNever
 	}
 	return mono(dateTime(st.LastSuccess))
+}
+
+// NoticesID ist die Sprungmarke des Abschnitts mit den Hinweisen; der
+// Zähler in der Kopfzeile führt dorthin.
+const NoticesID = "notices"
+
+// writeNotices schreibt den leeren, versteckten Abschnitt für die Hinweise.
+// notices.js holt sie über GET /api/notices und zeigt den Abschnitt nur,
+// wenn es welche gibt. Die Seite selbst enthält keinen Hinweis: welche eine
+// Anfrage sehen darf, entscheidet allein der Server bei jedem Abruf.
+func writeNotices(b *bytes.Buffer) {
+	fmt.Fprintf(b, "<section class=\"dh-notices\" data-dh-notices hidden>\n<h2 class=\"dh-label\" id=\"%s\">%s</h2>\n<div class=\"dh-notice-list\"></div>\n</section>\n\n",
+		NoticesID, msg.SectionNotices)
 }

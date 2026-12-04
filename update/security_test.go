@@ -510,3 +510,26 @@ func TestNewest(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityNoticesKeepNotifiedFindings(t *testing.T) {
+	// Arrange
+	api := newFakeAPI()
+	api.set(pathLatest, 0, releaseWithAsset("v0.1.0", 7), "")
+	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "<= 0.1.0", "", false)+"]", "")
+	api.set("/download/7", 0, report("0.1.0", high, medium), "")
+	c := newSecChecker(t, api, "0.1.0", "")
+	c.OnSecurity = func(context.Context, []Notice) error { return nil }
+	c.Check(context.Background())
+
+	// Act
+	got := c.SecurityNotices()
+	var none *Checker
+
+	// Assert: dieselben Befunde wie für ntfy, auch nach der Benachrichtigung
+	if len(got) != 2 || got[0].ID != "GHSA-aaaa-aaaa-aaaa" || got[1].ID != "CVE-2026-2222" {
+		t.Fatalf("SecurityNotices = %+v", got)
+	}
+	if none.SecurityNotices() != nil {
+		t.Error("a nil checker has notices")
+	}
+}

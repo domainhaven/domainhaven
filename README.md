@@ -299,13 +299,13 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
 | `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`) |
 | `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)) |
-| `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; notifications are off until it is set |
+| `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; ntfy is off until it is set, the notices in the UI are always on |
 | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh` | ntfy server; `http://` only with `DOMAINHAVEN_ENV=dev` |
 | `DOMAINHAVEN_NTFY_TOKEN` | – | ntfy access token (secret) |
 | `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
-| `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders in ntfy and the [calendar feed](#calendar-subscription), or `none` |
-| `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version and for security notices, which go to ntfy (see [Version and updates](#version-and-updates)) |
+| `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders in ntfy, the notices in the UI and the [calendar feed](#calendar-subscription), or `none` |
+| `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version and for security notices, which go to ntfy and the notices in the UI (see [Version and updates](#version-and-updates)) |
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
@@ -347,7 +347,7 @@ your own machine and trades some of that hardening for convenience:
 |---|---|---|
 | Outbound connections | HTTPS only: ntfy, update check, security advisories, registrars, RDAP | `DOMAINHAVEN_NTFY_URL` may also be `http://`, for example a local ntfy without TLS; everything else stays HTTPS only |
 | Version and commit in the UI | Only with sign-in | Also with `DOMAINHAVEN_AUTH=none` |
-| Update and security notices | Through ntfy, never in the UI | The same |
+| Update and security notices | Through ntfy; in the UI only with sign-in | Through ntfy; in the UI also with `DOMAINHAVEN_AUTH=none` (see [Who sees which notices](docs/notifications.md#who-sees-which-notices)) |
 | Default log level (`DOMAINHAVEN_LOG_LEVEL` overrides it) | `warn`: problems and warnings only | `debug` |
 | Log content | Values from requests neutralised; never secret values, tokens, request bodies or the query string | The same |
 | Responses with status 500 | Generic text; the reason is in the log only | The reason follows the generic text, neutralised like in the log |
@@ -795,9 +795,25 @@ Use the Punycode form of the name, as in the address of its detail page.
 
 ## Notifications
 
-DomainHaven can send notifications to an [ntfy](https://ntfy.sh) topic, so
-your phone or desktop tells you when a domain is about to expire or a
-registrar sync fails. They are off until you set a topic:
+The step-by-step guide is [docs/notifications.md](docs/notifications.md):
+setting up ntfy on ntfy.sh or your own server, choosing a topic and a token,
+the events, the notices in the UI and who sees them, and troubleshooting.
+
+**In the UI.** The overview lists notices under `// notices` when a domain
+is about to expire, a registrar sync failed, a new version is out or a
+security notice covers the running version, and the header shows how many
+there are. **Dismiss** hides a notice until something new happens, for
+example the next reminder day; dismissed notices are kept in `notices.json`
+in the data directory. The notices need no setup and do not depend on ntfy.
+With `DOMAINHAVEN_AUTH=none` in `prod`, the UI shows only the expiry and
+sync notices: update and security notices would tell anyone who reaches the
+address which version runs and where it is weak (see
+[Who sees which notices](docs/notifications.md#who-sees-which-notices)).
+
+**Through ntfy.** DomainHaven can send the same events to an
+[ntfy](https://ntfy.sh) topic, so your phone or desktop tells you when a
+domain is about to expire or a registrar sync fails. They are off until you
+set a topic:
 
 ```sh
 docker run ... \
@@ -848,8 +864,10 @@ invalid value stops `serve` and `sync` at start with the reason.
 - **Security notice:** "Security notice for DomainHaven 0.1.0" at high
   priority when an advisory or a `HIGH` or `CRITICAL` vulnerability for the
   running version appears, once per advisory or vulnerability, from the same
-  daily check. The UI shows neither update nor security notices; ntfy is
-  where they arrive.
+  daily check.
+
+The UI shows the same events as notices on the overview, whether or not
+ntfy is on; update and security notices only with sign-in, or in `dev`.
 
 What was sent is kept in `notifications.json` in the data directory (update
 and security notices in `cache/update-check.json`). A message that could
@@ -1055,7 +1073,9 @@ without sign-in. `/healthz` answers `ok` only, in either mode.
 
 A release image checks once a day whether a newer version is out and whether
 known security problems affect the version that runs. The results go to
-[ntfy](#notifications), not into the UI:
+[ntfy](#notifications) and to the notices on the overview; the notices only
+with sign-in, or with [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev)
+(see [Who sees which notices](docs/notifications.md#who-sees-which-notices)):
 
 - **New version:** one message per new version, for example
   "DomainHaven 0.2.0 is available", linked to the release notes.
@@ -1080,7 +1100,8 @@ tried again at the next check.
 Without ntfy, the log says at `INFO` that an update is available (with its
 version) or that security notices exist for the running version (how many
 advisories and vulnerabilities, and the version with the fix), without
-naming them. Set `DOMAINHAVEN_NTFY_TOPIC` to get the details.
+naming them. The details are in the notices on the overview (with sign-in),
+or set `DOMAINHAVEN_NTFY_TOPIC` to get them as messages.
 
 For this, DomainHaven contacts `api.github.com` once a day:
 
@@ -1195,6 +1216,7 @@ and API may change without notice. See the milestones in
 
 - Website: <https://domainhaven.dev>
 - [Architecture](docs/architecture.md)
+- [Notifications](docs/notifications.md)
 - [Releases](docs/releases.md)
 - [Checks](docs/checks.md)
 - [Security policy](SECURITY.md)

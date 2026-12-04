@@ -31,6 +31,7 @@ import (
 	"github.com/domainhaven/domainhaven/domainname"
 	"github.com/domainhaven/domainhaven/httpapi"
 	"github.com/domainhaven/domainhaven/model"
+	"github.com/domainhaven/domainhaven/notice"
 	"github.com/domainhaven/domainhaven/notify"
 	"github.com/domainhaven/domainhaven/rdap"
 	"github.com/domainhaven/domainhaven/refdata"
@@ -614,9 +615,9 @@ func serve(ctx context.Context, args []string, e env) error {
 	build := e.buildInfo()
 	checker := newUpdateChecker(a, build, e.updateURL)
 	// Version und Commit in prod nur mit Anmeldung: ohne sie sähe jeder, der
-	// die Adresse erreicht, welche Version läuft. Hinweise auf Updates und
-	// Sicherheitsmeldungen gehen über ntfy, nicht in die Oberfläche.
-	if a.cfg.Auth != config.AuthNone || a.cfg.Mode.ShowsVersionWithoutSignIn() {
+	// die Adresse erreicht, welche Version läuft. Dieselbe Entscheidung gilt
+	// für die Hinweise auf Updates und Sicherheitsmeldungen (notice).
+	if a.cfg.ShowsInstanceDetails() {
 		footer := render.Footer(footerInfo(build))
 		if ui, err = web.WithFooter(ui, func() string { return footer }); err != nil {
 			return err
@@ -642,6 +643,7 @@ func serve(ctx context.Context, args []string, e env) error {
 		Domains:  a.domains,
 		Archive:  a.archiver,
 		Calendar: a.calendar,
+		Notices:  newNotices(a, build, checker),
 		Logger:   a.log,
 		// In dev nennen Antworten mit 500 den Grund, in prod nur das Log
 		DetailedErrors: a.cfg.Mode.DetailedErrors(),
@@ -715,6 +717,20 @@ func serve(ctx context.Context, args []string, e env) error {
 	}
 	a.log.Info("stopped")
 	return nil
+}
+
+// newNotices baut die Hinweise der Oberfläche, unabhängig von ntfy. Ohne
+// Update-Check (nightly, dev oder abgeschaltet) gibt es nur Hinweise auf
+// Abläufe und Syncs; welche Arten die Instanz zeigt, legt
+// notice.VisibilityFor fest.
+func newNotices(a app, build update.Build, checker *update.Checker) *notice.Service {
+	s := &notice.Service{Domains: a.store, State: store.NewNoticesJSON(a.cfg.DataDir), Current: build.Label(),
+		Days: reminderDays(a.cfg), Visibility: notice.VisibilityFor(a.cfg), Now: a.now}
+	// Ein nil-Zeiger in einem Interface wäre nicht nil
+	if checker != nil {
+		s.Updates = checker
+	}
+	return s
 }
 
 // headerNotes sind die Hinweise am Ende der Kopfzeile (HTML): abgeschaltete

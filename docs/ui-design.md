@@ -22,8 +22,8 @@ colours:
   pages. Planned: the other keys come with the detail view; until then the
   footer bar shows a one-line summary of what DomainHaven does.) On the
   right, the footer bar shows the running version and commit, only when
-  sign-in is on. Update and security notices are not part of the UI; they
-  arrive through ntfy.
+  sign-in is on (or with `DOMAINHAVEN_ENV=dev`). Update and security
+  notices follow the same rule (see [Notices](#notices)).
 
 ## Emphasis rule
 
@@ -91,7 +91,13 @@ From left to right:
 4. On the right: the *add domain* link. The time of the last sync sits on
    the command line of each page (`updated …`), because the header is static
    and the pages are generated.
-5. Only with `DOMAINHAVEN_AUTH=none`: after *add domain*, the note
+5. Only when there are notices: after *add domain*, the counter
+   `● 2 notices`, a link to `// notices` on the overview. Text in Sand with
+   the dot in Beacon; when a notice needs action (expired, due soon, failed
+   sync, security), text and dot take `--dh-bar-alarm`. No outline: it is a
+   count, not a warning about the instance.
+6. With `DOMAINHAVEN_ENV=dev`, the dashed note *DEV – do not run publicly*;
+   only with `DOMAINHAVEN_AUTH=none`, the note
    *authentication is off* in a thin outline, text and line in
    `--dh-bar-alarm` (`#FF9B91`, 7.3:1 on Deep Sea). It needs the reader's
    attention, so it follows the emphasis rule and uses the alarm colour.
@@ -103,7 +109,7 @@ with four items it needs no menu yet.
 
 | View | Content | Status |
 | --- | --- | --- |
-| Overview | One-sentence summary, the dashboard (see below), sync state per registrar, `// needs attention` rows (expired, due soon), `// all good` collapsed. Also unlocked domains, domains without an expiry date and failed syncs, each with a hint | built |
+| Overview | One-sentence summary, `// notices` when there are any (see below), the dashboard (see below), sync state per registrar, `// needs attention` rows (expired, due soon), `// all good` collapsed. Also unlocked domains, domains without an expiry date and failed syncs, each with a hint | built |
 | Domains | List of all domains: name with the top-level domain set apart, registrar and account, expiry date, days-left badge, lock, auto-renew, status, cost per year, source; search, filter and sort, as a table or a compact list (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
 | Domains: calendar | Below the by-expiry list, `// calendar` with the subscription link for calendar apps (iCal feed, one all-day event per expiry date with reminders), a *Copy link* button, *Open in calendar app* and *Create new link* | built |
 | Domains: export | Export as CSV and JSON | planned |
@@ -116,6 +122,33 @@ with four items it needs no menu yet.
 
 On phone width, the compact view of the domain list (see below) shows two
 lines per domain; the table view scrolls sideways.
+
+## Notices
+
+The same events that go to ntfy appear in the UI, with or without ntfy:
+expiry soon, sync failed, update available and security notice (see
+[Notifications](notifications.md)).
+
+- On the overview, `// notices` sits between the summary sentence and the
+  dashboard and is left out when there is nothing to report. Each notice is
+  a row like those under `// needs attention`: the title (a link to the
+  domain, the account, the release notes or the advisory), the status mark
+  and a *Dismiss* button on one line, the text in secondary text below.
+- Emphasis rule: expired, failed syncs and security notices get the alarm
+  edge and `✕ needs a look`; due soon gets the Beacon edge and
+  `▲ due soon`; an update hint has no coloured edge and a muted
+  `i for your information`. Order: alarm, due soon, information.
+- Below the rows, *Dismiss all* (from two notices on) and one muted line
+  that says when a dismissed notice comes back. Errors appear in a polite
+  live region below.
+- The header counter (see [Top bar](#top-bar)) and the section come from
+  `GET /api/notices`, loaded once per page by `notices.js`; the generated
+  pages carry only the empty, hidden section. Texts come from
+  `render/strings.go` with the response. Without JavaScript nothing shows;
+  the overview's own rows still list what needs a look.
+- Without sign-in in `prod`, the server leaves out update and security
+  notices altogether (see
+  [Who sees which notices](notifications.md#who-sees-which-notices)).
 
 ## Dashboard
 

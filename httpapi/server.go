@@ -34,7 +34,9 @@ type Options struct {
 	// Calendar ist optional: ohne ihn gibt es weder /calendar.ics noch die
 	// Routen für den Link
 	Calendar Calendar
-	Logger   *slog.Logger
+	// Notices ist optional: ohne ihn gibt es die Routen für Hinweise nicht
+	Notices Notices
+	Logger  *slog.Logger
 	// DetailedErrors lässt Antworten mit Status 500 den Grund nennen
 	// (DOMAINHAVEN_ENV=dev); sonst steht er nur im Log.
 	DetailedErrors bool
@@ -71,6 +73,10 @@ func NewHandler(o Options) (http.Handler, error) {
 	if o.Calendar != nil {
 		protected.Handle("GET /api/calendar", getCalendarLink(o.Calendar, o.Logger))
 		protected.Handle("POST /api/calendar/reset", resetCalendarLink(o.Calendar, o.Logger))
+	}
+	if o.Notices != nil {
+		protected.Handle("GET /api/notices", listNotices(o.Notices, o.Logger))
+		protected.Handle("POST /api/notices/dismiss", dismissNotices(o.Notices, o.Logger))
 	}
 
 	mux := http.NewServeMux()
