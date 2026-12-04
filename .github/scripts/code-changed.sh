@@ -10,7 +10,7 @@ set -eu
 base="${1:-}"
 head="${2:-HEAD}"
 
-# Die Pfadliste steht nur hier; ci.yml und nightly.yml nutzen beide dieses Skript
+# Die Pfadliste steht nur hier; ci.yml nutzt es für Tests, Image und edge
 pattern='\.go$|^go\.(mod|sum)$|^web/|^Dockerfile$|^\.dockerignore$|^examples/preview/|^\.github/(workflows|scripts)/|^scripts/|^\.golangci\.yml$'
 
 if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then

@@ -32,9 +32,9 @@ func TestBuild(t *testing.T) {
 			commitURL:  "https://github.com/domainhaven/domainhaven/commit/" + testCommit,
 		},
 		{
-			name:  "nightly",
-			build: Build{Version: "nightly", Commit: testCommit},
-			kind:  KindNightly, label: "nightly", short: "0123456",
+			name:  "edge",
+			build: Build{Version: "edge", Commit: testCommit},
+			kind:  KindEdge, label: "edge", short: "0123456",
 			commitURL: "https://github.com/domainhaven/domainhaven/commit/" + testCommit,
 		},
 		{

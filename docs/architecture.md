@@ -767,7 +767,7 @@ no link, because its output can end up in a log.
 The build information (`-X main.version`, `main.commit`, `main.date`) is read
 only in `main()` and passed on as an `update.Build` in `env`; no other package
 has global build state. `version` is `X.Y.Z` for a release (from the tag,
-without `v`), `nightly` for the nightly image and `dev` for a build from
+without `v`), `edge` for the `edge` and `sha-<commit>` images and `dev` for a build from
 source (see [Releases](releases.md#image-tags)).
 
 **Footer.** With sign-in on (`DOMAINHAVEN_AUTH=basic`), or in the
@@ -810,7 +810,7 @@ it has known weaknesses.
 **Comparison.** `update.ParseVersion` and `Version.Compare` implement SemVer
 2.0.0 precedence with the standard library (pre-releases before the
 release, build metadata ignored). A pre-release build such as `0.2.0-rc.1`
-is offered `0.2.0`. Nightly and dev builds do not check: they sit between
+is offered `0.2.0`. Edge and dev builds do not check: they sit between
 two releases, and comparing them with the latest release would say nothing
 useful; their footer (with sign-in) shows the label and commit only.
 
@@ -866,8 +866,8 @@ behind the same `DOMAINHAVEN_UPDATE_CHECK` switch), each check also runs
   appear (the overview, see [Notices in the UI](#notices-in-the-ui)) and
   which variable sends them to ntfy as well.
 
-Nightly and dev builds have no checker and therefore no security notice:
-`nightly` has no release and no `vulnerabilities.json`, and its Trivy gate
+Edge and dev builds have no checker and therefore no security notice:
+`edge` has no release and no `vulnerabilities.json`, and its Trivy gate
 runs before every push.
 
 ### Registrar access
@@ -1666,40 +1666,50 @@ cosign verify ghcr.io/domainhaven/domainhaven:<version> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-### Nightly
+### Edge
 
-[`.github/workflows/nightly.yml`](../.github/workflows/nightly.yml) runs at
-02:17 UTC and by hand, from `main` only. It publishes the tag `nightly` when
-code on `main` changed since the last nightly, and otherwise ends
-successfully without building:
+The job *Publish edge image* of [`ci.yml`](../.github/workflows/ci.yml)
+runs only for a push to `main` of `domainhaven/domainhaven` whose changes
+include code (`code-changed.sh`, the same paths as the other CI jobs), and
+only after every other job of the run has passed: tests, golangci-lint,
+JavaScript tests, govulncheck, actionlint and zizmor, and the image job with
+its smoke test and Trivy gate. Pull requests, forks and runs started by hand
+never publish. It
 
-1. reads `org.opencontainers.image.revision` of the current `nightly` image
-   (`docker buildx imagetools inspect`). The image is the record of what was
-   published: no Git ref or tag has to be kept in step with it, and the
-   workflow needs no write access to the repository;
-2. compares that commit with `main` through `code-changed.sh`, the same
-   paths as CI. No image yet, or a commit that is no longer in the history,
-   counts as changed; *force* builds regardless;
-3. runs the release checks (format, vet, golangci-lint, tests,
-   `govulncheck`, JavaScript tests), builds the image for `linux/amd64`,
-   runs the smoke test and scans the image and the `Dockerfile` with Trivy
-   (fixable `CRITICAL`/`HIGH` findings stop the run before the push);
-4. builds for `linux/amd64` and `linux/arm64`, pushes `nightly` with the
-   OCI labels, SBOM and provenance, and signs the digest with cosign. The
-   binary reports the version `nightly`, the commit and the commit date.
+1. looks for `sha-<commit>` (seven characters). If it exists (a re-run), the
+   image is taken as it is, so a `sha-` tag never changes its digest;
+2. otherwise builds for `linux/amd64` and `linux/arm64` and pushes
+   `sha-<commit>` with the OCI labels `revision` (the commit), `version`
+   (`edge`) and `created` (the commit date), SBOM and provenance. The binary
+   reports the version `edge`, the commit and the commit date;
+3. signs the digest keylessly with cosign (identity
+   `ci.yml@refs/heads/main`);
+4. points `edge` at the same digest with `docker buildx imagetools create`
+   (one source, no annotations: the index is copied unchanged, which the job
+   verifies), so the signature covers both tags. It leaves `edge` where it
+   is if the commit in its `revision` label is newer than this run's commit
+   on `main`.
 
-It creates no Git tag and no release and never moves `latest`. See
-[Releases](releases.md#nightly-image).
+Only the publish job gets `packages: write` and `id-token: write`. Runs of
+CI on `main` share one concurrency group without cancelling, so they finish
+in push order and an older push cannot move `edge` after a newer one; the
+revision check in step 4 covers a re-run of an old run.
+
+[`prune-images.yml`](../.github/workflows/prune-images.yml) runs on Mondays
+and deletes `sha-` images older than 30 days, keeping the newest ten (see
+[Releases](releases.md#cleanup)). It creates no Git tag and no release and
+never moves `latest`. See [Releases](releases.md#edge-image).
 
 ### Supply chain
 
 - Every third-party action is pinned by its full commit SHA, with the
   version in a comment. Base images are pinned by digest.
 - Each workflow has the `contents: read` permission by default. Only the
-  image jobs of the release and nightly workflows get `packages: write`
-  (push to GHCR), `id-token: write` (keyless signing) and
-  `security-events: write` (Trivy results to code scanning); the nightly
-  change check gets `packages: read` to read the current `nightly` image.
+  image job of the release workflow and the publish job of CI get
+  `packages: write` (push to GHCR) and `id-token: write` (keyless signing);
+  the release image job also gets `security-events: write` (Trivy results
+  to code scanning). The prune workflow gets `packages: write` to delete old
+  `sha-` images.
   Only the release job of the release workflow gets
   `contents: write`, `issues: write` (close the milestone) and
   `pull-requests: read`. `actions/checkout` does not keep the token.

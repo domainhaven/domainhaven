@@ -62,7 +62,7 @@ func TestBuildWritesAValidCalendarFrame(t *testing.T) {
 
 func TestBuildHasNoVersionInformation(t *testing.T) {
 	feed := string(Build([]model.Domain{{Name: "example.com", Expires: at("2027-01-15T12:00:00Z"), Source: model.SourceRegistrar}}, Options{Now: stamp}))
-	for _, bad := range []string{"dev", "nightly", "0.1", "commit"} {
+	for _, bad := range []string{"dev", "edge", "0.1", "commit"} {
 		if strings.Contains(strings.ToLower(feed), bad) {
 			t.Errorf("feed contains %q:\n%s", bad, feed)
 		}

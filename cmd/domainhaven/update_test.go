@@ -167,14 +167,14 @@ func TestUpdateNotificationGoesToNtfyOnce(t *testing.T) {
 	}
 }
 
-func TestNoUpdateCheckerForNightly(t *testing.T) {
+func TestNoUpdateCheckerForEdge(t *testing.T) {
 	e, _, _ := fileEnv(serveVars(t.TempDir(), nil), fakeRegistry(t))
 	a, err := setup("serve", nil, e, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := newUpdateChecker(a, update.Build{Version: "nightly", Commit: testBuildCommit}, ""); c != nil {
-		t.Fatal("nightly build got an update checker")
+	if c := newUpdateChecker(a, update.Build{Version: "edge", Commit: testBuildCommit}, ""); c != nil {
+		t.Fatal("edge build got an update checker")
 	}
 }
 

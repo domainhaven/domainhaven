@@ -26,7 +26,7 @@ type messages struct {
 	DevMode string // Hinweis in der Kopfzeile bei DOMAINHAVEN_ENV=dev
 
 	// Fußleiste: laufende Version
-	FooterVersion      string // %s: Version ("0.1.0", "nightly", "dev")
+	FooterVersion      string // %s: Version ("0.1.0", "edge", "dev")
 	FooterReleaseTitle string // title des Versionslinks bei einem Release
 	FooterCommitTitle  string // title des Commit-Links
 	FooterCommitDated  string // title des Commit-Links; %s: Datum des Commits

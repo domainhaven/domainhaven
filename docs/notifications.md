@@ -41,7 +41,7 @@ Archived domains and domains without a known expiry date have no expiry
 events. `DOMAINHAVEN_NOTIFY_DAYS=none` switches expiry events off in both
 places. A sync failure names the account, the registrar and the time; the
 error itself stays on the account page, so no credential and no registrar
-response leave DomainHaven. Nightly images and builds from source have no
+response leave DomainHaven. Edge images and builds from source have no
 update check, so they show neither update nor security events (see
 [Releases](releases.md)).
 
@@ -239,7 +239,7 @@ sign-in (see [Environment: prod and dev](../README.md#environment-prod-and-dev))
 | The start fails with `must start with https://` | Use the `https://` address of the server, or `DOMAINHAVEN_ENV=dev` on your own machine only |
 | The test message arrives, reminders do not | Reminders come once per reminder day and expiry date, after a sync. Check `DOMAINHAVEN_NOTIFY_DAYS` (not `none`), that the domain has an expiry date and is not archived, and the log lines `expiry reminder sent` or `not sent` (at `DOMAINHAVEN_LOG_LEVEL=info`) |
 | A tap on a notification opens nothing | Set `DOMAINHAVEN_BASE_URL` to the address of the UI |
-| No update or security notices | Only release images check for them; nightly and source builds do not. Check that `DOMAINHAVEN_UPDATE_CHECK` is not `false` and that `api.github.com` is reachable |
+| No update or security notices | Only release images check for them; edge and source builds do not. Check that `DOMAINHAVEN_UPDATE_CHECK` is not `false` and that `api.github.com` is reachable |
 | The UI shows expiry and sync notices but no update or security notices | Sign-in is off (`DOMAINHAVEN_AUTH=none`) in `prod`. This is intended; see [Who sees which notices](#who-sees-which-notices) |
 | A dismissed notice is back | Something new happened, for example the next reminder day. See [Notices in the UI](#notices-in-the-ui) |
 | Every notice should show again | Delete `notices.json` in the data directory |

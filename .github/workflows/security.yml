@@ -4,8 +4,8 @@ name: Security
 # Go-Versionen und Actions auf, ohne dass sich hier etwas ändert. Prüft die
 # Workflows (actionlint, zizmor), das Image und das Dockerfile (Trivy) und
 # den Go-Code (govulncheck). In Pull Requests und auf main laufen dieselben
-# Prüfungen in ci.yml; nightly.yml und release.yml wiederholen Trivy als
-# Gate vor jedem Push ins Registry.
+# Prüfungen in ci.yml, dort auch vor jedem edge-Image; release.yml
+# wiederholt Trivy als Gate vor jedem Push ins Registry.
 # Der Job releases scannt die Images der letzten drei Releases neu und
 # ersetzt deren vulnerabilities.json, wenn sich die Funde geändert haben:
 # Instanzen sehen neue CVEs ihrer Version ohne neues Release.

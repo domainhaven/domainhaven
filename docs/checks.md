@@ -44,11 +44,10 @@ and `prealloc`.
 
 | Workflow | When | Checks |
 |---|---|---|
-| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile` |
+| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, publishes `edge` and `sha-<commit>` only after all of these passed |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
 | [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and replaces their `vulnerabilities.json` when the findings changed |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
-| [Nightly](../.github/workflows/nightly.yml) | once a night, when code changed | the CI checks, then Trivy as a gate before the image is pushed |
 | [Release](../.github/workflows/release.yml) | version tags | the CI checks, then Trivy as a gate before the image is pushed; afterwards `vulnerabilities.json` is attached to the release |
 
 In CI, tests, lint, workflow checks and the image job run only when code or
@@ -65,7 +64,7 @@ or not, are uploaded to code scanning.
 
 Findings of CodeQL, zizmor, Trivy and Scorecard are uploaded as SARIF to the
 repository's code scanning alerts (*Security* tab) for runs on `main`, the
-weekly runs, nightly and release builds. In pull requests the findings show
+weekly runs and release builds. In pull requests the findings show
 up in the job log; CodeQL also annotates the changed lines.
 
 ## Branch protection and repository settings
@@ -83,4 +82,4 @@ Dependabot proposes updates for the GitHub Actions, the base images in the
 release; security updates come at once. The versions of golangci-lint,
 govulncheck, actionlint, zizmor and Trivy are pinned at the top of
 [`scripts/check.sh`](../scripts/check.sh) and are updated by hand.
-govulncheck is also pinned in the CI, nightly and release workflows.
+govulncheck is also pinned in the CI and release workflows.

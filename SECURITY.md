@@ -3,8 +3,8 @@
 ## Supported versions
 
 Security fixes go into `main` and into the next release. Until `v0.1.0` is
-released, only the `nightly` image is published; it is rebuilt from `main`
-when code changed. After that, fixes come with a new patch or minor
+released, only the `edge` image is published; it is rebuilt from `main`
+with every push that changes code. After that, fixes come with a new patch or minor
 version: update to the newest release (see [Releases](docs/releases.md)).
 
 ## Reporting a vulnerability

@@ -14,7 +14,7 @@ import (
 const updateCacheFile = "update-check.json"
 
 // newUpdateChecker baut den Update-Check, oder nil, wenn er aus ist oder
-// der Build keine Release-Version hat. nightly und dev fragen nicht: ihr
+// der Build keine Release-Version hat. edge und dev fragen nicht: ihr
 // Stand liegt zwischen zwei Releases, ein Vergleich mit dem neuesten Release
 // sagt darüber nichts (docs/releases.md). apiURL ersetzt in Tests die
 // Adresse; leer heißt GitHub.
