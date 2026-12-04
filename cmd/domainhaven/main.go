@@ -720,7 +720,7 @@ func serve(ctx context.Context, args []string, e env) error {
 }
 
 // newNotices baut die Hinweise der Oberfläche, unabhängig von ntfy. Ohne
-// Update-Check (nightly, dev oder abgeschaltet) gibt es nur Hinweise auf
+// Update-Check (edge, dev oder abgeschaltet) gibt es nur Hinweise auf
 // Abläufe und Syncs; welche Arten die Instanz zeigt, legt
 // notice.VisibilityFor fest.
 func newNotices(a app, build update.Build, checker *update.Checker) *notice.Service {

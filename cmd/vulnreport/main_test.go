@@ -125,7 +125,7 @@ func TestRunRejectsBadArguments(t *testing.T) {
 	dir, args := writeInputs(t)
 	cases := map[string][]string{
 		"no output":  {"-trivy", "x", "-govulncheck", "y"},
-		"version":    append(append([]string{}, args...), "-version", "nightly"),
+		"version":    append(append([]string{}, args...), "-version", "edge"),
 		"digest":     append(append([]string{}, args...), "-digest", "latest"),
 		"tool":       append(append([]string{}, args...), "-tool", "trivy"),
 		"trivy file": append(append([]string{}, args...), "-trivy", filepath.Join(dir, "missing")),

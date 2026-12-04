@@ -19,16 +19,16 @@ type Kind int
 const (
 	// KindDev ist ein lokaler Build ohne Version ("dev").
 	KindDev Kind = iota
-	// KindNightly ist das nächtliche Image aus main.
-	KindNightly
+	// KindEdge ist das edge-Image aus main (jeder Push mit Code-Änderung).
+	KindEdge
 	// KindRelease ist ein Build aus einem Versions-Tag.
 	KindRelease
 )
 
 // Kennungen, die die Workflows statt einer Version übergeben.
 const (
-	VersionDev     = "dev"
-	VersionNightly = "nightly"
+	VersionDev  = "dev"
+	VersionEdge = "edge"
 )
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
@@ -36,32 +36,32 @@ var commitPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 // Build sind die Build-Infos des laufenden Binaries. main übergibt sie;
 // es gibt sie nicht als globalen Zustand in anderen Paketen.
 type Build struct {
-	Version string // "0.1.0", "nightly" oder "dev"
+	Version string // "0.1.0", "edge" oder "dev"
 	Commit  string // voller Commit-Hash, "unknown" ohne
 	Date    string // Commit-Datum (RFC 3339), "unknown" ohne
 }
 
 // Kind bestimmt die Art des Builds. Alles, was keine gültige SemVer-Version
-// und nicht "nightly" ist, gilt als lokaler Build.
+// und nicht "edge" ist, gilt als lokaler Build.
 func (b Build) Kind() Kind {
 	if _, ok := ParseVersion(b.Version); ok {
 		return KindRelease
 	}
-	if b.Version == VersionNightly {
-		return KindNightly
+	if b.Version == VersionEdge {
+		return KindEdge
 	}
 	return KindDev
 }
 
 // Label ist die Version, wie die Oberfläche sie zeigt: "0.1.0" ohne "v",
-// sonst "nightly" oder "dev".
+// sonst "edge" oder "dev".
 func (b Build) Label() string {
 	switch b.Kind() {
 	case KindRelease:
 		v, _ := ParseVersion(b.Version)
 		return v.String()
-	case KindNightly:
-		return VersionNightly
+	case KindEdge:
+		return VersionEdge
 	}
 	return VersionDev
 }

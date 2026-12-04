@@ -32,10 +32,10 @@ func TestFooterLocalBuildWithoutCommit(t *testing.T) {
 	}
 }
 
-func TestFooterNightlyLinksCommit(t *testing.T) {
-	got := Footer(FooterInfo{Version: "nightly", Commit: "abcdef0", CommitURL: "https://github.com/domainhaven/domainhaven/commit/abcdef0"})
+func TestFooterEdgeLinksCommit(t *testing.T) {
+	got := Footer(FooterInfo{Version: "edge", Commit: "abcdef0", CommitURL: "https://github.com/domainhaven/domainhaven/commit/abcdef0"})
 
-	if !strings.Contains(got, `<span>DomainHaven nightly</span>`) || !strings.Contains(got, `title="Commit of this build"><code>abcdef0</code></a>`) {
+	if !strings.Contains(got, `<span>DomainHaven edge</span>`) || !strings.Contains(got, `title="Commit of this build"><code>abcdef0</code></a>`) {
 		t.Fatalf("Footer = %s", got)
 	}
 }

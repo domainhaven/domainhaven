@@ -12,7 +12,7 @@ import (
 // auf Updates und Sicherheitsmeldungen gehen über ntfy, nicht in die
 // Oberfläche.
 type FooterInfo struct {
-	Version    string    // "0.1.0", "nightly" oder "dev"
+	Version    string    // "0.1.0", "edge" oder "dev"
 	ReleaseURL string    // Release-Notes; leer außer bei Releases
 	Commit     string    // kurzer Commit; leer, wenn unbekannt
 	CommitURL  string    // leer, wenn unbekannt

@@ -57,7 +57,7 @@ type state struct {
 }
 
 // Checker fragt GitHub nach dem neuesten Release und merkt sich das
-// Ergebnis. Er gehört zu einem Release-Build; für nightly und dev gibt es
+// Ergebnis. Er gehört zu einem Release-Build; für edge und dev gibt es
 // keinen Checker (docs/releases.md).
 type Checker struct {
 	// Current ist die laufende Version; Pflicht

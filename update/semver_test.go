@@ -20,7 +20,7 @@ func TestParseVersion(t *testing.T) {
 		{in: ""},
 		{in: "v"},
 		{in: "dev"},
-		{in: "nightly"},
+		{in: "edge"},
 		{in: "1.2"},
 		{in: "1.2.3.4"},
 		{in: "01.2.3"},
