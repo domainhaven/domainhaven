@@ -14,8 +14,8 @@ func historyDataset() model.Dataset {
 	since := fixedNow.AddDate(0, -2, 0)
 	ds.HistorySince = &since
 	day := func(n int) time.Time { return fixedNow.AddDate(0, 0, -n) }
-	changed := func(n int, field, old, new string) model.Change {
-		return model.Change{At: day(n), Event: model.ChangeUpdated, Field: field, Old: old, New: new, Account: "inwx-main", Source: model.SourceRegistrar}
+	changed := func(n int, field, from, to string) model.Change {
+		return model.Change{At: day(n), Event: model.ChangeUpdated, Field: field, Old: from, New: to, Account: "inwx-main", Source: model.SourceRegistrar}
 	}
 	ds.Changes = map[string][]model.Change{
 		"late.example": {
@@ -116,8 +116,8 @@ func TestOverviewListsRecentChangesWithLinksOnlyToListedDomains(t *testing.T) {
 	if strings.Contains(page, "Renewal price") || strings.Contains(page, "Expiry date") {
 		t.Errorf("overview shows prices or changes older than %d days", recentDays)
 	}
-	if n := strings.Count(page[strings.Index(page, msg.History.SectionRecent):], "<li class=\"dh-row\"><div class=\"dh-row-line\"><"); n > recentMax {
-		t.Errorf("overview shows %d recent changes, want at most %d", n, recentMax)
+	if _, recent, _ := strings.Cut(page, msg.History.SectionRecent); strings.Count(recent, "<li class=\"dh-row\"><div class=\"dh-row-line\"><") > recentMax {
+		t.Errorf("overview shows more than %d recent changes", recentMax)
 	}
 }
 

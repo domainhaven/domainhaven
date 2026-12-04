@@ -65,7 +65,7 @@ func (ds *Dataset) AppendChanges(name string, changes ...Change) {
 	if ds.HistorySince == nil || len(changes) == 0 {
 		return
 	}
-	history := append(ds.Changes[name], changes...)
+	history := slices.Concat(ds.Changes[name], changes)
 	if len(history) > MaxChangesPerDomain {
 		history = append(history[:1], history[len(history)-MaxChangesPerDomain+1:]...)
 	}
