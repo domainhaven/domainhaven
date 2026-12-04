@@ -628,6 +628,66 @@ current configuration and prints the result. A subcommand instead of a
 button in the UI: it runs in the container with `docker exec`, shows the
 error where it was started and needs no new API endpoint.
 
+### Notices in the UI
+
+The UI shows the same events as ntfy, whether or not ntfy is on. The
+package `notice` works them out on every `GET /api/notices` from the stored
+dataset and, for release builds, the `update.Checker`; nothing about them is
+stored except which notices were dismissed.
+
+```
+GET /api/notices --> httpapi --List--> notice.Service --Load--> store.JSONFile (domains.json)
+                                             |  \--Available, SecurityNotices--> update.Checker
+                                             v
+                                  store.NoticesJSON (notices.json: dismissed ids)
+```
+
+Figure 3: The notice service builds the notices for each request and drops
+the dismissed ones.
+
+**Kinds and ids.** Each notice has a kind, a level (`alarm`, `soon`,
+`info`), a plain-text title and body built with the same texts as ntfy
+(`render.NotifyText`, `notify.ExpiryBody`, `notify.SyncFailed`,
+`notify.Update`, `notify.SecurityLine`), an optional link (`?page=…` or an
+`https://` address) and an id that says when the notice is new again:
+
+| Kind | Id | Level |
+| --- | --- | --- |
+| `expiry` | `expiry:<name>:<expiry date>:<smallest reached threshold or expired>` | `soon`, `alarm` after expiry |
+| `sync` | `sync:<account>:<last success or never>` | `alarm` |
+| `update` | `update:<version>` | `info` |
+| `security` | `security:<advisory or vulnerability id>` | `alarm` |
+
+Expiry notices use the thresholds of `notify_days` and the same rules as
+the ntfy reminders (earliest record per name, archived names left out,
+started days count as whole ones). Security notices are every advisory and
+every `HIGH` or `CRITICAL` vulnerability of the running version
+(`Checker.SecurityNotices`), including those already sent to ntfy.
+
+**Visibility.** `notice.VisibilityFor(cfg)` asks
+`config.Config.ShowsInstanceDetails`, the same method that decides about the
+version in the footer: with sign-in, or in `dev`, every kind is allowed;
+without sign-in in `prod` only `expiry` and `sync` (`Kind.Neutral`). Kinds
+that are not allowed are never built, so they cannot reach a response, and
+`Dismiss` refuses their ids like unknown ones. Since sign-in is either on
+for every request or off for the instance, the visibility is fixed at
+start.
+
+**Dismiss.** `POST /api/notices/dismiss` with `{"ids": [...]}` (at most 200)
+records each id that belongs to a notice currently shown, with the time, in
+`notices.json` (schema version 1, written atomically). Ids that belong to no
+shown notice are ignored; if none belongs to one, the answer is `404`.
+Recorded ids that no longer occur are forgotten after 400 days; every id
+carries a date or a version, so they do not come back. The answer is the
+remaining list, in the same form as `GET /api/notices`.
+
+**UI.** The generated overview carries an empty, hidden
+`<section data-dh-notices>`; `header.md` an empty, hidden counter.
+`notices.js` loads `/api/notices` once per page, fills both with
+`textContent` only, checks links with `core.notices.noticeLink` and shows
+the section only when there is a notice. The answer carries the UI texts
+(`render.NoticesText`), because the counter is on every page.
+
 ### Calendar feed
 
 `GET /calendar.ics` serves the expiry dates as an iCalendar feed (RFC 5545,
@@ -664,7 +724,7 @@ calendar app --GET /calendar.ics?token=…--> httpapi.calendarFeed --CheckToken-
                                                   +--Feed--> calendar.Service --Load--> store.Store (domains.json)
 ```
 
-Figure 3: The feed checks the key from the link, or falls back to the
+Figure 4: The feed checks the key from the link, or falls back to the
 sign-in of the UI, and builds the calendar from `domains.json` at every
 request.
 
@@ -720,10 +780,12 @@ every route except `/healthz`. `render.Footer` writes the line from a
 release) and the short commit linked to the commit on GitHub (when known).
 All values are escaped. With `DOMAINHAVEN_AUTH=none` in `prod` the footer gets no
 version line, so no response without sign-in names the version or commit;
-`/healthz` answers `ok` only and no header carries the version. Update and
-security notices are not shown in the UI at all; they go to ntfy (see
-*Notification* and *Security notices* below), so the UI never tells a
-visitor that the running version has known weaknesses.
+`/healthz` answers `ok` only and no header carries the version. The
+decision is `config.Config.ShowsInstanceDetails` (sign-in on, or
+`DOMAINHAVEN_ENV=dev`); the update and security notices in the UI follow
+the same method (see [Notices in the UI](#notices-in-the-ui)), so without
+sign-in in `prod` the UI never tells a visitor which version runs or that
+it has known weaknesses.
 
 **Check.** `update.Checker` exists only for release builds with
 `DOMAINHAVEN_UPDATE_CHECK` on (default). It runs next to the scheduler:
@@ -838,8 +900,9 @@ their own.
 | `domainname/` | Punycode, normalisation and the public suffix check |
 | `refdata/` | Reference files with a fixed URL, refreshed rarely and cached in `/data/cache/` |
 | `secret/` | Secret interface and the environment variable backend |
-| `store/` | Storage interfaces and JSON file implementations with atomic writes (`domains.json`, `contacts.json`, `notifications.json`) |
+| `store/` | Storage interfaces and JSON file implementations with atomic writes (`domains.json`, `contacts.json`, `notifications.json`, `notices.json`) |
 | `notify/` | `Notifier` interface, the ntfy implementation and the `Service` that turns a synced dataset into expiry reminders and sync failure messages |
+| `notice/` | Notices of the UI: the same events as ntfy, worked out per request, filtered by `Visibility`, and the dismissed ids |
 | `calendar/` | Calendar feed (RFC 5545 writer with line folding and escaping), the key of the subscription link in `calendar.json`, and the `Service` behind the HTTP routes |
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
@@ -1012,6 +1075,7 @@ Everything lives in the `/data` volume:
 | `/data/domains.json` | Source of truth for all domains, with a `schema_version` field |
 | `/data/contacts.json` | Cache of contacts and name servers from RDAP per domain, refreshed weekly; can be deleted at any time (see [Detail pages and contacts](#detail-pages-and-contacts)) |
 | `/data/notifications.json` | Which notifications were sent: reminder days per domain and expiry date, accounts whose sync failure was reported; written only with notifications on, can be deleted (reminders that are due then come once more) |
+| `/data/notices.json` | Which notices of the UI were dismissed: id and time (`schema_version`, `dismissed`); can be deleted, then every current notice shows again (see [Notices in the UI](#notices-in-the-ui)) |
 | `/data/calendar.json` | Key of the calendar subscription link (`schema_version`, `token`, `created_at`), created on first use with mode `0600`; deleting it creates a new key, and the old link stops working (see [Calendar feed](#calendar-feed)) |
 | `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
 | `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; `update-check.json`, the result of the last update and security check (release images only); can be deleted at any time |
@@ -1100,6 +1164,8 @@ numbers under *Show as table*.
 | `POST /api/accounts/{id}/delete` | Remove a registrar account from `config.json` |
 | `GET /api/calendar` | The calendar subscription link relative to the UI, `{"path": "calendar.ics?token=…"}`; creates the key on first use |
 | `POST /api/calendar/reset` | Replace the key of the calendar link; answers with the new link |
+| `GET /api/notices` | The notices this instance shows, not dismissed, with the UI texts: `{"notices": [...], "texts": {...}}`; see [Notices in the UI](#notices-in-the-ui) |
+| `POST /api/notices/dismiss` | Dismiss notices, `{"ids": [...]}`; answers with the remaining list |
 | `GET /calendar.ics` | Calendar feed (`text/calendar`); the key in `?token=` or the normal sign-in; see [Calendar feed](#calendar-feed) |
 | `GET /healthz` | Health check for the container runtime |
 

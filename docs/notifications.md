@@ -1,0 +1,245 @@
+# Notifications
+
+DomainHaven tells you when something needs your attention: a domain is about
+to expire, a registrar sync failed, a new version is out, or a security
+notice covers the version that runs. It does this in two places:
+
+- **In the UI**, as notices on the overview with a counter in the header.
+  They are always on and need no setup.
+- **Through [ntfy](https://ntfy.sh)**, as push notifications on your phone
+  or desktop. They are off until you set a topic.
+
+Both report the same events. This guide covers both: how to set up ntfy,
+what each event says, which notices the UI shows to whom, and what to check
+when nothing arrives.
+
+## Contents
+
+- [Events](#events)
+- [Notices in the UI](#notices-in-the-ui)
+- [Set up ntfy](#set-up-ntfy)
+  - [1. Choose a server](#1-choose-a-server)
+  - [2. Choose a topic](#2-choose-a-topic)
+  - [3. Protect the topic with an access token](#3-protect-the-topic-with-an-access-token)
+  - [4. Configure DomainHaven](#4-configure-domainhaven)
+  - [5. Send a test message](#5-send-a-test-message)
+  - [6. Subscribe](#6-subscribe)
+- [Settings](#settings)
+- [HTTPS in prod, HTTP in dev](#https-in-prod-http-in-dev)
+- [Troubleshooting](#troubleshooting)
+
+## Events
+
+| Event | When | ntfy | UI notice |
+| --- | --- | --- | --- |
+| **Expiry soon** | A domain's expiry date reaches one of the days in `DOMAINHAVEN_NOTIFY_DAYS` (default 30, 14, 7 and 1 days before), and once more after it has expired | "example.com expires in 14 days", high priority from 7 days on | Same title, `▲ due soon`; after expiry `✕ needs a look` |
+| **Sync failed** | A registrar account fails to sync | "Sync failed: INWX", high priority; "Sync working again: INWX" once it recovers | Same title, `✕ needs a look`, linked to the account page; it goes away when the sync works again |
+| **Update available** | A newer release is out (release images only, daily check) | "DomainHaven 0.2.0 is available", low priority, linked to the release notes | Same title, `i for your information` |
+| **Security notice** | An advisory, or a `HIGH` or `CRITICAL` vulnerability, covers the running version (release images only, daily check) | "Security notice for DomainHaven 0.1.0", high priority, all findings in one message | One notice per finding, `✕ needs a look`, linked to the details |
+
+Archived domains and domains without a known expiry date have no expiry
+events. `DOMAINHAVEN_NOTIFY_DAYS=none` switches expiry events off in both
+places. A sync failure names the account, the registrar and the time; the
+error itself stays on the account page, so no credential and no registrar
+response leave DomainHaven. Nightly images and builds from source have no
+update check, so they show neither update nor security events (see
+[Releases](releases.md)).
+
+## Notices in the UI
+
+The overview shows a `// notices` section below the summary sentence when
+there is something to report, in the same rows as `// needs attention`:
+what needs action first, with a coloured edge, a glyph and a word, and
+update hints last in plain text. The header shows a short counter, for
+example `● 2 notices`, on every page; it turns to the alarm colour when a
+notice needs action, and leads to the overview.
+
+**Dismiss** hides a notice; **Dismiss all** hides every notice shown. A
+dismissed notice comes back only when something new happens:
+
+- an expiry notice at the next reminder day, for example at 7 days after
+  you dismissed the one at 14 days, and once more when the domain expires;
+- a sync notice when the account fails again after a successful sync;
+- an update notice for the next version;
+- a security notice for a new advisory or vulnerability.
+
+Which notices are dismissed is kept in `notices.json` in the data directory.
+Delete the file to see every notice again. The notices themselves are worked
+out from the current data and the latest update check whenever the UI asks
+for them, so they are always current and need no extra storage.
+
+### Who sees which notices
+
+Update and security notices tell a reader which version runs and where it is
+weak. DomainHaven therefore shows them only to those who may know that. The
+server decides this, in one place, for every request; a notice that is not
+allowed never leaves the server, neither in the generated pages nor in the
+JSON of `/api/notices`.
+
+| Sign-in | `DOMAINHAVEN_ENV` | Expiry soon, sync failed | Update available, security notice, version |
+| --- | --- | --- | --- |
+| On (`DOMAINHAVEN_AUTH=basic`, the default) | `prod` or `dev` | Shown | Shown |
+| Off (`DOMAINHAVEN_AUTH=none`) | `prod` (default) | Shown | Not shown anywhere |
+| Off (`DOMAINHAVEN_AUTH=none`) | `dev` | Shown | Shown |
+
+ntfy is not affected by this table: it reports every event to the topic you
+chose. With sign-in off in `prod`, ntfy is the only place where update and
+security notices appear.
+
+## Set up ntfy
+
+### 1. Choose a server
+
+- **ntfy.sh**, the public server run by the ntfy project. Nothing to install;
+  free use has a daily message limit that DomainHaven stays well below. Anyone
+  who knows a topic name can read and post to it unless you reserve it with
+  an account.
+- **Your own ntfy server**, for example in the same Docker host as
+  DomainHaven. You decide who may read and post. Follow the
+  [ntfy installation guide](https://docs.ntfy.sh/install/) and put the
+  server behind TLS, as you would for DomainHaven itself.
+
+### 2. Choose a topic
+
+The topic is the channel DomainHaven posts to and your devices subscribe to:
+1 to 64 letters, digits, `-` or `_`. On a server without access control the
+topic name is the only secret, so make it long and random rather than
+`domainhaven` or `domains`. For example:
+
+```sh
+echo "domainhaven-$(openssl rand -hex 16)"
+# domainhaven-<32 random hex characters>
+```
+
+Keep the topic name secret, like a password. DomainHaven keeps it out of
+the log.
+
+### 3. Protect the topic with an access token
+
+A token lets only DomainHaven post to the topic. It is optional on a server
+that is yours alone, and strongly recommended on ntfy.sh and on any server
+that others use.
+
+**Self-hosted ntfy.** With access control on (`auth-file` set and
+`auth-default-access: deny-all` in `server.yml`), create a user for
+DomainHaven, allow it to write to the topic and create a token:
+
+```sh
+ntfy user add domainhaven
+ntfy access domainhaven domainhaven-<your topic> write
+ntfy token add domainhaven
+```
+
+Give your own user read access to the same topic for your devices
+(`ntfy access <you> domainhaven-<your topic> read`).
+
+**ntfy.sh.** Sign in to the ntfy web app, reserve the topic for your account
+in the account settings and create an access token there.
+
+Tokens start with `tk_`. Keep the token secret, like a password. Pass it as
+`DOMAINHAVEN_NTFY_TOKEN`, or better as a file with
+`DOMAINHAVEN_NTFY_TOKEN_FILE` (for example a Docker secret). It is read from
+the environment only, never from `config.json`, and never logged.
+
+### 4. Configure DomainHaven
+
+With `docker run`:
+
+```sh
+docker run ... \
+  -e DOMAINHAVEN_NTFY_TOPIC=domainhaven-<your topic> \
+  -e DOMAINHAVEN_NTFY_TOKEN_FILE=/run/secrets/ntfy_token \
+  -e DOMAINHAVEN_BASE_URL=https://domains.example.com \
+  ghcr.io/domainhaven/domainhaven:0.1.0
+```
+
+With Docker Compose, in `compose.yaml`:
+
+```yaml
+services:
+  domainhaven:
+    environment:
+      DOMAINHAVEN_NTFY_URL: https://ntfy.example.com   # leave out for ntfy.sh
+      DOMAINHAVEN_NTFY_TOPIC: domainhaven-<your topic>
+      DOMAINHAVEN_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
+      DOMAINHAVEN_BASE_URL: https://domains.example.com
+    secrets:
+      - ntfy_token
+
+secrets:
+  ntfy_token:
+    file: ./secrets/ntfy_token   # contains tk_..., one line
+```
+
+`DOMAINHAVEN_BASE_URL` is optional: with it, tapping a notification opens
+the domain or account page in DomainHaven.
+
+### 5. Send a test message
+
+```sh
+docker exec domainhaven domainhaven notify-test       # docker run
+docker compose exec domainhaven domainhaven notify-test
+```
+
+It prints `test notification sent to https://ntfy.sh` (or your server), or
+the reason it failed. See [Troubleshooting](#troubleshooting).
+
+### 6. Subscribe
+
+In the ntfy app (Android, iOS) or web app, add a subscription to the same
+server and topic. For a protected topic, sign in with your own user or use a
+token with read access. Run `notify-test` again to see a message arrive.
+
+## Settings
+
+All settings are environment variables; most can also be set in
+`config.json` in the data directory. The environment wins.
+
+| Variable | `config.json` key | Default | Purpose |
+| --- | --- | --- | --- |
+| `DOMAINHAVEN_NTFY_TOPIC` | `ntfy_topic` | – | Topic to post to. Without it, ntfy is off; the UI notices stay on |
+| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | ntfy server; `https://` only, `http://` also with `DOMAINHAVEN_ENV=dev`. A path such as `https://example.com/ntfy` works behind a reverse proxy |
+| `DOMAINHAVEN_NTFY_TOKEN` | – | – | Access token (`tk_...`), also as `DOMAINHAVEN_NTFY_TOKEN_FILE` |
+| `DOMAINHAVEN_NTFY_PRIORITY` | `ntfy_priority` | by message | One priority for every message: `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
+| `DOMAINHAVEN_NTFY_TAGS` | `ntfy_tags` | – | Extra tags for every message, comma-separated |
+| `DOMAINHAVEN_NOTIFY_DAYS` | `notify_days` | `30,14,7,1` | Days before expiry for reminders in ntfy, the UI notices and the calendar feed; `none` switches them off |
+| `DOMAINHAVEN_BASE_URL` | `base_url` | – | Address of the UI as your browser opens it, for links in notifications |
+| `DOMAINHAVEN_UPDATE_CHECK` | `update_check` | `true` | `false` stops the daily check, and with it the update and security events |
+| `DOMAINHAVEN_ENV` | – | `prod` | `dev` allows `http://` for ntfy and shows every notice without sign-in |
+| `DOMAINHAVEN_AUTH` | – | `basic` | `none` switches sign-in off; see [Who sees which notices](#who-sees-which-notices) |
+
+An invalid value stops the start with the reason. What was sent to ntfy is
+kept in `notifications.json` (update and security notices in
+`cache/update-check.json`), so a restart sends nothing twice; a message that
+could not be sent is tried again at the next sync or check.
+
+## HTTPS in prod, HTTP in dev
+
+In `prod`, the default, DomainHaven reaches ntfy over HTTPS only, with a
+timeout and up to three tries within a few seconds. An `http://` address
+stops the start:
+
+```text
+config: ntfy URL "http://ntfy.local" must start with https:// (http:// only with DOMAINHAVEN_ENV=dev)
+```
+
+With `DOMAINHAVEN_ENV=dev`, for a local ntfy without TLS while you work on
+DomainHaven, `http://` is accepted. Do not use `dev` for an instance that
+others can reach: it also shows the version and every notice without
+sign-in (see [Environment: prod and dev](../README.md#environment-prod-and-dev)).
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `notify-test` says `notifications are off` | `DOMAINHAVEN_NTFY_TOPIC` is not set in the container. Check with `docker exec domainhaven env` that the variable reached it |
+| `notify-test` fails with `401` or `403` | The token is wrong, expired or may not write to the topic. On a self-hosted server check `ntfy access`; on ntfy.sh check that the topic is reserved for the account that owns the token |
+| `notify-test` fails with `404` | The server address is wrong, for example a missing path behind a reverse proxy |
+| `notify-test` fails with `429` | The server limits the messages per day or per visitor. Wait, or use your own server |
+| The start fails with `must start with https://` | Use the `https://` address of the server, or `DOMAINHAVEN_ENV=dev` on your own machine only |
+| The test message arrives, reminders do not | Reminders come once per reminder day and expiry date, after a sync. Check `DOMAINHAVEN_NOTIFY_DAYS` (not `none`), that the domain has an expiry date and is not archived, and the log lines `expiry reminder sent` or `not sent` (at `DOMAINHAVEN_LOG_LEVEL=info`) |
+| A tap on a notification opens nothing | Set `DOMAINHAVEN_BASE_URL` to the address of the UI |
+| No update or security notices | Only release images check for them; nightly and source builds do not. Check that `DOMAINHAVEN_UPDATE_CHECK` is not `false` and that `api.github.com` is reachable |
+| The UI shows expiry and sync notices but no update or security notices | Sign-in is off (`DOMAINHAVEN_AUTH=none`) in `prod`. This is intended; see [Who sees which notices](#who-sees-which-notices) |
+| A dismissed notice is back | Something new happened, for example the next reminder day. See [Notices in the UI](#notices-in-the-ui) |
+| Every notice should show again | Delete `notices.json` in the data directory |
