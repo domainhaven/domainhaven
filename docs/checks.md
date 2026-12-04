@@ -44,7 +44,7 @@ and `prealloc`.
 
 | Workflow | When | Checks |
 |---|---|---|
-| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, publishes `edge` and `sha-<commit>` only after all of these passed |
+| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, publishes `edge` only after all of these passed |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
 | [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and replaces their `vulnerabilities.json` when the findings changed |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |

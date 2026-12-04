@@ -46,12 +46,13 @@ images are built when a version is tagged (see [Releases](docs/releases.md)):
 | major and minor, moves with patch releases | `0.1` |
 | `latest`: the newest release | `latest` |
 | `edge`: the newest code on `main` | `edge` |
-| one commit on `main` | `sha-1a2b3c4` |
 
-`edge` and `sha-<commit>` are published for every push to `main` that
-changes code. `edge` moves with `main`; `sha-<commit>` stays on its commit
-for at least 30 days. They are meant for trying out what comes next, not for
-production: they can break or change without notice.
+`edge` is published for every push to `main` that changes code and moves
+with `main`. It is meant for trying out what comes next, not for
+production: it can break or change without notice. Earlier edge builds stay
+in the registry; to keep one, pin it by digest
+(`ghcr.io/domainhaven/domainhaven@sha256:…`). Its label
+`org.opencontainers.image.revision` names the commit it was built from.
 
 For anything you keep running, including `compose.yaml`, pin a version so
 you update on purpose. The versions are listed on the
@@ -141,7 +142,7 @@ docker buildx imagetools inspect ghcr.io/domainhaven/domainhaven:0.1.0 \
   --format '{{ json .SBOM }}'
 ```
 
-`edge` and `sha-<commit>` images are signed through the CI workflow on
+`edge` images are signed through the CI workflow on
 `main` instead:
 
 ```sh
@@ -1062,8 +1063,8 @@ unknown until the next sync. See [docs/registrars/inwx.md](docs/registrars/inwx.
 
 When sign-in is on, the footer of every page shows the version that runs,
 for example `DomainHaven 0.1.0 · 1a2b3c4`. The version links to its release
-notes, the short commit to the source code on GitHub. An `edge` or
-`sha-<commit>` image shows `DomainHaven edge` with its commit, a build from
+notes, the short commit to the source code on GitHub. An `edge` image
+shows `DomainHaven edge` with its commit, a build from
 source `DomainHaven dev`.
 `domainhaven version` prints the same on the command line.
 

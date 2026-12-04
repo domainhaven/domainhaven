@@ -767,7 +767,7 @@ no link, because its output can end up in a log.
 The build information (`-X main.version`, `main.commit`, `main.date`) is read
 only in `main()` and passed on as an `update.Build` in `env`; no other package
 has global build state. `version` is `X.Y.Z` for a release (from the tag,
-without `v`), `edge` for the `edge` and `sha-<commit>` images and `dev` for a build from
+without `v`), `edge` for the `edge` image and `dev` for a build from
 source (see [Releases](releases.md#image-tags)).
 
 **Footer.** With sign-in on (`DOMAINHAVEN_AUTH=basic`), or in the
@@ -1676,29 +1676,28 @@ JavaScript tests, govulncheck, actionlint and zizmor, and the image job with
 its smoke test and Trivy gate. Pull requests, forks and runs started by hand
 never publish. It
 
-1. looks for `sha-<commit>` (seven characters). If it exists (a re-run), the
-   image is taken as it is, so a `sha-` tag never changes its digest;
-2. otherwise builds for `linux/amd64` and `linux/arm64` and pushes
-   `sha-<commit>` with the OCI labels `revision` (the commit), `version`
-   (`edge`) and `created` (the commit date), SBOM and provenance. The binary
-   reports the version `edge`, the commit and the commit date;
+1. reads the `revision` label of the current `edge`. If `edge` already holds
+   this commit (a re-run) or a newer commit of `main`, it stops and leaves
+   `edge` where it is;
+2. otherwise builds for `linux/amd64` and `linux/arm64` and pushes the image
+   by digest, without a tag, with the OCI labels `revision` (the commit),
+   `version` (`edge`) and `created` (the commit date), SBOM and provenance.
+   The binary reports the version `edge`, the commit and the commit date;
 3. signs the digest keylessly with cosign (identity
    `ci.yml@refs/heads/main`);
-4. points `edge` at the same digest with `docker buildx imagetools create`
+4. points `edge` at the signed digest with `docker buildx imagetools create`
    (one source, no annotations: the index is copied unchanged, which the job
-   verifies), so the signature covers both tags. It leaves `edge` where it
-   is if the commit in its `revision` label is newer than this run's commit
-   on `main`.
+   verifies), so `edge` never points at an unsigned image.
 
 Only the publish job gets `packages: write` and `id-token: write`. Runs of
 CI on `main` share one concurrency group without cancelling, so they finish
 in push order and an older push cannot move `edge` after a newer one; the
-revision check in step 4 covers a re-run of an old run.
+revision check in step 1 covers a re-run of an old run.
 
-[`prune-images.yml`](../.github/workflows/prune-images.yml) runs on Mondays
-and deletes `sha-` images older than 30 days, keeping the newest ten (see
-[Releases](releases.md#cleanup)). It creates no Git tag and no release and
-never moves `latest`. See [Releases](releases.md#edge-image).
+There is no tag per commit. When `edge` moves on, the previous image stays
+in the registry and can still be pulled by its digest; nothing is deleted.
+The job creates no Git tag and no release and never moves `latest`. See
+[Releases](releases.md#edge-image).
 
 ### Supply chain
 
@@ -1708,8 +1707,7 @@ never moves `latest`. See [Releases](releases.md#edge-image).
   image job of the release workflow and the publish job of CI get
   `packages: write` (push to GHCR) and `id-token: write` (keyless signing);
   the release image job also gets `security-events: write` (Trivy results
-  to code scanning). The prune workflow gets `packages: write` to delete old
-  `sha-` images.
+  to code scanning).
   Only the release job of the release workflow gets
   `contents: write`, `issues: write` (close the milestone) and
   `pull-requests: read`. `actions/checkout` does not keep the token.
