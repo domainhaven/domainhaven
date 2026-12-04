@@ -447,3 +447,27 @@ func TestUpdateAvailableMessage(t *testing.T) {
 		t.Fatalf("message = %+v", m)
 	}
 }
+
+func TestSecurityNoticeMessage(t *testing.T) {
+	// Arrange
+	rec := &recorder{}
+
+	// Act
+	err := SecurityNotice(context.Background(), rec, "0.1.0", []SecurityFinding{
+		{ID: "GHSA-abcd-efgh-ijkl", Severity: "HIGH", Summary: "Session cookie leaks", FixedIn: "0.1.2"},
+		{ID: "CVE-2026-0001", Summary: "stdlib"},
+	}, "https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0")
+
+	// Assert
+	if err != nil || len(rec.sent) != 1 {
+		t.Fatalf("err = %v, sent = %+v", err, rec.sent)
+	}
+	m := rec.sent[0]
+	want := "GHSA-abcd-efgh-ijkl (HIGH): Session cookie leaks – fixed in 0.1.2.\n" +
+		"CVE-2026-0001 (UNKNOWN): stdlib – no fix released yet.\n" +
+		"The footer of DomainHaven links to the details."
+	if m.Title != "Security notice for DomainHaven 0.1.0" || m.Body != want || m.Priority != PriorityHigh ||
+		m.Click != "https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0" {
+		t.Fatalf("message = %+v", m)
+	}
+}

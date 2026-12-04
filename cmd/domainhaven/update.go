@@ -33,19 +33,32 @@ func newUpdateChecker(a app, build update.Build, apiURL string) *update.Checker 
 		Current: current,
 		// Nur Name und Version des Programms, nichts über die Instanz
 		UserAgent: "domainhaven/" + current.String() + " (+" + update.Repository + ")",
-		Client:    a.http.Client(update.APIHost),
+		Client:    a.http.Client(append([]string{update.APIHost}, update.AssetHosts...)...),
 		URL:       apiURL,
-		Path:      filepath.Join(a.cfg.DataDir, cacheDirName, updateCacheFile),
-		Logger:    a.log,
-		Now:       a.now,
+		// Derselbe Schalter: Advisories und Fund-Datei kommen vom selben Host
+		SecurityCheck: true,
+		Path:          filepath.Join(a.cfg.DataDir, cacheDirName, updateCacheFile),
+		Logger:        a.log,
+		Now:           a.now,
 	}
 	if a.notifier != nil {
 		notifier := a.notifier
 		c.OnNew = func(ctx context.Context, r update.Release) error {
 			return notify.UpdateAvailable(ctx, notifier, r.Version, current.String(), r.URL)
 		}
+		c.OnSecurity = func(ctx context.Context, ns []update.Notice) error {
+			findings := make([]notify.SecurityFinding, 0, len(ns))
+			for _, n := range ns {
+				findings = append(findings, notify.SecurityFinding{ID: n.ID, Severity: n.Severity, Summary: n.Summary, FixedIn: n.FixedIn})
+			}
+			click := ns[0].URL
+			if len(ns) > 1 {
+				click = update.ReleaseURL(current.String())
+			}
+			return notify.SecurityNotice(ctx, notifier, current.String(), findings, click)
+		}
 	}
-	a.log.Info("update check on; asks "+update.APIHost+" once a day for the latest release",
+	a.log.Info("update check on; asks "+update.APIHost+" once a day for the latest release, security advisories and known vulnerabilities of this version",
 		"version", current.String(), "env", config.EnvUpdateCheck+"=false turns it off")
 	return c
 }
@@ -61,6 +74,14 @@ func footerInfo(build update.Build, checker *update.Checker) render.FooterInfo {
 	}
 	if r, ok := checker.Available(); ok {
 		f.Update = &render.FooterLink{Text: r.Version, URL: r.URL}
+	}
+	sec := checker.Security()
+	for _, a := range sec.Advisories {
+		f.Advisories = append(f.Advisories, render.FooterAdvisory{ID: a.ID, Summary: a.Summary, URL: a.URL, FixedIn: a.FixedIn})
+	}
+	if v := sec.Vulns; v != nil {
+		f.Vulns = &render.FooterVulns{Count: v.Count, Critical: v.Critical, High: v.High, ReportURL: v.ReportURL,
+			Fixed: v.Fixed, FixedIn: v.FixedIn, FixURL: v.FixURL}
 	}
 	return f
 }

@@ -23,7 +23,9 @@ colours:
   footer bar shows a one-line summary of what DomainHaven does.) On the
   right, the footer bar shows the running version and commit; a newer
   release adds "Update available" in the Leuchtfeuer accent, an up-to-date
-  one stays plain.
+  one stays plain. A security advisory or known vulnerabilities of the
+  running version add their own lines in the bar's alarm colour
+  (`--dh-bar-alarm`), worded so they read the same without colour.
 
 ## Emphasis rule
 

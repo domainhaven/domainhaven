@@ -13,12 +13,19 @@
 #   scripts/check.sh workflows  actionlint und zizmor auf .github/
 #   scripts/check.sh image      Image bauen, Image und Dockerfile mit Trivy
 #                               prüfen
+#   scripts/check.sh report     vulnerabilities.json für ein Release-Image
+#                               (Trivy und govulncheck, docs/releases.md)
 #
 # Läuft aus jedem Verzeichnis, auch in Git Bash unter Windows. Mit GH_TOKEN
 # macht zizmor auch die Online-Prüfungen. Mit CHECK_SARIF_DIR (CI) schreiben
 # workflows und image zusätzlich SARIF-Berichte für Code Scanning dorthin.
 # Mit CHECK_IMAGE_BUILT=1 prüft image ein schon gebautes CHECK_IMAGE, statt
 # selbst zu bauen (CI baut mit Buildx und lädt das Image vorher).
+#
+# report braucht REPORT_IMAGE (Image mit Tag oder Digest; fehlt es lokal,
+# wird es geholt) und REPORT_VERSION (ohne v). Optional: REPORT_PREVIOUS,
+# die bisherige Datei (generated_at bleibt, wenn die Funde gleich sind), und
+# REPORT_OUT, wohin die Datei kommt (sonst .vulnreport/ im Repository).
 set -eu
 
 # Werkzeug-Versionen. Die Go-Version kommt aus go.mod. Dependabot sieht diese
@@ -130,6 +137,52 @@ check_image() {
 	trivy config --severity CRITICAL,HIGH --exit-code 1 /src/Dockerfile
 }
 
+check_report() {
+	: "${REPORT_IMAGE:?set REPORT_IMAGE}" "${REPORT_VERSION:?set REPORT_VERSION}"
+	work=$repo/.vulnreport
+	host_work=$host_repo/.vulnreport
+	rm -rf "$work"
+	mkdir -p "$work"
+	if ! docker image inspect "$REPORT_IMAGE" >/dev/null 2>&1; then
+		docker pull -q "$REPORT_IMAGE" >/dev/null
+	fi
+	# Digest aus der Registry; ein nur lokal gebautes Image hat keinen, dann die Image-ID
+	digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REPORT_IMAGE" |
+		sed -n 's/.*@//p' | head -n 1)
+	if [ -z "$digest" ]; then
+		digest=$(docker image inspect --format '{{.Id}}' "$REPORT_IMAGE")
+	fi
+	name=${REPORT_IMAGE%@*}
+	case ${name##*/} in *:*) name=${name%:*} ;; esac
+
+	# Image samt Basis (OS-Pakete) und Go-Binary; alle Schweregrade, auch ohne Korrektur
+	docker run --rm \
+		-v /var/run/docker.sock:/var/run/docker.sock \
+		-v dh-trivycache:/root/.cache/trivy \
+		-v "$host_work:/out" \
+		"aquasec/trivy:$TRIVY_VERSION" \
+		image --quiet --scanners vuln --format json --output /out/trivy.json "$REPORT_IMAGE"
+
+	# govulncheck prüft das Binary aus dem Image: was es wirklich aufruft
+	cid=$(docker create "$REPORT_IMAGE")
+	docker cp -q "$cid:/usr/local/bin/domainhaven" "$host_work/domainhaven"
+	docker rm "$cid" >/dev/null
+	go_run sh -c "go run golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION -mode=binary -format json .vulnreport/domainhaven >.vulnreport/govulncheck.json"
+
+	set -- -trivy .vulnreport/trivy.json -govulncheck .vulnreport/govulncheck.json \
+		-version "$REPORT_VERSION" -image "$name" -digest "$digest" \
+		-tool "trivy=$TRIVY_VERSION" -tool "govulncheck=$GOVULNCHECK_VERSION" \
+		-o .vulnreport/vulnerabilities.json
+	if [ -n "${REPORT_PREVIOUS:-}" ] && [ -f "$REPORT_PREVIOUS" ]; then
+		cp "$REPORT_PREVIOUS" "$work/previous.json"
+		set -- "$@" -previous .vulnreport/previous.json
+	fi
+	go_run go run ./cmd/vulnreport "$@"
+	if [ -n "${REPORT_OUT:-}" ]; then
+		cp "$work/vulnerabilities.json" "$REPORT_OUT"
+	fi
+}
+
 run() {
 	echo "==> $1"
 	"check_$1"
@@ -141,9 +194,9 @@ fi
 
 for step in "$@"; do
 	case $step in
-	fmt | vet | lint | test | js | vuln | workflows | image) run "$step" ;;
+	fmt | vet | lint | test | js | vuln | workflows | image | report) run "$step" ;;
 	*)
-		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, workflows, image)" >&2
+		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, workflows, image, report)" >&2
 		exit 2
 		;;
 	esac

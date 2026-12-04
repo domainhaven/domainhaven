@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -182,4 +183,80 @@ func waitForFile(t *testing.T, path, want string) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("%s never contained %s", path, want)
+}
+
+// withSecurityFixtures lässt offlineInternet für 0.1.0 eine Advisory und
+// Funde melden; das neueste Release 0.1.1 hat keine Funde mehr.
+func withSecurityFixtures(t *testing.T, internet *offlineInternet) {
+	t.Helper()
+	dir := t.TempDir()
+	const api = "https://api.github.com/repos/domainhaven/domainhaven"
+	files := map[string]string{
+		update.LatestURL:              `{"tag_name": "v0.1.1", "assets": [{"id": 8, "name": "vulnerabilities.json"}]}`,
+		api + "/releases/tags/v0.1.0": `{"tag_name": "v0.1.0", "assets": [{"id": 7, "name": "vulnerabilities.json"}]}`,
+		api + "/releases/assets/7":    `{"schema_version": 1, "version": "0.1.0", "findings": [{"id": "CVE-2026-2222", "severity": "HIGH", "package": "stdlib"}, {"id": "CVE-2026-3333", "severity": "MEDIUM", "package": "stdlib"}]}`,
+		api + "/releases/assets/8":    `{"schema_version": 1, "version": "0.1.1", "findings": []}`,
+		api + "/security-advisories?state=published&per_page=100": `[{"ghsa_id": "GHSA-aaaa-bbbb-cccc", "summary": "Session cookie leaks", "severity": "high",
+			"vulnerabilities": [{"vulnerable_version_range": "< 0.1.1", "patched_versions": "0.1.1"}]}]`,
+	}
+	i := 0
+	for url, body := range files {
+		i++
+		path := filepath.Join(dir, strconv.Itoa(i)+".json")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		internet.files[url] = path
+	}
+}
+
+func TestFooterShowsSecurityNotices(t *testing.T) {
+	// Arrange
+	internet := newOfflineInternet(t)
+	withSecurityFixtures(t, internet)
+	base, stop, _ := startServeWith(t, serveVars(t.TempDir(), nil), internet, releaseBuild("0.1.0"), "--no-sync")
+	defer stop()
+
+	// Act
+	footer := waitFor(t, base+"/footer.md", "known vulnerabilities")
+
+	// Assert
+	for _, want := range []string{
+		`<p class="footer-update">Update available:`,
+		`<p class="footer-alert"><a href="https://github.com/domainhaven/domainhaven/security/advisories/GHSA-aaaa-bbbb-cccc" title="GHSA-aaaa-bbbb-cccc: Session cookie leaks">Security update available: fixed in 0.1.1</a></p>`,
+		`<p class="footer-alert"><a href="https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0" title="Vulnerability scan of this version (vulnerabilities.json in the release)">2 known vulnerabilities (1 high)</a> – fixed in <a href="https://github.com/domainhaven/domainhaven/releases/tag/v0.1.1"`,
+	} {
+		if !strings.Contains(footer, want) {
+			t.Errorf("footer lacks %s:\n%s", want, footer)
+		}
+	}
+}
+
+func TestSecurityNotificationGoesToNtfy(t *testing.T) {
+	// Arrange
+	ntfy := &fakeNtfy{t: t}
+	e, _, _ := ntfyEnv(t, serveVars(t.TempDir(), map[string]string{
+		"DOMAINHAVEN_NTFY_URL": "https://ntfy.test", "DOMAINHAVEN_NTFY_TOPIC": "dh-test-topic",
+	}), ntfy)
+	e.build = update.Build{Version: "0.1.0"}
+	a, err := setup("serve", nil, e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newUpdateChecker(a, e.buildInfo(), "")
+
+	// Act: OnSecurity direkt; dass es je Befund einmal läuft, prüft das Paket update
+	err = c.OnSecurity(context.Background(), []update.Notice{
+		{ID: "GHSA-aaaa-bbbb-cccc", Severity: "HIGH", Summary: "Session cookie leaks", URL: "https://github.com/domainhaven/domainhaven/security/advisories/GHSA-aaaa-bbbb-cccc"},
+		{ID: "CVE-2026-2222", Severity: "HIGH", Summary: "stdlib", FixedIn: "0.1.1"},
+	})
+
+	// Assert
+	if err != nil || len(ntfy.requests) != 1 {
+		t.Fatalf("err = %v, requests = %+v", err, ntfy.requests)
+	}
+	if body := ntfy.requests[0].Body; body["title"] != "Security notice for DomainHaven 0.1.0" ||
+		body["click"] != "https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0" {
+		t.Fatalf("body = %+v", body)
+	}
 }

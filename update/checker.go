@@ -52,6 +52,8 @@ type state struct {
 	Latest string `json:"latest,omitempty"`
 	// Notified ist die letzte Version, zu der eine Benachrichtigung ging
 	Notified string `json:"notified,omitempty"`
+	// Sec ist der Stand der Sicherheitsabfrage; nil ohne
+	Sec *securityState `json:"security,omitempty"`
 }
 
 // Checker fragt GitHub nach dem neuesten Release und merkt sich das
@@ -71,9 +73,18 @@ type Checker struct {
 	Interval time.Duration
 	// OnNew wird einmal je neuerer Version aufgerufen; optional. Ein Fehler
 	// lässt die Version offen, der nächste Lauf versucht es noch einmal.
-	OnNew  func(ctx context.Context, r Release) error
-	Logger *slog.Logger
-	Now    func() time.Time
+	OnNew func(ctx context.Context, r Release) error
+	// Security fragt bei jeder Abfrage auch die Advisories des Repositorys
+	// und die Fund-Datei (ReportAsset) der laufenden Version ab
+	SecurityCheck bool
+	// APIBase ersetzt in Tests die Wurzel der API für die Sicherheitsabfrage;
+	// leer heißt APIBase
+	APIBase string
+	// OnSecurity wird mit neuen Befunden aufgerufen, je Kennung einmal;
+	// optional. Ein Fehler lässt sie offen.
+	OnSecurity func(ctx context.Context, n []Notice) error
+	Logger     *slog.Logger
+	Now        func() time.Time
 
 	mu       sync.Mutex
 	st       state
@@ -140,6 +151,12 @@ func (c *Checker) nextIn() time.Duration {
 func (c *Checker) Check(ctx context.Context) {
 	c.mu.Lock()
 	c.load()
+	if c.SecurityCheck && (c.st.Sec == nil || c.st.Sec.For != c.Current.String()) {
+		// Erster Lauf dieser Version: die Antwort auf releases/latest muss
+		// die Assets noch einmal liefern, ein 304 hätte sie nicht
+		c.st.ETag = ""
+		c.sec()
+	}
 	etag := c.st.ETag
 	c.st.TriedAt = c.now()
 	c.save()
@@ -160,9 +177,11 @@ func (c *Checker) Check(ctx context.Context) {
 		return
 	}
 	c.failures = 0
+	var latestAsset *int64
 	if latest != nil {
-		c.st.Latest = *latest
+		c.st.Latest = latest.version
 		c.st.ETag = newETag
+		latestAsset = &latest.asset
 	}
 	c.st.CheckedAt = c.now()
 	c.save()
@@ -175,6 +194,10 @@ func (c *Checker) Check(ctx context.Context) {
 		c.logger().Info("update available", "current", c.Current.String(), "latest", r.Version, "url", r.URL)
 	} else {
 		c.logger().Debug("update check done; no newer release", "current", c.Current.String(), "latest", known)
+	}
+	if c.SecurityCheck {
+		c.checkSecurity(ctx, latestAsset)
+		c.notifySecurity(ctx)
 	}
 	if !notify {
 		return
@@ -189,48 +212,38 @@ func (c *Checker) Check(ctx context.Context) {
 	c.mu.Unlock()
 }
 
-// fetch holt das neueste Release. latest ist nil bei 304 (unverändert),
-// sonst die Version oder "" ohne Release.
-func (c *Checker) fetch(ctx context.Context, etag string) (latest *string, newETag string, err error) {
+// latestRelease ist die Antwort auf releases/latest.
+type latestRelease struct {
+	version string // leer ohne (passendes) Release
+	asset   int64  // ID von ReportAsset; null ohne
+}
+
+// fetch holt das neueste Release. latest ist nil bei 304 (unverändert).
+func (c *Checker) fetch(ctx context.Context, etag string) (latest *latestRelease, newETag string, err error) {
 	url := c.URL
 	if url == "" {
 		url = LatestURL
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	status, body, newETag, err := c.get(ctx, url, "application/vnd.github+json", etag, maxResponseBody)
 	if err != nil {
 		return nil, "", err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("User-Agent", c.UserAgent)
-	if etag != "" {
-		req.Header.Set("If-None-Match", etag)
-	}
-	resp, err := c.Client.Do(req)
-	if err != nil {
-		return nil, "", err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
-	if err != nil {
-		return nil, "", err
-	}
-	switch resp.StatusCode {
+	switch status {
 	case http.StatusNotModified:
 		return nil, etag, nil
 	case http.StatusNotFound:
 		// Noch kein Release veröffentlicht: kein Hinweis, kein Fehler
-		none := ""
-		return &none, resp.Header.Get("ETag"), nil
+		return &latestRelease{}, newETag, nil
 	case http.StatusOK:
 	default:
 		// Den Text der Antwort nicht übernehmen: er kommt von außen
-		return nil, "", fmt.Errorf("GitHub answered %s", resp.Status)
+		return nil, "", fmt.Errorf("GitHub answered %d", status)
 	}
 	var rel struct {
 		TagName    string `json:"tag_name"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
+		releaseAssets
 	}
 	if err := json.Unmarshal(body, &rel); err != nil {
 		return nil, "", fmt.Errorf("parse release: %w", err)
@@ -238,11 +251,37 @@ func (c *Checker) fetch(ctx context.Context, etag string) (latest *string, newET
 	v, ok := ParseVersion(rel.TagName)
 	if !ok || rel.Draft || rel.Prerelease || len(v.Pre) > 0 {
 		// Unerwartete Tags sind kein Update-Hinweis wert, aber auch kein Fehler
-		none := ""
-		return &none, resp.Header.Get("ETag"), nil
+		return &latestRelease{}, newETag, nil
 	}
-	s := v.String()
-	return &s, resp.Header.Get("ETag"), nil
+	return &latestRelease{version: v.String(), asset: rel.report()}, newETag, nil
+}
+
+// get fragt url ab, ohne Daten der Instanz. Der Text einer Fehlerantwort
+// wird nicht übernommen: er kommt von außen.
+func (c *Checker) get(ctx context.Context, url, accept, etag string, limit int64) (status int, body []byte, newETag string, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, nil, "", err
+	}
+	req.Header.Set("Accept", accept)
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("User-Agent", c.UserAgent)
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	resp, err := c.Client.Do(req)
+	if err != nil {
+		return 0, nil, "", err
+	}
+	defer resp.Body.Close()
+	body, err = io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return 0, nil, "", err
+	}
+	if int64(len(body)) > limit {
+		return 0, nil, "", fmt.Errorf("answer from %s is larger than %d bytes", req.URL.Host, limit)
+	}
+	return resp.StatusCode, body, resp.Header.Get("ETag"), nil
 }
 
 // load liest die Cache-Datei einmal. Fehlt sie oder ist sie kaputt, beginnt

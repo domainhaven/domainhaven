@@ -26,9 +26,14 @@ scripts/check.sh workflows image    # several checks
 | `vuln` | [govulncheck](https://go.dev/doc/security/vuln/) | known vulnerabilities in the Go standard library and modules that the code actually calls |
 | `workflows` | [actionlint](https://github.com/rhysd/actionlint), [zizmor](https://docs.zizmor.sh/) | mistakes and security problems in the GitHub Actions workflows and the Dependabot configuration |
 | `image` | [Trivy](https://trivy.dev/) | fixable `CRITICAL` and `HIGH` vulnerabilities in the container image, serious misconfigurations in the `Dockerfile` |
+| `report` | Trivy and govulncheck | not a check: writes `vulnerabilities.json` for an image (all known vulnerabilities, see [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)); needs `REPORT_IMAGE` and `REPORT_VERSION` |
 
 `image` builds the image as `domainhaven:check` first. Set `GH_TOKEN` to let
 zizmor also run the audits that query GitHub; without it, zizmor runs offline.
+
+`report` is not part of the default run. With
+`REPORT_IMAGE=domainhaven:check REPORT_VERSION=0.1.0 scripts/check.sh report`
+it writes `.vulnreport/vulnerabilities.json` for a local image.
 
 Findings that are accepted on purpose are excluded where they occur, with a
 `//nolint:<linter> // reason` comment on that line, never for a whole file or
@@ -41,10 +46,10 @@ and `prealloc`.
 |---|---|---|
 | [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile` |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
-| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, without any code change: new vulnerabilities appear without a commit |
+| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and replaces their `vulnerabilities.json` when the findings changed |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
 | [Nightly](../.github/workflows/nightly.yml) | once a night, when code changed | the CI checks, then Trivy as a gate before the image is pushed |
-| [Release](../.github/workflows/release.yml) | version tags | the CI checks, then Trivy as a gate before the image is pushed |
+| [Release](../.github/workflows/release.yml) | version tags | the CI checks, then Trivy as a gate before the image is pushed; afterwards `vulnerabilities.json` is attached to the release |
 
 In CI, tests, lint, workflow checks and the image job run only when code or
 the image changed (the list of paths is in
