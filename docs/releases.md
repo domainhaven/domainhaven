@@ -10,7 +10,8 @@ merged pull requests ──► milestone v0.1.0 ──► git tag v0.1.0 ──�
                                                                   GitHub release, milestone closed
                                                                   vulnerabilities.json at the release
 
-code changes on main ──► nightly.yml (once a night) ──► image nightly
+push to main with code changes ──► ci.yml: image edge, sha-1a2b3c4
+                                   prune-images.yml (weekly): sha- images older than 30 days
 ```
 
 - Release notes: [GitHub releases](https://github.com/domainhaven/domainhaven/releases)
@@ -32,8 +33,8 @@ image tag `0.1.0-rc.1`, and they do not close the milestone.
 
 ## When a version is released
 
-Pushes to `main` run the checks of the *CI* workflow but publish no image.
-CI builds and smoke-tests the image only when code or the image changed
+Pushes to `main` run the checks of the *CI* workflow and publish no release
+image. CI builds and smoke-tests the image only when code or the image changed
 (Go files, `go.mod`/`go.sum`, `web/`, `Dockerfile`, `.dockerignore`,
 `examples/preview/`, `.github/workflows/`, `.github/scripts/`, `scripts/`,
 `.golangci.yml`); for changes to documentation only, the tests and the image
@@ -42,8 +43,9 @@ job are skipped. The list of paths lives in
 
 Merged pull requests are collected on `main` until the maintainer decides
 that they are worth a version. Only then is a tag set, and only the tag
-builds and publishes a release image. The one exception is the `nightly`
-image (see [Nightly image](#nightly-image)).
+builds and publishes a release image. The one exception are the `edge` and
+`sha-<commit>` images of every push with code changes (see
+[Edge image](#edge-image)).
 
 ## Milestones
 
@@ -120,7 +122,7 @@ release without highlights.
 
 Images are published to `ghcr.io/domainhaven/domainhaven` for `linux/amd64`
 and `linux/arm64`. Release tags come only from the *Release* workflow,
-`nightly` only from the *Nightly* workflow:
+`edge` and `sha-<commit>` only from the *CI* workflow on `main`:
 
 | Tag | Example | Moves |
 |-----|---------|-------|
@@ -128,24 +130,28 @@ and `linux/arm64`. Release tags come only from the *Release* workflow,
 | `X.Y` | `0.1` | with every patch release of that minor version |
 | `latest` | `latest` | with every release that is not a pre-release |
 | `X.Y.Z-suffix` | `0.1.0-rc.1` | never; pre-releases get only this tag |
-| `nightly` | `nightly` | at most once a night, when code on `main` changed |
+| `edge` | `edge` | with every push to `main` that changes code |
+| `sha-<commit>` | `sha-1a2b3c4` | never; deleted after 30 days unless among the newest ten |
 
 Pin `X.Y.Z` for anything you keep running and update on purpose; `X.Y`
 brings patch releases automatically. `latest` always points to a release,
-never to `nightly`. `domainhaven version` reports the version without the
-`v`, the commit and the commit date; a nightly image reports `nightly` and
-the commit it was built from, a build from source `dev`. With sign-in on,
-the footer of the UI shows the same (`DomainHaven 0.1.0 · 1a2b3c4`). Only
+never to `edge`. `domainhaven version` reports the version without the
+`v`, the commit and the commit date; an `edge` or `sha-<commit>` image
+reports `edge` and the commit it was built from, a build from source `dev`.
+With sign-in on, the footer of the UI shows the same
+(`DomainHaven 0.1.0 · 1a2b3c4`, `DomainHaven edge · 1a2b3c4`). Only
 release images check once a day whether a newer release exists and send it
-to ntfy; nightly and source builds do not check (see
+to ntfy; edge and source builds do not check, so they never report a
+release as an update (see
 [Version and update check](architecture.md#version-and-update-check)). The
 same check sends published security advisories and the
 [known vulnerabilities](#known-vulnerabilities-vulnerabilitiesjson) of the
 running release to ntfy.
 
-Until `v0.1.0` is released, only `nightly` is published. Images built from
-`main` before releases were introduced keep their commit tags, but they are
-not updated any more.
+Until `v0.1.0` is released, only `edge` and `sha-<commit>` are published.
+Images built from `main` before releases were introduced keep their commit
+tags (the full commit next to `sha-<commit>`, so the weekly cleanup leaves
+them alone), but they are not updated any more.
 
 Before anything is pushed, the image and the `Dockerfile` are scanned with
 Trivy; a fixable critical or high vulnerability stops the release (see
@@ -183,8 +189,9 @@ is published.
   sources.
 - **Locally:** `REPORT_IMAGE=… REPORT_VERSION=… scripts/check.sh report`
   writes the same file to `.vulnreport/` (see [Checks](checks.md)).
-- **Nightly images** get no file: `nightly` moves every night, and its Trivy
-  gate runs before each push. Instances running `nightly` show no notice.
+- **Edge images** get no file: `edge` moves with every code change, and the
+  Trivy gate of CI runs before each push. Instances running `edge` or a
+  `sha-` image show no notice.
 
 The file, schema version 1:
 
@@ -229,30 +236,56 @@ The file, schema version 1:
 An instance counts every finding except `LOW` and says *fixed in X.Y.Z*
 when the newest release's file no longer lists it.
 
-## Nightly image
+## Edge image
 
-`nightly` is the newest code on `main`, for testing what comes next. It is
-not meant for production: it can break or change without notice and gets no
-release notes. The [*Nightly* workflow](../.github/workflows/nightly.yml)
-runs every night at 02:17 UTC and can be started by hand:
-
-1. It reads the revision label (`org.opencontainers.image.revision`) of the
-   current `nightly` image. The published image itself records which commit
-   it was built from, so a failed run cannot leave a marker that does not
-   match the image.
-2. If `main` has no code changes since that commit (same paths as in CI),
-   the run ends successfully without building. Started by hand with
-   *force*, it builds anyway.
-3. Otherwise it runs the same checks as a release (format, vet,
-   golangci-lint, tests, `govulncheck`, JavaScript tests), builds the image,
-   smoke-tests it and scans it with Trivy, then publishes it for both platforms with SBOM and provenance and signs
-   it with cosign.
-
-The nightly workflow sets no Git tag, creates no release and never moves
-`latest`. Verify a nightly image:
+`edge` is the newest code on `main`, for testing what comes next;
+`sha-<commit>` is the image of one commit on `main` (the first seven
+characters of the commit). They are not meant for production: they can
+break or change without notice and get no release notes.
 
 ```sh
-cosign verify ghcr.io/domainhaven/domainhaven:nightly \
-  --certificate-identity 'https://github.com/domainhaven/domainhaven/.github/workflows/nightly.yml@refs/heads/main' \
+docker pull ghcr.io/domainhaven/domainhaven:edge
+docker pull ghcr.io/domainhaven/domainhaven:sha-1a2b3c4
+```
+
+The job *Publish edge image* of the [*CI* workflow](../.github/workflows/ci.yml)
+publishes both for every push to `main` that changes code (the same paths
+as above). Pull requests, forks and runs started by hand publish nothing.
+
+1. It runs only after every other CI job of that push has passed: format,
+   vet, golangci-lint, tests, `govulncheck`, JavaScript tests, actionlint
+   and zizmor, and the image job with smoke test and Trivy gate.
+2. It builds the image for both platforms with SBOM and provenance, pushes
+   it as `sha-<commit>` and signs it with cosign. A `sha-` tag that exists
+   already (a re-run) is not built again, so it never changes.
+3. It points `edge` at the same digest, so one signature covers both tags.
+   CI runs on `main` finish in push order, and `edge` is left alone if it
+   already points at a newer commit, so an older push never replaces a
+   newer `edge`.
+
+The images carry the OCI labels `org.opencontainers.image.revision` (the
+commit) and `org.opencontainers.image.version` (`edge`). The binary reports
+the version `edge`. CI sets no Git tag, creates no release and never moves
+`latest`. Verify an edge image:
+
+```sh
+cosign verify ghcr.io/domainhaven/domainhaven:edge \
+  --certificate-identity 'https://github.com/domainhaven/domainhaven/.github/workflows/ci.yml@refs/heads/main' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+### Cleanup
+
+The [*Prune images* workflow](../.github/workflows/prune-images.yml) runs on
+Mondays at 04:41 UTC and deletes `sha-` images older than 30 days; the ten
+newest `sha-` images always stay. It deletes a package version only when
+every tag on it has the form `sha-<seven hex characters>`, so `edge`,
+`latest`, `X.Y.Z`, `X.Y` and the images from before releases (which also
+carry the full commit) are never touched. With an image it deletes the
+parts that belong only to it: the manifests of its platforms and
+attestations and its cosign signature. The job has only `packages: write`
+and uses GitHub's package API through `gh api`
+([`.github/scripts/prune-images.sh`](../.github/scripts/prune-images.sh)).
+
+Started by hand, it only lists what it would delete unless *dry run* is
+switched off.

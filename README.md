@@ -38,19 +38,20 @@ DomainHaven is a single Go binary that runs as one container:
 
 Every released version is published as a signed multi-arch image
 (`linux/amd64`, `linux/arm64`) at `ghcr.io/domainhaven/domainhaven`. Release
-images are built when a version is tagged, not for every commit on `main`
-(see [Releases](docs/releases.md)):
+images are built when a version is tagged (see [Releases](docs/releases.md)):
 
 | Tag | Example |
 |-----|---------|
 | the version | `0.1.0` |
 | major and minor, moves with patch releases | `0.1` |
 | `latest`: the newest release | `latest` |
-| `nightly`: the newest code on `main` | `nightly` |
+| `edge`: the newest code on `main` | `edge` |
+| one commit on `main` | `sha-1a2b3c4` |
 
-`nightly` is built at most once a night, and only when code on `main`
-changed since the last nightly. It is meant for trying out what comes next,
-not for production: it can break or change without notice.
+`edge` and `sha-<commit>` are published for every push to `main` that
+changes code. `edge` moves with `main`; `sha-<commit>` stays on its commit
+for at least 30 days. They are meant for trying out what comes next, not for
+production: they can break or change without notice.
 
 For anything you keep running, including `compose.yaml`, pin a version so
 you update on purpose. The versions are listed on the
@@ -61,7 +62,7 @@ you update on purpose. The versions are listed on the
 docker pull ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
-The first version is `v0.1.0`. Until it is released, use `nightly` or
+The first version is `v0.1.0`. Until it is released, use `edge` or
 build the image yourself as below.
 
 To build the image yourself instead, run `docker build -t domainhaven:local .`
@@ -140,12 +141,12 @@ docker buildx imagetools inspect ghcr.io/domainhaven/domainhaven:0.1.0 \
   --format '{{ json .SBOM }}'
 ```
 
-The `nightly` image is signed through the nightly workflow on `main`
-instead:
+`edge` and `sha-<commit>` images are signed through the CI workflow on
+`main` instead:
 
 ```sh
-cosign verify ghcr.io/domainhaven/domainhaven:nightly \
-  --certificate-identity 'https://github.com/domainhaven/domainhaven/.github/workflows/nightly.yml@refs/heads/main' \
+cosign verify ghcr.io/domainhaven/domainhaven:edge \
+  --certificate-identity 'https://github.com/domainhaven/domainhaven/.github/workflows/ci.yml@refs/heads/main' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -1061,8 +1062,9 @@ unknown until the next sync. See [docs/registrars/inwx.md](docs/registrars/inwx.
 
 When sign-in is on, the footer of every page shows the version that runs,
 for example `DomainHaven 0.1.0 · 1a2b3c4`. The version links to its release
-notes, the short commit to the source code on GitHub. A nightly image shows
-`DomainHaven nightly` with its commit, a build from source `DomainHaven dev`.
+notes, the short commit to the source code on GitHub. An `edge` or
+`sha-<commit>` image shows `DomainHaven edge` with its commit, a build from
+source `DomainHaven dev`.
 `domainhaven version` prints the same on the command line.
 
 With `DOMAINHAVEN_AUTH=none` the UI shows no version and no commit, and no
@@ -1123,10 +1125,11 @@ For this, DomainHaven contacts `api.github.com` once a day:
   sees the IP address the request comes from, as with any connection.
 - It keeps the answers in `/data/cache/update-check.json`, so restarts do not
   ask again. After a failure it waits an hour before the next try.
-- Nightly and source builds do not check: they sit between two releases, so
+- Edge and source builds do not check: they sit between two releases, so
   neither the latest release nor a release's list of vulnerabilities says
-  anything about them. The nightly image is scanned with Trivy before it is
-  published instead (see [Checks](docs/checks.md)).
+  anything about them, and an edge build is never told that a release is
+  "available". The edge image is scanned with Trivy before it is published
+  instead (see [Checks](docs/checks.md)).
 - If GitHub cannot be reached, the log notes it once at `WARN` (later
   failures at `DEBUG`).
 
