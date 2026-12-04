@@ -31,10 +31,14 @@ type Options struct {
 	Archive Archiver
 	// Accounts ist optional: ohne ihn gibt es die Routen für Konten nicht
 	Accounts Accounts
+	// Calendar ist optional: ohne ihn gibt es weder /calendar.ics noch die
+	// Routen für den Link
+	Calendar Calendar
 	Logger   *slog.Logger
 }
 
-// NewHandler baut alle Routen. Bis auf /healthz prüft o.Auth jede Route; mit
+// NewHandler baut alle Routen. Bis auf /healthz und /calendar.ics (Token
+// oder o.Auth) prüft o.Auth jede Route; mit
 // NoAuth bleiben Sicherheits-Header und der Schutz vor fremden Ursprüngen.
 func NewHandler(o Options) (http.Handler, error) {
 	if o.Store == nil || o.Auth == nil || o.UI == nil || o.Logger == nil {
@@ -61,9 +65,18 @@ func NewHandler(o Options) (http.Handler, error) {
 		protected.Handle("POST /api/accounts/{id}", updateAccount(o.Accounts, o.Logger))
 		protected.Handle("POST /api/accounts/{id}/delete", removeAccount(o.Accounts, o.Logger))
 	}
+	if o.Calendar != nil {
+		protected.Handle("GET /api/calendar", getCalendarLink(o.Calendar, o.Logger))
+		protected.Handle("POST /api/calendar/reset", resetCalendarLink(o.Calendar, o.Logger))
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+HealthPath, healthz)
+	if o.Calendar != nil {
+		// Der Feed prüft selbst: Token aus dem Link oder dieselbe Anmeldung
+		// wie die Oberfläche
+		mux.Handle("GET "+CalendarPath, calendarFeed(o.Calendar, o.Auth, o.Logger))
+	}
 	// Basic Auth schickt der Browser auch bei Anfragen fremder Seiten mit; deshalb
 	// lehnt CrossOriginProtection POST von fremden Ursprüngen ab (CSRF)
 	mux.Handle("/", requireAuth(o.Auth, o.Logger, http.NewCrossOriginProtection().Handler(protected)))

@@ -1532,3 +1532,54 @@ td:has(br) {
 .dh-archive-status:empty {
   display: none;
 }
+
+/* Kalender-Abo auf der Fristen-Seite; Feld und Knöpfe setzt calendar.js ein */
+.dh-calendar-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.dh-calendar-url {
+  flex: 1 1 20rem;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  font-family: var(--dh-font-mono);
+  font-size: 0.85rem;
+  color: var(--dh-text);
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border-strong);
+  border-radius: var(--dh-radius-small);
+}
+
+.dh-calendar-button {
+  padding: 0.45rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--dh-text);
+  background: transparent;
+  border: 1px solid var(--dh-border-strong);
+  border-radius: var(--dh-radius-small);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.dh-calendar-button:hover {
+  background: var(--dh-surface);
+}
+
+.dh-calendar-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.dh-calendar-status {
+  margin: 0.5rem 0 0;
+  color: var(--dh-text-muted);
+  font-size: 0.9rem;
+}
+
+.dh-calendar-status:empty {
+  display: none;
+}

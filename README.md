@@ -181,14 +181,17 @@ What the log shows at the default level `info`:
   at `WARN` and the reason.
 - **HTTP:** one `http request` line per request with method, path, status,
   bytes, duration in milliseconds and the remote address. The query string,
-  headers, credentials and request bodies are never logged. `/healthz`,
+  headers, credentials and request bodies are never logged, so neither is
+  the key of the [calendar link](#calendar-subscription); a wrong key gives
+  `calendar token rejected` at `WARN` with the remote address. `/healthz`,
   which the container health check calls every 30 seconds, appears only at
   `debug`. Behind a reverse proxy the remote address is the proxy's.
 - **Shutdown:** `shutting down` when `docker stop` sends `SIGTERM`, then
   `stopped`.
 - **Audit:** lines with `audit=true` record every sync run, account result
-  and added domain, and every registrar account added, changed or removed
-  on the Registrars page (see [docs/architecture.md](docs/architecture.md)).
+  and added domain, every registrar account added, changed or removed
+  on the Registrars page, and every new calendar link (see
+  [docs/architecture.md](docs/architecture.md)).
 
 Secret values never reach the log: they are held in a type that prints
 `[REDACTED]`, and responses of registrar APIs are not logged.
@@ -266,13 +269,13 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_AUTH` | `basic` | `basic` requires the sign-in below; `none` switches it off |
 | `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
 | `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`) |
-| `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications (see [Notifications](#notifications)) |
+| `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)) |
 | `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; notifications are off until it is set |
 | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh` | ntfy server |
 | `DOMAINHAVEN_NTFY_TOKEN` | – | ntfy access token (secret) |
 | `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
-| `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders, or `none` |
+| `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders in ntfy and the [calendar feed](#calendar-subscription), or `none` |
 | `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version and for security notices, which go to ntfy (see [Version and updates](#version-and-updates)) |
 
 Every variable that holds a secret also accepts a `_FILE` variant that
@@ -294,7 +297,8 @@ logs a warning at every start and the header shows **authentication is
 off**. Everything else stays as it is: the security headers and the Content
 Security Policy, the refusal of `POST` requests from foreign origins, the
 JSON-only and size limits on `POST /api/domains*` and `POST /api/accounts*`,
-and `/healthz`. The registrar form works the same way without sign-in.
+and `/healthz`. The registrar form works the same way without sign-in, and
+the [calendar feed](#calendar-subscription) is open like the UI.
 
 `DOMAINHAVEN_AUTH` is read from the environment only, never from
 `config.json`. Any value other than `basic`, `none` or empty is an error, so
@@ -751,7 +755,7 @@ DomainHaven does not log the topic.
 | `DOMAINHAVEN_NTFY_TOKEN` | – | – | Access token for a protected topic (`tk_...`), also as `DOMAINHAVEN_NTFY_TOKEN_FILE`. Environment only, never logged |
 | `DOMAINHAVEN_NTFY_PRIORITY` | `ntfy_priority` | by message | One priority for every message: `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | `ntfy_tags` | – | Extra tags for every message, comma-separated, for example `domains,homelab` |
-| `DOMAINHAVEN_NOTIFY_DAYS` | `notify_days` | `30,14,7,1` | Days before expiry at which a reminder comes, comma-separated; `none` switches expiry reminders off |
+| `DOMAINHAVEN_NOTIFY_DAYS` | `notify_days` | `30,14,7,1` | Days before expiry at which a reminder comes, comma-separated; `none` switches expiry reminders off. Also the reminders in the [calendar feed](#calendar-subscription) |
 | `DOMAINHAVEN_BASE_URL` | `base_url` | – | Address of the UI as your browser opens it, with `https://` or `http://`. With it, a tap on a notification opens the domain or account page |
 
 The environment overrides `config.json`, as for the other settings. An
@@ -803,6 +807,57 @@ where you run it.
 ntfy is reached over HTTPS only, with a timeout, and a failed request is
 tried up to three times within a few seconds. For a self-hosted ntfy
 server, put it behind TLS, as you would for DomainHaven itself.
+
+## Calendar subscription
+
+DomainHaven offers the expiry dates as a calendar feed (iCalendar, RFC 5545)
+that Apple Calendar, Google Calendar, Outlook, Thunderbird and other
+calendar apps can subscribe to. Each active domain with a known expiry date
+is one all-day event on that date, for example "example.com expires", with
+the registrar account or "Entered by hand", whether auto-renew is on and,
+with `DOMAINHAVEN_BASE_URL` set, a link to the domain's page. Archived
+domains are left out.
+
+**Subscribe.** Open **Deadlines** (on the domains page, *by expiry*) and
+scroll to **// calendar**. *Copy link* copies the subscription link, and
+*Open in calendar app* hands it to the calendar app of your system
+(`webcal://`). In Google Calendar, add it under *Other calendars → From
+URL*. Calendar apps fetch the feed again every few hours; DomainHaven
+suggests six.
+
+**Reminders.** Each event has one reminder per day in
+`DOMAINHAVEN_NOTIFY_DAYS` (default `30,14,7,1`), at 09:00 in the calendar's
+time zone, for example "example.com expires in 14 days". `none` leaves the
+events without reminders. The setting applies whether or not ntfy is on.
+Some calendar apps, Google Calendar among them, ignore reminders in
+subscribed calendars and use their own.
+
+**Access.** Calendar apps handle Basic Auth poorly, so the link carries a
+secret key: `https://domains.example.com/calendar.ics?token=…`. The key is
+256 bits from the system's random source, created when the link is shown
+for the first time and kept in `calendar.json` in the data directory. It
+is compared in constant time and never logged; the access log leaves out
+query strings. The link works without signing in, so keep it secret, like
+a password: anyone who has it sees your domains and their expiry dates. The
+feed contains no version information.
+
+- With Basic Auth (the default), `/calendar.ics` also works without the key
+  for a client that signs in with the normal credentials.
+- With `DOMAINHAVEN_AUTH=none`, the feed is open like the rest of the UI.
+
+**New link.** If the link got out, create a new one with *Create new link*
+on the Deadlines page, or from the command line:
+
+```sh
+docker exec domainhaven domainhaven calendar-reset       # docker run
+docker compose exec domainhaven domainhaven calendar-reset
+```
+
+The old link stops working at once, also while DomainHaven runs, and a
+calendar app that still uses it gets `403 Forbidden`. Subscribe again with
+the new link from the Deadlines page; the command does not print it, so the
+key does not end up in a terminal log. Each new link is recorded in the
+audit log (`calendar.link_renewed`), without the key.
 
 ## Add domains without an API
 

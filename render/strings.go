@@ -97,6 +97,10 @@ type messages struct {
 	ArchivedHidden  string // %s: Anzahl archivierter Domains
 	ArchivedTag     string
 	AccountArchived string // %s: Anzahl archivierter Domains, %s: Link-Ziel der Domains-Seite
+	// Kalender-Abo unten auf der Fristen-Seite
+	SectionCalendar string
+	CalendarLead    string
+	Calendar        calendarUI
 
 	// Registrare und Kontoseiten
 	RegistrarsTitle string
@@ -255,6 +259,23 @@ var enGB = messages{
 	DomainsLead:     "%s from %s. <em>Source</em> says where a row comes from: <em>API</em> is a registrar API, <em>manual</em> an entry by hand, <em>manual, RDAP</em> an entry by hand completed from RDAP. A value marked <span class=\"dh-from\">rdap</span> was missing from the registrar API and comes from RDAP.",
 	DeadlinesTitle:  "Deadlines",
 	DeadlinesLead:   "All domains by expiry date, the earliest first. Domains without a known expiry date come last. Soon means within %d days.",
+	SectionCalendar: "// calendar",
+	CalendarLead: "Subscribe to this link in your calendar app, for example Apple Calendar, Google Calendar, Outlook or Thunderbird, to see every expiry date there, with reminders. " +
+		"The link contains a secret key and works without signing in: keep it secret, like a password. If it got out, create a new link; the old one stops working.",
+	Calendar: calendarUI{
+		Label:        "Calendar link",
+		Loading:      "Loading the calendar link…",
+		Copy:         "Copy link",
+		Copied:       "Link copied.",
+		CopyFailed:   "Copying did not work; select the link and copy it by hand.",
+		Open:         "Open in calendar app",
+		Reset:        "Create new link",
+		ResetConfirm: "Create a new calendar link? Calendar apps that use the current link stop receiving updates until you subscribe again with the new one.",
+		Resetting:    "Creating a new link…",
+		ResetDone:    "New link created. Subscribe again with it in your calendar apps.",
+		Unreachable:  "DomainHaven is not reachable. Check your connection and try again.",
+		Failed:       "The calendar link could not be loaded (status {status}). The log of DomainHaven shows the reason.",
+	},
 	ManualTitle:     "Manual domains",
 	ManualLead:      "Domains entered by hand, for registrars without an API. DomainHaven checks them through RDAP at every sync where the registry offers RDAP; an expiry date from RDAP takes precedence over one entered by hand. <a href=\"?page=%s\">Add a domain</a>.",
 	ManualCount:     "%s.",
@@ -688,6 +709,44 @@ type archiveUI struct {
 	Unreachable string `json:"unreachable"`
 	Failed      string `json:"failed"`
 }
+
+// calendarUI sind die Texte des Kalender-Links auf der Fristen-Seite.
+// calendar.js bekommt sie als JSON im Attribut data-dh-calendar; Klartext,
+// kein HTML. {status} setzt das Skript ein.
+type calendarUI struct {
+	Label        string `json:"label"`
+	Loading      string `json:"loading"`
+	Copy         string `json:"copy"`
+	Copied       string `json:"copied"`
+	CopyFailed   string `json:"copyFailed"`
+	Open         string `json:"open"`
+	Reset        string `json:"reset"`
+	ResetConfirm string `json:"resetConfirm"`
+	Resetting    string `json:"resetting"`
+	ResetDone    string `json:"resetDone"`
+	Unreachable  string `json:"unreachable"`
+	Failed       string `json:"failed"`
+}
+
+// CalendarText sind die Texte im Kalender-Feed; Klartext, kein HTML.
+// Beschreibung und Erinnerungen je Termin kommen aus NotifyText, damit
+// Kalender und ntfy dasselbe sagen.
+type CalendarText struct {
+	Name        string // Name des Kalenders in der App
+	Description string // Beschreibung des Kalenders
+	Summary     string // Titel des Termins; %s: Domainname
+	Category    string
+}
+
+var calendarEnGB = CalendarText{
+	Name:        "DomainHaven: expiry dates",
+	Description: "Expiry dates of the domains in DomainHaven.",
+	Summary:     "%s expires",
+	Category:    "DomainHaven",
+}
+
+// Calendar liefert die Texte des Kalender-Feeds.
+func Calendar() CalendarText { return calendarEnGB }
 
 // NotifyText sind die Texte der Benachrichtigungen. Anders als messages
 // sind sie Klartext, kein HTML: ntfy zeigt sie unverändert an. Platzhalter
