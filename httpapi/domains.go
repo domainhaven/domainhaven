@@ -40,7 +40,7 @@ func lookupDomain(d Domains, log *slog.Logger) http.Handler {
 		}
 		res, err := d.Lookup(r.Context(), req.Domain)
 		if err != nil {
-			writeDomainError(w, log, "lookup domain", err)
+			writeDomainError(w, r, log, "lookup domain", err)
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
@@ -57,7 +57,7 @@ func addDomain(d Domains, log *slog.Logger) http.Handler {
 		}
 		saved, err := d.Add(r.Context(), in)
 		if err != nil {
-			writeDomainError(w, log, "add domain", err)
+			writeDomainError(w, r, log, "add domain", err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, saved)
@@ -86,7 +86,7 @@ func archiveDomain(a Archiver, archived bool, log *slog.Logger) http.Handler {
 			writeJSON(w, http.StatusNotFound, errorBody{Error: "this domain is not in DomainHaven"})
 		case err != nil:
 			log.Error("archive domain", "archived", archived, "err", err)
-			writeJSON(w, http.StatusInternalServerError, errorBody{Error: http.StatusText(http.StatusInternalServerError)})
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, http.StatusText(http.StatusInternalServerError), err)})
 		default:
 			writeJSON(w, http.StatusOK, res)
 		}
@@ -121,8 +121,9 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// writeDomainError zeigt Prüffehler dem Benutzer, alles andere nur im Log.
-func writeDomainError(w http.ResponseWriter, log *slog.Logger, action string, err error) {
+// writeDomainError zeigt Prüffehler dem Benutzer, alles andere nur im Log
+// (in dev auch in der Antwort, siehe internalMessage).
+func writeDomainError(w http.ResponseWriter, r *http.Request, log *slog.Logger, action string, err error) {
 	var verr *manual.ValidationError
 	switch {
 	case errors.As(err, &verr):
@@ -134,7 +135,7 @@ func writeDomainError(w http.ResponseWriter, log *slog.Logger, action string, er
 		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: "the public suffix list could not be loaded yet; try again later"})
 	default:
 		log.Error(action, "err", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody{Error: http.StatusText(http.StatusInternalServerError)})
+		writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, http.StatusText(http.StatusInternalServerError), err)})
 	}
 }
 

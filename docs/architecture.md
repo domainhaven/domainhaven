@@ -707,13 +707,15 @@ has global build state. `version` is `X.Y.Z` for a release (from the tag,
 without `v`), `nightly` for the nightly image and `dev` for a build from
 source (see [Releases](releases.md#image-tags)).
 
-**Footer.** With sign-in on (`DOMAINHAVEN_AUTH=basic`), `serve` wraps the
+**Footer.** With sign-in on (`DOMAINHAVEN_AUTH=basic`), or in the
+development environment (`DOMAINHAVEN_ENV=dev`, see
+[Environment](#environment-prod-and-dev)), `serve` wraps the
 embedded UI with `web.WithFooter`, which appends a line to `footer.md`;
 markdown-pages.js loads `footer.md` once per page, behind the sign-in like
 every route except `/healthz`. `render.Footer` writes the line from a
 `render.FooterInfo`: `DomainHaven <version>` linked to the release notes (a
 release) and the short commit linked to the commit on GitHub (when known).
-All values are escaped. With `DOMAINHAVEN_AUTH=none` the footer gets no
+All values are escaped. With `DOMAINHAVEN_AUTH=none` in `prod` the footer gets no
 version line, so no response without sign-in names the version or commit;
 `/healthz` answers `ok` only and no header carries the version. Update and
 security notices are not shown in the UI at all; they go to ntfy (see
@@ -1131,7 +1133,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | Key | Variable | Default |
 |-----|----------|---------|
 | `listen_addr` | `DOMAINHAVEN_LISTEN_ADDR` | `:8080` |
-| `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `info` |
+| `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `info`; `debug` with `DOMAINHAVEN_ENV=dev` |
 | `log_format` | `DOMAINHAVEN_LOG_FORMAT` | `text`; `json` writes one JSON object per line |
 | `sync_interval` | – | `6h` (at least `1m`) |
 | `rdap_enabled` | – | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
@@ -1139,7 +1141,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
 | `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications |
 | `ntfy_topic` | `DOMAINHAVEN_NTFY_TOPIC` | none; notifications are off without it |
-| `ntfy_url` | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh`; HTTPS only |
+| `ntfy_url` | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh`; HTTPS only, `http://` also with `DOMAINHAVEN_ENV=dev` |
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
 | `ntfy_tags` | `DOMAINHAVEN_NTFY_TAGS` | none; comma-separated |
 | `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off; also the reminders in the [calendar feed](#calendar-feed) |
@@ -1205,6 +1207,33 @@ makes that account fail at sync time, with the variable name in the error.
 Accounts can be written by hand or from the *Registrars* page (see
 [Registrar accounts from the UI](#registrar-accounts-from-the-ui)); both end
 up in the same `accounts` list and are the same thing.
+
+### Environment: prod and dev
+
+`DOMAINHAVEN_ENV` selects the environment, `config.Mode`: `prod` (default)
+or `dev`. `config.Load` reads it from the environment only, like
+`DOMAINHAVEN_AUTH`, so whoever can write to the data volume cannot switch an
+instance to `dev`; any other value is an error and `serve` does not start.
+The mode is parsed first because it sets the default log level and decides
+which ntfy URLs are valid.
+
+There is no global switch. `config.Config.Mode` is passed down, and every
+place that behaves differently asks one of its methods instead of comparing
+the value, so `config/mode.go` lists everything `dev` allows:
+
+| Method | `prod` | `dev` | Used by |
+|--------|--------|-------|---------|
+| `AllowsPlainHTTP` | false | true | `config.ParseNtfyURL` accepts `http://`; `newNotifier` uses `registrar.HTTP.ClientAllowingHTTP`, which keeps the host allowlist and the redirect limit |
+| `ShowsVersionWithoutSignIn` | false | true | `serve` adds the footer with version and commit also with `DOMAINHAVEN_AUTH=none` |
+| `DetailedErrors` | false | true | `httpapi.Options.DetailedErrors`: a response with status 500 appends the reason, passed through `logsafe.Err` |
+| `DefaultLogLevel` | `info` | `debug` | `config.Load` when `DOMAINHAVEN_LOG_LEVEL` is not set |
+| `Dev` | false | true | the `development mode` note in the header (`render.DevModeNote`) and the `DEVELOPMENT MODE` warning at start |
+
+What stays the same in both: the security headers and the Content Security
+Policy, the sign-in, cross-origin protection, the redaction and
+neutralisation in the log, HTTPS for registrars, RDAP, reference data and
+GitHub, and update and security notices through ntfy only. The start line
+of `serve` carries `env`.
 
 ### Detected accounts
 
@@ -1278,6 +1307,10 @@ interface keeps the door open for it.
 - **Known hosts only.** Each account's client accepts only HTTPS requests to
   the known API hosts of its adapter, redirects included. Other hosts are
   refused before a connection is made.
+- **Environment.** `DOMAINHAVEN_ENV=prod` (default) keeps every outbound
+  request on HTTPS, the version behind the sign-in and the reason of a
+  failed request in the log. `dev` relaxes exactly these points for work on
+  a developer machine (see [Environment](#environment-prod-and-dev)).
 - **Allowlisted endpoints.** Each client calls only the endpoints it needs.
   The IONOS client sends `GET` requests to the domain list and the domain
   details. The OVHcloud client sends `GET` requests to `/auth/time`,
@@ -1420,6 +1453,8 @@ and the port bound to `127.0.0.1`. The sign-in comes from Docker secrets
 `DOMAINHAVEN_AUTH_USER_FILE` and `DOMAINHAVEN_AUTH_PASSWORD_FILE`; the
 image tag comes from `.env` (see [`.env.example`](../.env.example), which
 holds placeholders only). Neither file contains a secret.
+It sets `DOMAINHAVEN_ENV: prod` explicitly, the default, so a copied
+`compose.yaml` documents the environment it runs in.
 
 ### Continuous integration
 

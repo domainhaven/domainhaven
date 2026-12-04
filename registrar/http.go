@@ -62,6 +62,17 @@ func newTransport() *http.Transport {
 // Aufruf hat einen eigenen Begrenzer; ein Adapter ruft Client einmal pro
 // Konto auf.
 func (h *HTTP) Client(hosts ...string) *http.Client {
+	return h.client(false, hosts)
+}
+
+// ClientAllowingHTTP ist wie Client, lässt für hosts aber auch http:// zu. Nur
+// für Ziele, die der Betreiber selbst einstellt, und nur in einer Umgebung,
+// die das erlaubt (config.Mode.AllowsPlainHTTP), etwa ein lokaler ntfy.
+func (h *HTTP) ClientAllowingHTTP(hosts ...string) *http.Client {
+	return h.client(true, hosts)
+}
+
+func (h *HTTP) client(plainHTTP bool, hosts []string) *http.Client {
 	allowed := make(map[string]bool, len(hosts))
 	for _, host := range hosts {
 		allowed[strings.ToLower(host)] = true
@@ -69,9 +80,10 @@ func (h *HTTP) Client(hosts ...string) *http.Client {
 	return &http.Client{
 		Timeout: h.requestTimeout,
 		Transport: &guard{
-			next:    h.transport,
-			allowed: allowed,
-			limiter: newLimiter(h.minInterval),
+			next:      h.transport,
+			allowed:   allowed,
+			plainHTTP: plainHTTP,
+			limiter:   newLimiter(h.minInterval),
 		},
 		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
 			if len(via) >= maxRedirects {
@@ -86,11 +98,14 @@ func (h *HTTP) Client(hosts ...string) *http.Client {
 type guard struct {
 	next    http.RoundTripper
 	allowed map[string]bool
-	limiter *limiter
+	// plainHTTP lässt neben https auch http zu
+	plainHTTP bool
+	limiter   *limiter
 }
 
 func (g *guard) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Scheme != "https" || !g.allowed[strings.ToLower(req.URL.Host)] {
+	schemeOK := req.URL.Scheme == "https" || (g.plainHTTP && req.URL.Scheme == "http")
+	if !schemeOK || !g.allowed[strings.ToLower(req.URL.Host)] {
 		return nil, fmt.Errorf("%w: %s://%s", ErrHostNotAllowed, req.URL.Scheme, req.URL.Host)
 	}
 	if err := g.limiter.wait(req.Context()); err != nil {

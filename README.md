@@ -162,8 +162,8 @@ docker logs domainhaven                # without Compose
 
 What the log shows at the default level `info`:
 
-- **Start:** version, listen address, data directory, sign-in mode, sync
-  interval, RDAP on or off, log level and format. For each account detected
+- **Start:** environment (`env=prod` or `env=dev`), version, listen
+  address, data directory, sign-in mode, sync interval, RDAP on or off, log level and format. For each account detected
   from the environment, `account detected from environment` with the
   variable names, and at `WARN` `incomplete credentials` with the missing
   ones or `variable not recognised` for a name that matches no secret. Then
@@ -171,7 +171,8 @@ What the log shows at the default level `info`:
   account with its id, adapter, endpoint and origin, and
   `notifications on` with the ntfy server, the reminder days and whether a
   token and a base URL are set (never the topic or the token), or
-  `notifications off`. With `DOMAINHAVEN_AUTH=none` a warning follows.
+  `notifications off`. With `DOMAINHAVEN_AUTH=none` a warning follows, and
+  with `DOMAINHAVEN_ENV=dev` a `DEVELOPMENT MODE` warning.
 - **Sync:** `sync started` with the reason (`start`, `schedule` or
   `request`), one line per account (`account synced` with the number of
   domains and the duration, or `account sync failed` at `WARN` with the
@@ -251,12 +252,14 @@ docker run ... --log-driver json-file --log-opt max-size=10m --log-opt max-file=
 
 With Docker and the official Go image, without building an image. For local
 development this switches the sign-in off (see
-[Authentication](#authentication)) and binds the port to `127.0.0.1` only:
+[Authentication](#authentication)), runs in the
+[development environment](#environment-prod-and-dev) and binds the port to
+`127.0.0.1` only:
 
 ```sh
 docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
   -v domainhaven-data:/data \
-  -e DOMAINHAVEN_AUTH=none \
+  -e DOMAINHAVEN_AUTH=none -e DOMAINHAVEN_ENV=dev \
   golang:1.27 go run ./cmd/domainhaven serve
 ```
 
@@ -264,14 +267,15 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 |----------|---------|---------|
 | `DOMAINHAVEN_DATA_DIR` | `/data` | Data directory (also `serve -data-dir`) |
 | `DOMAINHAVEN_LISTEN_ADDR` | `:8080` | Listen address |
-| `DOMAINHAVEN_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` (see [Logs](#logs)) |
+| `DOMAINHAVEN_ENV` | `prod` | `prod` or `dev`; see [Environment: prod and dev](#environment-prod-and-dev) |
+| `DOMAINHAVEN_LOG_LEVEL` | `info` (`debug` with `DOMAINHAVEN_ENV=dev`) | `debug`, `info`, `warn` or `error` (see [Logs](#logs)) |
 | `DOMAINHAVEN_LOG_FORMAT` | `text` | `text` or `json` (see [Logs](#logs)) |
 | `DOMAINHAVEN_AUTH` | `basic` | `basic` requires the sign-in below; `none` switches it off |
 | `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
 | `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`) |
 | `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)) |
 | `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; notifications are off until it is set |
-| `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh` | ntfy server |
+| `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh` | ntfy server; `http://` only with `DOMAINHAVEN_ENV=dev` |
 | `DOMAINHAVEN_NTFY_TOKEN` | – | ntfy access token (secret) |
 | `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
@@ -306,6 +310,34 @@ a typo does not change the sign-in silently. `serve` also refuses to start
 when `DOMAINHAVEN_AUTH=none` is combined with `DOMAINHAVEN_AUTH_USER`,
 `DOMAINHAVEN_AUTH_PASSWORD` or their `_FILE` variants, because whoever set
 them expects them to apply.
+
+### Environment: prod and dev
+
+`DOMAINHAVEN_ENV` says where an instance runs. `prod`, the default, puts
+security first and is right for every instance that others can reach,
+including one on your home network. `dev` is for working on DomainHaven on
+your own machine and trades some of that hardening for convenience:
+
+| | `prod` (default) | `dev` |
+|---|---|---|
+| Outbound connections | HTTPS only: ntfy, update check, security advisories, registrars, RDAP | `DOMAINHAVEN_NTFY_URL` may also be `http://`, for example a local ntfy without TLS; everything else stays HTTPS only |
+| Version and commit in the UI | Only with sign-in | Also with `DOMAINHAVEN_AUTH=none` |
+| Update and security notices | Through ntfy, never in the UI | The same |
+| Default log level | `info` | `debug` |
+| Log content | Values from requests neutralised; never secret values, tokens, request bodies or the query string | The same |
+| Responses with status 500 | Generic text; the reason is in the log only | The reason follows the generic text, neutralised like in the log |
+| Security headers | Content Security Policy and the other headers as described in [docs/architecture.md](docs/architecture.md) | The same |
+| Header of the UI | No note | A dashed **development mode** note |
+| Start | `env=prod` in the start line; with `DOMAINHAVEN_AUTH=none` the warning above | `env=dev` in the start line and a `DEVELOPMENT MODE` warning that `dev` is not meant for an instance that others can reach |
+
+`DOMAINHAVEN_LOG_LEVEL` overrides the default log level in both
+environments, so a `prod` instance can log at `debug` while you look for a
+fault, and a `dev` instance can be quieter. Like `DOMAINHAVEN_AUTH`,
+`DOMAINHAVEN_ENV` is read from the environment only, never from
+`config.json`, and any value other than `prod`, `dev` or empty stops the
+start with an error, so a typo does not switch an instance to `dev`.
+`DOMAINHAVEN_AUTH=none` stays allowed in `prod`, for a reverse proxy that
+handles the sign-in; the warning at every start remains.
 
 ## Add a registrar account
 
@@ -751,7 +783,7 @@ DomainHaven does not log the topic.
 | Variable | `config.json` key | Default | Purpose |
 |----------|-------------------|---------|---------|
 | `DOMAINHAVEN_NTFY_TOPIC` | `ntfy_topic` | – | Topic to publish to: 1 to 64 letters, digits, `-` or `_`. Without it, notifications are off |
-| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | Your ntfy server, with `https://`; a path such as `https://example.com/ntfy` works behind a reverse proxy |
+| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | Your ntfy server, with `https://` (`http://` only with [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev)); a path such as `https://example.com/ntfy` works behind a reverse proxy |
 | `DOMAINHAVEN_NTFY_TOKEN` | – | – | Access token for a protected topic (`tk_...`), also as `DOMAINHAVEN_NTFY_TOKEN_FILE`. Environment only, never logged |
 | `DOMAINHAVEN_NTFY_PRIORITY` | `ntfy_priority` | by message | One priority for every message: `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | `ntfy_tags` | – | Extra tags for every message, comma-separated, for example `domains,homelab` |
@@ -806,7 +838,9 @@ where you run it.
 
 ntfy is reached over HTTPS only, with a timeout, and a failed request is
 tried up to three times within a few seconds. For a self-hosted ntfy
-server, put it behind TLS, as you would for DomainHaven itself.
+server, put it behind TLS, as you would for DomainHaven itself. For a local
+ntfy without TLS during development,
+[`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev) also accepts `http://`.
 
 ## Calendar subscription
 
@@ -949,7 +983,9 @@ notes, the short commit to the source code on GitHub. A nightly image shows
 
 With `DOMAINHAVEN_AUTH=none` the UI shows no version and no commit, and no
 response gives them away: anyone who reaches the address would otherwise
-see which version runs. `/healthz` answers `ok` only, in either mode.
+see which version runs. Only with
+[`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev) does the footer show them
+without sign-in. `/healthz` answers `ok` only, in either mode.
 
 A release image checks once a day whether a newer version is out and whether
 known security problems affect the version that runs. The results go to

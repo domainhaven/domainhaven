@@ -35,6 +35,9 @@ type Options struct {
 	// Routen für den Link
 	Calendar Calendar
 	Logger   *slog.Logger
+	// DetailedErrors lässt Antworten mit Status 500 den Grund nennen
+	// (DOMAINHAVEN_ENV=dev); sonst steht er nur im Log.
+	DetailedErrors bool
 }
 
 // NewHandler baut alle Routen. Bis auf /healthz und /calendar.ics (Token
@@ -80,7 +83,31 @@ func NewHandler(o Options) (http.Handler, error) {
 	// Basic Auth schickt der Browser auch bei Anfragen fremder Seiten mit; deshalb
 	// lehnt CrossOriginProtection POST von fremden Ursprüngen ab (CSRF)
 	mux.Handle("/", requireAuth(o.Auth, o.Logger, http.NewCrossOriginProtection().Handler(protected)))
-	return accessLog(o.Logger, securityHeaders(mux)), nil
+	return accessLog(o.Logger, securityHeaders(errorDetails(o.DetailedErrors, mux))), nil
+}
+
+// detailKey markiert im Kontext einer Anfrage, dass Antworten mit Status 500
+// den Grund nennen dürfen.
+type detailKey struct{}
+
+// errorDetails gibt Anfragen die Erlaubnis für internalMessage mit, wenn on.
+func errorDetails(on bool, next http.Handler) http.Handler {
+	if !on {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), detailKey{}, true)))
+	})
+}
+
+// internalMessage ist der Text einer Antwort mit Status 500: msg, und nur
+// mit Options.DetailedErrors dahinter der Grund. Der Grund ist derselbe Text
+// wie im Log und enthält deshalb keine Geheimnisse.
+func internalMessage(r *http.Request, msg string, err error) string {
+	if on, _ := r.Context().Value(detailKey{}).(bool); on && err != nil {
+		return msg + ": " + logsafe.Err(err)
+	}
+	return msg
 }
 
 // HealthPath fragt die Container-Laufzeit alle paar Sekunden ab.
@@ -177,7 +204,7 @@ func listDomains(s store.Store, log *slog.Logger) http.Handler {
 		if err != nil {
 			// Details nur ins Log, nicht in die Antwort
 			log.Error("load domains", "err", err)
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			http.Error(w, internalMessage(r, http.StatusText(http.StatusInternalServerError), err), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

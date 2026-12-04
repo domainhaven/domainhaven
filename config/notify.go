@@ -33,7 +33,7 @@ func loadNotify(cfg *Config, f file, getenv func(string) string) error {
 	}
 	n := Notify{NtfyURL: DefaultNtfyURL}
 	if v := firstNonEmpty(getenv(EnvNtfyURL), f.NtfyURL); v != "" {
-		n.NtfyURL, err = ParseNtfyURL(v)
+		n.NtfyURL, err = ParseNtfyURL(v, cfg.Mode)
 		errs = append(errs, err)
 	}
 	if v := firstNonEmpty(getenv(EnvNtfyTopic), f.NtfyTopic); v != "" {
@@ -60,15 +60,21 @@ func loadNotify(cfg *Config, f file, getenv func(string) string) error {
 }
 
 // ParseNtfyURL akzeptiert die Basis-URL eines ntfy-Servers über HTTPS, auch
-// mit Pfad hinter einem Reverse Proxy. Zugangsdaten in der URL sind nicht
-// erlaubt: sie gehören in das Token.
-func ParseNtfyURL(s string) (string, error) {
+// mit Pfad hinter einem Reverse Proxy; in einer Umgebung, die das erlaubt
+// (dev), auch über http://, etwa einen lokalen ntfy ohne TLS. Zugangsdaten
+// in der URL sind nicht erlaubt: sie gehören in das Token.
+func ParseNtfyURL(s string, mode Mode) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(s))
-	switch {
-	case err != nil:
+	if err != nil {
 		return "", fmt.Errorf("ntfy URL: %w", err)
-	case u.Scheme != "https" || u.Host == "":
-		return "", fmt.Errorf("ntfy URL %q must start with https://", u.Redacted())
+	}
+	schemeOK := u.Scheme == "https" || (u.Scheme == "http" && mode.AllowsPlainHTTP())
+	switch {
+	case !schemeOK || u.Host == "":
+		if mode.AllowsPlainHTTP() {
+			return "", fmt.Errorf("ntfy URL %q must start with https:// or http://", u.Redacted())
+		}
+		return "", fmt.Errorf("ntfy URL %q must start with https:// (http:// only with %s=%s)", u.Redacted(), EnvMode, ModeDev)
 	case u.User != nil:
 		return "", fmt.Errorf("ntfy URL must not contain credentials; set %s instead", EnvNtfyToken)
 	case u.RawQuery != "" || u.Fragment != "":

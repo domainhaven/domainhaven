@@ -132,6 +132,45 @@ func TestClientRefusesUnknownHostsAndPlainHTTP(t *testing.T) {
 	}
 }
 
+func TestClientAllowingHTTPReachesAllowedHostOverPlainHTTP(t *testing.T) {
+	// Arrange
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	c := NewHTTPWith(http.DefaultTransport, time.Second, 0).ClientAllowingHTTP(u.Host)
+
+	// Act
+	resp, err := c.Get(srv.URL)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestClientAllowingHTTPStillRefusesOtherHostsAndSchemes(t *testing.T) {
+	for _, target := range []string{"http://attacker.example/", "ftp://api.example.test/", "http://api.example.test.attacker.example/"} {
+		t.Run(target, func(t *testing.T) {
+			// Arrange
+			c := NewHTTPWith(http.DefaultTransport, time.Second, 0).ClientAllowingHTTP("api.example.test")
+
+			// Act
+			_, err := c.Get(target)
+
+			// Assert
+			if !errors.Is(err, ErrHostNotAllowed) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
 func TestClientRefusesRedirectToUnknownHost(t *testing.T) {
 	// Arrange
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

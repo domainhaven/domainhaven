@@ -319,6 +319,35 @@ func TestListDomainsHidesStoreErrors(t *testing.T) {
 	}
 }
 
+func TestDetailedErrorsNameTheReasonOnlyWhenOn(t *testing.T) {
+	for _, detailed := range []bool{false, true} {
+		// Arrange
+		h, err := NewHandler(Options{
+			Store: stubStore{err: errors.New("open /data/domains.json: permission denied\nforged line")}, Auth: NoAuth{}, UI: testUI(),
+			Logger: slog.New(slog.DiscardHandler), DetailedErrors: detailed,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+
+		// Act
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://domainhaven.test/api/domains", nil))
+
+		// Assert
+		body := rec.Body.String()
+		if rec.Code != http.StatusInternalServerError || !strings.Contains(body, "Internal Server Error") {
+			t.Fatalf("detailed=%v: status = %d, body = %q", detailed, rec.Code, body)
+		}
+		if strings.Contains(body, "/data") != detailed {
+			t.Errorf("detailed=%v: body = %q", detailed, body)
+		}
+		if strings.Contains(body, "\nforged") {
+			t.Errorf("detailed=%v: reason not neutralised: %q", detailed, body)
+		}
+	}
+}
+
 func TestStaticFilesServeIndexAndMarkdown(t *testing.T) {
 	cases := map[string]string{
 		"/":                     "text/html; charset=utf-8",

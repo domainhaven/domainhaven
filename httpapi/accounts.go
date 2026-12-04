@@ -47,7 +47,7 @@ func createAccount(a Accounts, log *slog.Logger) http.Handler {
 		}
 		res, err := a.Create(r.Context(), in)
 		if err != nil {
-			writeAccountError(w, log, "add account", err)
+			writeAccountError(w, r, log, "add account", err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, res)
@@ -63,7 +63,7 @@ func updateAccount(a Accounts, log *slog.Logger) http.Handler {
 		}
 		res, err := a.Update(r.Context(), r.PathValue("id"), in)
 		if err != nil {
-			writeAccountError(w, log, "update account", err)
+			writeAccountError(w, r, log, "update account", err)
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
@@ -81,15 +81,16 @@ func removeAccount(a Accounts, log *slog.Logger) http.Handler {
 		}
 		res, err := a.Remove(r.Context(), r.PathValue("id"))
 		if err != nil {
-			writeAccountError(w, log, "remove account", err)
+			writeAccountError(w, r, log, "remove account", err)
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
 	})
 }
 
-// writeAccountError zeigt Prüffehler dem Benutzer, alles andere nur im Log.
-func writeAccountError(w http.ResponseWriter, log *slog.Logger, action string, err error) {
+// writeAccountError zeigt Prüffehler dem Benutzer, alles andere nur im Log
+// (in dev auch in der Antwort, siehe internalMessage).
+func writeAccountError(w http.ResponseWriter, r *http.Request, log *slog.Logger, action string, err error) {
 	if verrs := accounts.ValidationErrors(err); len(verrs) > 0 {
 		body := accountErrorBody{Error: verrs[0].Message, Field: verrs[0].Field}
 		for _, v := range verrs {
@@ -109,6 +110,6 @@ func writeAccountError(w http.ResponseWriter, log *slog.Logger, action string, e
 		writeJSON(w, http.StatusConflict, accountErrorBody{Error: "config.json in the data directory cannot be read; fix or remove it by hand, the log has the reason"})
 	default:
 		log.Error(action, "err", err)
-		writeJSON(w, http.StatusInternalServerError, accountErrorBody{Error: http.StatusText(http.StatusInternalServerError)})
+		writeJSON(w, http.StatusInternalServerError, accountErrorBody{Error: internalMessage(r, http.StatusText(http.StatusInternalServerError), err)})
 	}
 }
