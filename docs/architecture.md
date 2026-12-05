@@ -1177,20 +1177,19 @@ process draws at start with `crypto/rand`; the values stay in memory and are
 never stored.
 
 A sign-in with wrong credentials is slowed down by `httpapi.signInGuard`
-(`httpapi/throttle.go`), one for all routes of a handler. A request that
-carries Basic Auth credentials takes one of `MaxWaitingSignIns` (8) places
-before the credentials are checked. With the right credentials it gives the
-place back at once. With wrong ones it keeps it for `SignInDelay` (300 ms)
-and only then gets its `401`; if the client closes the connection, the place
-is free at once. While all places are taken, a further request with
-credentials gets `429 Too Many Requests` with `Retry-After: 1` and is not
-checked, so the answer never depends on the credentials. The places are
-counted for the whole instance and not per remote address: behind a reverse
-proxy every request comes from the proxy. Nothing is locked, there is no
-state beyond the waiting requests, and the next sign-in is checked as soon
-as a place is free. Requests without credentials get their `401` at once and
-take no place; `/healthz` and the calendar feed with a valid key do not pass
-the guard at all. `serve` refuses a sign-in password shorter than
+(`httpapi/throttle.go`), one for all routes of a handler. The credentials
+are checked first: the right ones pass at once and take no place. A request
+with wrong credentials takes one of `MaxWaitingSignIns` (8) places, keeps it
+for `SignInDelay` (300 ms) and only then gets its `401`; if the client
+closes the connection, the place is free at once. While all places are
+taken, a further request with wrong credentials gets
+`429 Too Many Requests` with `Retry-After: 1` without waiting. The places
+are counted for the whole instance and not per remote address: behind a
+reverse proxy every request comes from the proxy. Nothing is locked and
+there is no state beyond the waiting requests: the right credentials work at
+any time. Requests without credentials get their `401` at once and take no
+place; `/healthz` and the calendar feed with a valid key do not pass the
+guard at all. `serve` refuses a sign-in password shorter than
 `config.Mode.MinPasswordLength` characters at start: twelve in `prod`, one
 in `dev`.
 
@@ -1490,12 +1489,12 @@ interface keeps the door open for it.
 - **Calendar link.** The calendar feed accepts a 256-bit key from the link instead of the sign-in, compared in constant time and never logged; it can be replaced at any time (see [Calendar feed](#calendar-feed)).
 - **Sign-in.** A sign-in with wrong credentials gets its answer after a
   fixed 300 ms, at most eight wait at the same time for the whole instance,
-  and above that a request with credentials gets `429` without a check;
-  nothing is locked (see [HTTP API](#http-api)). In `prod` the password has
-  at least twelve characters, or `serve` does not start. Failed sign-ins
-  and rejected calendar keys are logged as one line per minute. The app
-  speaks plain HTTP and expects a reverse proxy with TLS in front; facing
-  the internet directly is not a supported setup.
+  and above that a failed sign-in gets `429` at once; the right credentials
+  always pass and nothing is locked (see [HTTP API](#http-api)). In `prod`
+  the password has at least twelve characters, or `serve` does not start.
+  Failed sign-ins and rejected calendar keys are logged as one line per
+  minute. The app speaks plain HTTP and expects a reverse proxy with TLS in
+  front; facing the internet directly is not a supported setup.
 - **Host names.** The server answers only under an IP address, `localhost`,
   the host of `DOMAINHAVEN_BASE_URL` and the names in
   `DOMAINHAVEN_ALLOWED_HOSTS`; other `Host` headers get `421` before the
@@ -1562,7 +1561,7 @@ format the banner is left out, so every line stays one JSON object. `sync`,
 | Notifications | `INFO`, `WARN`, `ERROR` | At start `notifications on` (`channel`, `server`, `days`, `token` and `links` as booleans; never the topic) or `notifications off`. After a sync `expiry reminder sent` (`domain`, `days_left`), `expiry reminders sent` (`domains`, `summary`), `sync failure notification sent`, `sync recovery notification sent` (`account`); the same with `not sent` at `WARN` with `err`; `notifications skipped` and `notification state not saved` at `ERROR` |
 | HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`; `/healthz` only at `DEBUG` |
 | Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
-| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a request with credentials that got `429`. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
+| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a failed sign-in that got `429` instead of waiting. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
 | Audit | `INFO`, `WARN` | `audit` with `audit=true`, `action`, `outcome` (see [Security and hardening](#security-and-hardening)) |

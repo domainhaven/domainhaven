@@ -275,28 +275,35 @@ func TestFailedSignInsAboveTheCapGet429(t *testing.T) {
 	}
 }
 
-// Solange die Obergrenze erreicht ist, hängt die Antwort nicht von den
-// Zugangsdaten ab.
-func TestAtTheCapEveryRequestWithCredentialsGetsTheSameAnswer(t *testing.T) {
+// Keine Sperre: die richtigen Zugangsdaten gelten auch, solange die
+// Obergrenze erreicht ist, und belegen keinen Platz.
+func TestRightCredentialsPassAtTheCap(t *testing.T) {
 	// Arrange
-	h, _, clock, _ := guardFixture(t)
+	h, guard, clock, logs := guardFixture(t)
 	for range MaxWaitingSignIns {
 		serveAsync(h, signInRequest("/api/domains", "wrong-password"))
 	}
 	clock.waitFor(t, MaxWaitingSignIns)
+	before := logs.String()
 
 	// Act
-	wrong := httptest.NewRecorder()
-	h.ServeHTTP(wrong, signInRequest("/api/domains", "wrong-password"))
 	right := httptest.NewRecorder()
 	h.ServeHTTP(right, signInRequest("/api/domains", testPassword))
+	wrong := httptest.NewRecorder()
+	h.ServeHTTP(wrong, signInRequest("/api/domains", "wrong-password"))
 
 	// Assert
-	if wrong.Code != http.StatusTooManyRequests || right.Code != http.StatusTooManyRequests {
-		t.Fatalf("wrong = %d, right = %d, want 429 for both", wrong.Code, right.Code)
+	if right.Code != http.StatusOK {
+		t.Fatalf("right credentials at the cap = %d, want 200", right.Code)
 	}
-	if wrong.Body.String() != right.Body.String() {
-		t.Errorf("bodies differ: %q and %q", wrong.Body, right.Body)
+	if wrong.Code != http.StatusTooManyRequests {
+		t.Errorf("wrong credentials at the cap = %d, want 429", wrong.Code)
+	}
+	if len(clock.entered) != 0 || len(guard.slots) != MaxWaitingSignIns {
+		t.Errorf("%d more waits, %d slots taken; want 0 and %d", len(clock.entered), len(guard.slots), MaxWaitingSignIns)
+	}
+	if after := strings.TrimPrefix(logs.String(), before); strings.Count(after, "\n") != 1 || !strings.Contains(after, `msg="sign-in refused"`) {
+		t.Errorf("want one line for the refused sign-in and none for the right credentials:\n%s", after)
 	}
 }
 
@@ -369,10 +376,15 @@ func TestCalendarFeedWithAWrongTokenGets429AtTheCap(t *testing.T) {
 	h.ServeHTTP(withCredentials, signInRequest("/calendar.ics?token=wrong-token", "wrong-password"))
 	without := httptest.NewRecorder()
 	h.ServeHTTP(without, signInRequest("/calendar.ics?token=wrong-token", ""))
+	right := httptest.NewRecorder()
+	h.ServeHTTP(right, signInRequest("/calendar.ics?token=wrong-token", testPassword))
 
 	// Assert
 	if withCredentials.Code != http.StatusTooManyRequests || without.Code != http.StatusForbidden {
-		t.Fatalf("with credentials = %d, without = %d; want 429 and 403", withCredentials.Code, without.Code)
+		t.Fatalf("with wrong credentials = %d, without = %d; want 429 and 403", withCredentials.Code, without.Code)
+	}
+	if right.Code != http.StatusOK {
+		t.Errorf("right credentials at the cap = %d, want the feed", right.Code)
 	}
 }
 

@@ -244,7 +244,7 @@ the normal course of events:
   `debug`. Behind a reverse proxy the remote address is the proxy's.
 - **Sign-in:** `authentication failed` at `WARN` with the remote address
   and the path, never the user name or the password, and `sign-in refused`
-  when a request with credentials got `429` (see
+  when a failed sign-in got `429` instead of waiting (see
   [Authentication](#authentication)). These two and
   `calendar token rejected` cannot fill the log: the first one is written at
   once with its details, all further ones of the same kind are counted and
@@ -361,11 +361,11 @@ to start without `DOMAINHAVEN_AUTH_USER` and `DOMAINHAVEN_AUTH_PASSWORD`.
 - **Wrong credentials.** A sign-in with a wrong user name or password gets
   its `401` after a fixed 300 ms. At most eight such sign-ins wait at the
   same time, counted for the whole instance. While eight are waiting, every
-  further request that carries credentials gets `429 Too Many Requests` with
-  `Retry-After: 1` and is not checked. Nothing is locked: as soon as one of
-  the waiting answers is sent, the next sign-in is checked again. Requests
-  without credentials, `/healthz` and the
-  [calendar link](#calendar-subscription) with its key never wait.
+  further sign-in with wrong credentials gets `429 Too Many Requests` with
+  `Retry-After: 1` at once. Nothing is locked: the right credentials always
+  work, also while eight are waiting. Requests without credentials,
+  `/healthz` and the [calendar link](#calendar-subscription) with its key
+  never wait.
 - **Log.** The first failed sign-in is logged at once; further ones are
   counted and written as one line per minute (see [Logs](#logs)).
 

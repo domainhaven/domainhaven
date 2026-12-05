@@ -36,19 +36,20 @@ const (
 	noCredentials
 	// signInFailed: die Zugangsdaten waren falsch; die Wartezeit ist vorbei.
 	signInFailed
-	// signInRefused: die Anfrage wurde nicht geprüft, weil schon
-	// MaxWaitingSignIns Anmeldungen auf ihre Antwort warten.
+	// signInRefused: die Zugangsdaten waren falsch, und es warten schon
+	// MaxWaitingSignIns Anmeldungen auf ihre Antwort; die Antwort ist 429
+	// ohne Wartezeit.
 	signInRefused
 )
 
 // signInGuard bremst Anmeldungen mit falschen Zugangsdaten. Jede bekommt ihre
 // Antwort erst nach delay, und höchstens cap(slots) warten gleichzeitig. Ist
-// kein Platz frei, bekommt eine Anfrage mit Zugangsdaten 429, ohne dass die
-// Zugangsdaten geprüft werden.
+// kein Platz frei, bekommt eine weitere Anmeldung mit falschen Zugangsdaten
+// sofort 429.
 //
-// Gesperrt wird dabei nichts: sobald eine wartende Antwort verschickt ist,
-// wird die nächste Anmeldung wieder geprüft. Anfragen ohne Zugangsdaten
-// warten nie und belegen keinen Platz.
+// Gesperrt wird dabei nichts: die richtigen Zugangsdaten gelten immer, auch
+// solange alle Plätze belegt sind. Anfragen ohne Zugangsdaten warten nie und
+// belegen keinen Platz.
 type signInGuard struct {
 	delay time.Duration
 	slots chan struct{}
@@ -72,16 +73,15 @@ func newSignInGuard(log *slog.Logger) *signInGuard {
 	}
 }
 
-// check prüft die Anmeldung von r mit auth. Eine Anfrage mit Zugangsdaten
-// belegt für die Dauer der Prüfung einen Platz und gibt ihn bei Erfolg
-// sofort zurück, bei falschen Zugangsdaten erst nach der Wartezeit. Der Platz
-// wird vor der Prüfung belegt: ob eine Anfrage 429 bekommt, hängt so nie von
-// ihren Zugangsdaten ab.
+// check prüft die Anmeldung von r mit auth. Geprüft wird zuerst: die
+// richtigen Zugangsdaten kommen sofort durch und belegen keinen Platz.
+// Falsche Zugangsdaten belegen für die Wartezeit einen Platz; ist keiner
+// frei, ist das Ergebnis signInRefused.
 func (g *signInGuard) check(auth Authenticator, r *http.Request) signIn {
+	if auth.Authenticate(r) {
+		return signedIn
+	}
 	if _, _, sent := r.BasicAuth(); !sent {
-		if auth.Authenticate(r) {
-			return signedIn
-		}
 		return noCredentials
 	}
 	select {
@@ -90,9 +90,6 @@ func (g *signInGuard) check(auth Authenticator, r *http.Request) signIn {
 		return signInRefused
 	}
 	defer func() { <-g.slots }()
-	if auth.Authenticate(r) {
-		return signedIn
-	}
 	// Wer die Verbindung schließt, bekommt keine Antwort mehr und muss
 	// keinen Platz halten
 	select {
@@ -102,10 +99,11 @@ func (g *signInGuard) check(auth Authenticator, r *http.Request) signIn {
 	return signInFailed
 }
 
-// tooMany beantwortet eine Anfrage, die check nicht geprüft hat.
+// tooMany beantwortet eine Anmeldung mit falschen Zugangsdaten, für die
+// kein Platz zum Warten frei war.
 func (g *signInGuard) tooMany(w http.ResponseWriter, r *http.Request) {
 	g.refused.add("remote", logsafe.String(r.RemoteAddr),
-		"hint", "too many sign-ins with wrong credentials are waiting for their answer; requests with credentials get 429 until one of them is answered")
+		"hint", "too many sign-ins with wrong credentials are waiting for their answer; further ones get 429 until one of them is answered. The right credentials still work")
 	w.Header().Set("Retry-After", signInRetryAfter)
 	w.Header().Set("Cache-Control", "no-store")
 	http.Error(w, "Too Many Requests: too many failed sign-ins are waiting for their answer. Try again in a moment.", http.StatusTooManyRequests)
