@@ -51,8 +51,19 @@ type Options struct {
 // oder o.Auth) prüft o.Auth jede Route; mit
 // NoAuth bleiben Sicherheits-Header und der Schutz vor fremden Ursprüngen.
 // Vor der Anmeldung steht bei jeder Route außer /healthz die Prüfung des
-// Host-Headers (o.AllowedHosts), mit und ohne Anmeldung gleich.
+// Host-Headers (o.AllowedHosts), mit und ohne Anmeldung gleich. Anmeldungen
+// mit falschen Zugangsdaten bekommen ihre Antwort nach SignInDelay, und
+// höchstens MaxWaitingSignIns warten gleichzeitig (signInGuard).
 func NewHandler(o Options) (http.Handler, error) {
+	if o.Logger == nil {
+		return nil, errors.New("httpapi: store, auth, ui and logger are required")
+	}
+	return newHandler(o, newSignInGuard(o.Logger))
+}
+
+// newHandler ist NewHandler mit einer eigenen Bremse für Anmeldungen; Tests
+// setzen damit die Uhr.
+func newHandler(o Options, guard *signInGuard) (http.Handler, error) {
 	if o.Store == nil || o.Auth == nil || o.UI == nil || o.Logger == nil {
 		return nil, errors.New("httpapi: store, auth, ui and logger are required")
 	}
@@ -94,11 +105,11 @@ func NewHandler(o Options) (http.Handler, error) {
 	if o.Calendar != nil {
 		// Der Feed prüft selbst: Token aus dem Link oder dieselbe Anmeldung
 		// wie die Oberfläche
-		mux.Handle("GET "+CalendarPath, hosts.handler(calendarFeed(o.Calendar, o.Auth, o.Logger)))
+		mux.Handle("GET "+CalendarPath, hosts.handler(calendarFeed(o.Calendar, o.Auth, guard, o.Logger)))
 	}
 	// Basic Auth schickt der Browser auch bei Anfragen fremder Seiten mit; deshalb
 	// lehnt CrossOriginProtection POST von fremden Ursprüngen ab (CSRF)
-	mux.Handle("/", hosts.handler(requireAuth(o.Auth, o.Logger, http.NewCrossOriginProtection().Handler(protected))))
+	mux.Handle("/", hosts.handler(requireAuth(o.Auth, guard, http.NewCrossOriginProtection().Handler(protected))))
 	return accessLog(o.Logger, securityHeaders(errorDetails(o.DetailedErrors, mux))), nil
 }
 

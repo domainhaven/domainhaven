@@ -65,6 +65,19 @@ func (c Config) ShowsInstanceDetails() bool { return ShowsInstanceDetails(c.Auth
 // prod steht er nur im Log.
 func (m Mode) DetailedErrors() bool { return m.Dev() }
 
+// MinPasswordLength ist die Mindestlänge des Anmelde-Passworts in Zeichen.
+// In prod startet serve mit einem kürzeren Passwort nicht; dev nimmt jedes,
+// das nicht leer ist.
+func (m Mode) MinPasswordLength() int {
+	if m.Dev() {
+		return 1
+	}
+	return prodMinPasswordLength
+}
+
+// prodMinPasswordLength ist die Mindestlänge des Anmelde-Passworts in prod.
+const prodMinPasswordLength = 12
+
 // DefaultLogLevel ist die Stufe der Logs, solange DOMAINHAVEN_LOG_LEVEL
 // nichts anderes sagt.
 func (m Mode) DefaultLogLevel() slog.Level {

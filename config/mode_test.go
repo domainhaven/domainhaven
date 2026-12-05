@@ -157,3 +157,18 @@ func TestShowsInstanceDetails(t *testing.T) {
 		}
 	}
 }
+
+func TestMinPasswordLength(t *testing.T) {
+	cases := map[Mode]int{ModeProd: 12, ModeDev: 1}
+	for mode, want := range cases {
+		t.Run(string(mode), func(t *testing.T) {
+			// Act
+			got := mode.MinPasswordLength()
+
+			// Assert
+			if got != want {
+				t.Fatalf("MinPasswordLength = %d, want %d", got, want)
+			}
+		})
+	}
+}
