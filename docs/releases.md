@@ -149,7 +149,9 @@ With sign-in on, the footer of the UI shows the same
 release images check once a day whether a newer release exists and send it
 to ntfy; edge and source builds do not check, so they never report a
 release as an update (see
-[Version and update check](architecture.md#version-and-update-check)). The
+[Version and update check](architecture.md#version-and-update-check)); they
+report their own age instead, from 30 days on (see
+[Edge image](#edge-image)). The
 same check sends published security advisories and the
 [known vulnerabilities](#known-vulnerabilities-vulnerabilitiesjson) of the
 running release to ntfy.
@@ -258,6 +260,22 @@ release notes.
 ```sh
 docker pull ghcr.io/domainhaven/domainhaven:edge
 ```
+
+An edge image does not check for updates or security notices. So that it
+does not grow old unnoticed, it reports its own age once it is more than 30
+days old, counted from the date of the commit it was built from, which the
+program carries; no network is used. The log gets one line at `WARN`, at
+start or at the moment a running instance gets that old:
+
+```text
+level=WARN msg="this build has no version number and is old; it does not check for updates or security notices" version=edge commit_date=2026-10-21 age_days=45 fix="pull the current image and start the container again, or switch to a released version"
+```
+
+The UI shows a notice with the same message where it shows the version
+(sign-in on, or `DOMAINHAVEN_ENV=dev`); a dismissed notice comes back after
+another 30 days. Nothing is sent to ntfy. A build from source reports its
+age the same way when it was built with a date (`--build-arg DATE=…`);
+without one it has nothing to count from and stays silent.
 
 There is no tag per commit. Earlier edge builds are kept in the registry;
 to stay on one, pin it by digest. The label

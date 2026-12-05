@@ -342,3 +342,88 @@ func TestNoUpdateNoticeWithoutANewerRelease(t *testing.T) {
 		}
 	}
 }
+
+// edgeBuild ist ein Build ohne Versionsnummer, age vor now gebaut.
+func edgeBuild(age time.Duration) update.Build {
+	return update.Build{Version: update.VersionEdge, Commit: "0123456789abcdef0123456789abcdef01234567", Date: now.Add(-age).Format(time.RFC3339)}
+}
+
+// buildNotices sind die Hinweise der Art build aus List.
+func buildNotices(t *testing.T, s *Service) []Notice {
+	t.Helper()
+	all, err := s.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.DeleteFunc(all, func(n Notice) bool { return n.Kind != KindBuild })
+}
+
+func TestOldBuildWithoutAVersionNumberGetsANotice(t *testing.T) {
+	day := 24 * time.Hour
+	cases := map[string]struct {
+		build      update.Build
+		visibility Visibility
+		wantID     string
+	}{
+		"edge, 45 days":               {edgeBuild(45 * day), VisibilityAll, "build:2026-10-20:1"},
+		"edge, 61 days":               {edgeBuild(61 * day), VisibilityAll, "build:2026-10-04:2"},
+		"edge, 29 days":               {edgeBuild(29 * day), VisibilityAll, ""},
+		"edge, 45 days, no sign-in":   {edgeBuild(45 * day), VisibilityNeutral, ""},
+		"release, 400 days":           {update.Build{Version: "0.1.0", Date: now.Add(-400 * day).Format(time.RFC3339)}, VisibilityAll, ""},
+		"dev without a date":          {update.Build{Version: "dev", Date: "unknown"}, VisibilityAll, ""},
+		"no build information at all": {update.Build{}, VisibilityAll, ""},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			s, _ := service(tc.visibility)
+			s.Build = tc.build
+
+			// Act
+			got := buildNotices(t, s)
+
+			// Assert
+			if tc.wantID == "" {
+				if len(got) != 0 {
+					t.Fatalf("notices = %+v, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].ID != tc.wantID || got[0].Level != LevelSoon {
+				t.Fatalf("notices = %+v, want %s at level soon", got, tc.wantID)
+			}
+			if !strings.Contains(got[0].Title, "edge") || !strings.Contains(got[0].Title, "days old") ||
+				!strings.Contains(got[0].Body, "does not check for updates or security notices") ||
+				got[0].Link != "https://github.com/domainhaven/domainhaven/releases" {
+				t.Errorf("notice = %+v", got[0])
+			}
+		})
+	}
+}
+
+func TestDismissedOldBuildNoticeComesBackAfterAnother30Days(t *testing.T) {
+	// Arrange
+	s, _ := service(VisibilityAll)
+	s.Build = edgeBuild(45 * 24 * time.Hour)
+	clock := now
+	s.Now = func() time.Time { return clock }
+	first := buildNotices(t, s)
+
+	// Act
+	if _, err := s.Dismiss(context.Background(), []string{first[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	dismissed := buildNotices(t, s)
+	clock = now.Add(14 * 24 * time.Hour)
+	stillDismissed := buildNotices(t, s)
+	clock = now.Add(16 * 24 * time.Hour)
+	back := buildNotices(t, s)
+
+	// Assert
+	if len(dismissed) != 0 || len(stillDismissed) != 0 {
+		t.Errorf("after dismissing: %+v, 14 days later: %+v; want none", dismissed, stillDismissed)
+	}
+	if len(back) != 1 || back[0].ID == first[0].ID || !strings.Contains(back[0].Title, "61 days old") {
+		t.Errorf("16 days later: %+v, want a new notice for 61 days", back)
+	}
+}

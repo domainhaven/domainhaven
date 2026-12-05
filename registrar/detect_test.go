@@ -207,3 +207,101 @@ func TestSetCredentialsNeedsRegisteredAdapterAndRequiredSecret(t *testing.T) {
 		t.Errorf("errors = %v, %v", unknownErr, emptyErr)
 	}
 }
+
+func TestDetectCollectsSetVariablesWithoutAnAdapter(t *testing.T) {
+	// Arrange
+	environ := []string{
+		"PATH=/usr/bin",
+		"OTHER_DOMAINHAVEN_ENV=dev",
+		"DOMAINHAVEN_AUTH_USER=test-admin",
+		"DOMAINHAVEN_AUHT=none",
+		"DOMAINHAVEN_EVN=dev",
+		"DOMAINHAVEN_env=dev",
+		"DOMAINHAVEN_LOG_LEVEL_FILE=/run/secrets/test",
+		"DOMAINHAVEN_FILE=/run/secrets/test",
+		"DOMAINHAVEN_LISTEN=",
+		"DOMAINHAVEN_BLANK_FILE=  ",
+		"DOMAINHAVEN_INWX_MAIN_USER=test-user",
+		"DOMAINHAVEN_INWX_MAIN_PASWORD=test-typo",
+	}
+
+	// Act
+	d := detectRegistry(t).Detect(prefix, environ)
+
+	// Assert: alles mit dem Präfix, das gesetzt ist und zu keinem Adapter gehört
+	want := []string{"DOMAINHAVEN_AUHT", "DOMAINHAVEN_AUTH_USER", "DOMAINHAVEN_EVN", "DOMAINHAVEN_FILE", "DOMAINHAVEN_LOG_LEVEL_FILE", "DOMAINHAVEN_env"}
+	if !slices.Equal(d.Unknown, want) {
+		t.Errorf("unknown = %v, want %v", d.Unknown, want)
+	}
+	if !slices.Equal(d.Ignored, []string{"DOMAINHAVEN_INWX_MAIN_PASWORD"}) {
+		t.Errorf("ignored = %v", d.Ignored)
+	}
+	if out := fmt.Sprintf("%+v", d); strings.Contains(out, "none") || strings.Contains(out, "test-typo") {
+		t.Errorf("detection holds a value: %s", out)
+	}
+}
+
+func TestMergeKeepsUnknownVariablesThatConfigDoesNotReference(t *testing.T) {
+	// Arrange
+	d := detectRegistry(t).Detect(prefix, []string{"DOMAINHAVEN_MY_USER=test-user", "DOMAINHAVEN_MY_PASSWORD_FILE=/run/secrets/test", "DOMAINHAVEN_EVN=dev"})
+	configured := []model.RegistrarAccount{{ID: "work", Adapter: "inwx",
+		Secrets: map[string]string{"user": "DOMAINHAVEN_MY_USER", "password": "DOMAINHAVEN_MY_PASSWORD"}}}
+
+	// Act
+	m := d.Merge(configured)
+
+	// Assert
+	if !slices.Equal(m.Unknown, []string{"DOMAINHAVEN_EVN"}) {
+		t.Errorf("unknown = %v, want only the name config.json does not reference", m.Unknown)
+	}
+}
+
+func TestCandidatesNameWhatDetectWouldHaveRecognised(t *testing.T) {
+	r := detectRegistry(t)
+	cases := map[string]struct {
+		name     string
+		contains []string
+		lacks    []string
+	}{
+		"typo in the secret": {"DOMAINHAVEN_INWX_MAIN_PASWORD",
+			[]string{"DOMAINHAVEN_INWX_MAIN_PASSWORD", "DOMAINHAVEN_INWX_MAIN_USER", "DOMAINHAVEN_INWX_MAIN_TOTP_SECRET", "DOMAINHAVEN_INWX_MAIN_ENDPOINT", "DOMAINHAVEN_INWX_PASSWORD"},
+			[]string{"DOMAINHAVEN_INWX_MAIN_PASWORD", "DOMAINHAVEN_INWX_MAIN_API_KEY"}},
+		"secret written as one word": {"DOMAINHAVEN_IONOS_MAIN_APIKEY_FILE",
+			[]string{"DOMAINHAVEN_IONOS_MAIN_API_KEY_FILE", "DOMAINHAVEN_IONOS_API_KEY_FILE"},
+			// Der Endpunkt hat keine _FILE-Variante
+			[]string{"DOMAINHAVEN_IONOS_MAIN_ENDPOINT_FILE", "DOMAINHAVEN_IONOS_MAIN_API_KEY"}},
+		"without an account name": {"DOMAINHAVEN_IONOS_KEY",
+			[]string{"DOMAINHAVEN_IONOS_API_KEY", "DOMAINHAVEN_IONOS_ENDPOINT"}, nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Act
+			got := r.Candidates(prefix, tc.name)
+
+			// Assert
+			for _, want := range tc.contains {
+				if !slices.Contains(got, want) {
+					t.Errorf("Candidates(%s) lacks %s: %v", tc.name, want, got)
+				}
+			}
+			for _, not := range tc.lacks {
+				if slices.Contains(got, not) {
+					t.Errorf("Candidates(%s) contains %s", tc.name, not)
+				}
+			}
+			// Jeder Vorschlag ist ein Name, aus dem Detect ein Konto oder
+			// einen Endpunkt liest
+			for _, c := range got {
+				d := r.Detect(prefix, []string{c + "=test-value"})
+				if len(d.Unknown) != 0 || (len(d.Sets) == 0 && !strings.HasSuffix(c, "_ENDPOINT")) {
+					t.Errorf("Detect does not recognise the candidate %s: %+v", c, d)
+				}
+			}
+		})
+	}
+	for _, name := range []string{"DOMAINHAVEN_EVN", "OTHER_INWX_MAIN_USER"} {
+		if got := r.Candidates(prefix, name); got != nil {
+			t.Errorf("Candidates(%s) = %v, want none", name, got)
+		}
+	}
+}

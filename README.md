@@ -58,6 +58,10 @@ production: it can break or change without notice. Earlier edge builds stay
 in the registry; to keep one, pin it by digest
 (`ghcr.io/domainhaven/domainhaven@sha256:…`). Its label
 `org.opencontainers.image.revision` names the commit it was built from.
+An `edge` build does not check for updates or security notices. To keep it
+from growing old unnoticed, it warns in the log and with a notice in the UI
+once it is more than 30 days old (see
+[Version and updates](#version-and-updates)).
 
 For anything you keep running, including `compose.yaml`, pin a version so
 you update on purpose. The versions are listed on the
@@ -214,7 +218,10 @@ By default (`DOMAINHAVEN_ENV=prod`) the log level is `warn`: apart from the
 start line and the audit lines for changes, the log shows only problems and
 warnings, such as a failed account sync, a rejected sign-in or calendar key,
 a request under a [host name](#host-names) that is not allowed,
-`DOMAINHAVEN_AUTH=none` and incomplete credentials.
+`DOMAINHAVEN_AUTH=none`, incomplete credentials, a variable whose name
+DomainHaven does not know and a build without a version number that has
+grown old. With notifications on, the line `notifications on` with the
+ntfy server is written at every log level as well.
 
 **Changes are always logged.** Every change made through the UI or the API
 writes one line with `audit=true`, at every log level, also `warn` and
@@ -245,7 +252,8 @@ events:
   one line per
   account with its id, adapter, endpoint and origin, and
   `notifications on` with the ntfy server, the reminder days and whether a
-  token and a base URL are set (never the topic or the token), or
+  token and a base URL are set (never the topic or the token; this line is
+  written at every log level), or
   `notifications off`. With `DOMAINHAVEN_AUTH=none` a warning follows, and
   with `DOMAINHAVEN_ENV=dev` a `DEV – do not run publicly` warning.
 - **Sync:** `sync started` with the reason (`start`, `schedule` or
@@ -370,6 +378,22 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
+
+A variable that starts with `DOMAINHAVEN_` and is neither in this table nor
+part of the [registrar credentials](#add-a-registrar-account) has no effect. At
+start, DomainHaven writes one line per such variable at `WARN`, with the
+most similar name it knows and never the value:
+
+```text
+level=WARN msg="unknown variable; it has no effect, check the name" variable=DOMAINHAVEN_LISTEN similar=DOMAINHAVEN_LISTEN_ADDR known="see the settings table in README.md"
+```
+
+A variable without a value is not reported, and neither are
+`DOMAINHAVEN_VERSION` and `DOMAINHAVEN_PORT`, which only `compose.yaml`
+reads. A name with the prefix of a registrar, such as
+`DOMAINHAVEN_INWX_MAIN_PASSWROD`, gets
+`variable not recognised as registrar credentials` with the name that was
+probably meant.
 
 ### Authentication
 
@@ -937,7 +961,9 @@ docker run ... \
 Subscribe to the same topic in the ntfy app or web app. On the public
 server `ntfy.sh`, anyone who knows a topic name can read it, so choose a
 long, hard-to-guess name, or use a topic with access control and a token.
-DomainHaven does not log the topic.
+DomainHaven does not log the topic. If the topic on `ntfy.sh` is shorter
+than 16 characters and no token is set, it warns at start with
+`the ntfy topic is short for the public server`.
 
 | Variable | `config.json` key | Default | Purpose |
 |----------|-------------------|---------|---------|
@@ -1244,6 +1270,17 @@ For this, DomainHaven contacts `api.github.com` once a day:
   anything about them, and an edge build is never told that a release is
   "available". The edge image is scanned with Trivy before it is published
   instead (see [Checks](docs/checks.md)).
+  What an edge build can tell without the network is its age, counted
+  from the date of the commit it was built from:
+  once it is more than 30 days old, it writes
+  `this build has no version number and is old` at `WARN` with `commit_date`
+  and `age_days`, at start or at the moment it gets that old while
+  running, and the UI shows a notice with the same message when sign-in
+  is on (or with `DOMAINHAVEN_ENV=dev`). A dismissed notice comes back
+  after another 30 days. Pull the current image, or switch to a release.
+  A build from source does the same if it was built with a date
+  (`--build-arg DATE=…`). The hint does not depend on
+  `DOMAINHAVEN_UPDATE_CHECK`.
 - If GitHub cannot be reached, the log notes it once at `WARN` (later
   failures at `DEBUG`).
 

@@ -622,6 +622,14 @@ pause of 1 s and then 2 s; other statuses are not retried. Errors name the
 status only, with a hint for `401`, `403` and `404`; the response body is
 read and discarded. An optional token is sent as `Authorization: Bearer` and
 comes from `DOMAINHAVEN_NTFY_TOKEN` or its `_FILE` variant like any secret.
+At start, `serve` writes `notifications on` with the server, the reminder
+days and whether a token and links are set, at every log level, so the log
+always says where the messages go; the topic is never logged. When the
+server is the default (`config.DefaultNtfyURL`, compared by host), no
+token is set and the topic is shorter than `config.MinPublicTopicLength`
+(16) characters, `config.Notify.ShortPublicTopic` is true and `serve` adds
+one line at `WARN` that names the server and the minimum length, never the
+topic or its length.
 The texts are plain British English in `render/strings.go`
 (`render.NotifyText`), next to the texts of the pages, so a translation
 covers both. With `base_url`, `click` opens the detail page of the domain,
@@ -636,7 +644,8 @@ error where it was started and needs no new API endpoint.
 
 The UI shows the same events as ntfy, whether or not ntfy is on. The
 package `notice` works them out on every `GET /api/notices` from the stored
-dataset and, for release builds, the `update.Checker`; nothing about them is
+dataset and, for release builds, the `update.Checker`; for builds without a
+version number it adds their age. Nothing about them is
 stored except which notices were dismissed.
 
 ```
@@ -661,12 +670,22 @@ the dismissed ones.
 | `sync` | `sync:<account>:<last success or never>` | `alarm` |
 | `update` | `update:<version>` | `info` |
 | `security` | `security:<advisory or vulnerability id>` | `alarm` |
+| `build` | `build:<commit date>:<age in whole periods of 30 days>` | `soon` |
 
 Expiry notices use the thresholds of `notify_days` and the same rules as
 the ntfy reminders (earliest record per name, archived names left out,
 started days count as whole ones). Security notices are every advisory and
 every `HIGH` or `CRITICAL` vulnerability of the running version
 (`Checker.SecurityNotices`), including those already sent to ntfy.
+
+The `build` notice is for builds without a version number (`edge`, `dev`),
+which have no checker: `update.Build.Stale` compares the commit date in the
+binary with the clock and reports the build once it is older than
+`update.StaleAfter` (30 days). A build without a date and a release build
+are never reported. The notice needs no network and has no ntfy message;
+its texts are `render.Notifications().OldBuildTitle` and `OldBuildBody`,
+its link the releases of the project. The id counts the age in periods of
+30 days, so a dismissed notice is new again after the next period.
 
 **Visibility.** `notice.VisibilityFor(cfg)` asks
 `config.Config.ShowsInstanceDetails`, the same method that decides about the
@@ -874,7 +893,16 @@ behind the same `DOMAINHAVEN_UPDATE_CHECK` switch), each check also runs
 
 Edge and dev builds have no checker and therefore no security notice:
 `edge` has no release and no `vulnerabilities.json`, and its Trivy gate
-runs before every push.
+runs before every push. What they can tell without the network is their
+age: `update.Build.StaleIn` returns how long it is until the commit date in
+the binary is `update.StaleAfter` (30 days) old. `serve` calls
+`warnOldBuild` after the start lines: it writes one line at `WARN`
+(`version`, `commit_date`, `age_days`, `fix`) at once, or from a timer at
+the moment a running instance gets that old; the timer ends with the
+server. The UI shows the same as a notice of the kind `build` (see
+[Notices in the UI](#notices-in-the-ui)). The hint does not depend on
+`DOMAINHAVEN_UPDATE_CHECK`; a build without a date (`DATE=unknown`, a
+plain `docker build`) has nothing to count from and is never reported.
 
 ### Registrar access
 
@@ -909,7 +937,7 @@ their own.
 | `secret/` | Secret interface and the environment variable backend |
 | `store/` | Storage interfaces and JSON file implementations with atomic writes (`domains.json`, `contacts.json`, `notifications.json`, `notices.json`) |
 | `notify/` | `Notifier` interface, the ntfy implementation and the `Service` that turns a synced dataset into expiry reminders and sync failure messages |
-| `notice/` | Notices of the UI: the same events as ntfy, worked out per request, filtered by `Visibility`, and the dismissed ids |
+| `notice/` | Notices of the UI: the same events as ntfy and the age of a build without a version number, worked out per request, filtered by `Visibility`, and the dismissed ids |
 | `calendar/` | Calendar feed (RFC 5545 writer with line folding and escaping), the key of the subscription link in `calendar.json`, and the `Service` behind the HTTP routes |
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
@@ -917,7 +945,7 @@ their own.
 | `httpapi/` | Routes, Basic Auth middleware, security headers |
 | `audit/` | Audit emitter interface; default implementation uses `slog` |
 | `logsafe/` | Neutralises line breaks and control characters in external values before they are logged |
-| `update/` | Build information of the binary (version, commit, date), a SemVer comparator and the daily check for a newer release on GitHub |
+| `update/` | Build information of the binary (version, commit, date), the age of a build without a version number, a SemVer comparator and the daily check for a newer release on GitHub |
 | `web/` | UI assets, embedded into the binary with `go:embed` |
 
 ### Vendored UI
@@ -1437,7 +1465,7 @@ so `APPLICATION_SECRET` is never split at a shorter name.
 | Secrets | every required secret is referenced, also a missing one; optional ones only when set |
 | Incomplete set | stays an account. The start log has `incomplete credentials` with the missing names, and every sync fails with `secret not found: set <VAR> or <VAR>_FILE`, shown on the registrars page |
 | Endpoint | from `..._ENDPOINT`, checked by the adapter like `endpoint` in `config.json`; `_ENDPOINT_FILE` is not used |
-| Ignored | a variable under a known adapter prefix that matches no secret, a set with only an endpoint, or an id longer than 63 characters. Unless `config.json` references it, it is logged as `variable not recognised` |
+| Ignored | a variable under a known adapter prefix that matches no secret, a set with only an endpoint, or an id longer than 63 characters. Unless `config.json` references it, it is logged as `variable not recognised` with the most similar name that would have been detected (`Registry.Candidates`) |
 | Values | `registrar.Detection` holds names only, never values |
 
 `Detection.Merge(configured)` joins both: first the accounts from
@@ -1463,7 +1491,33 @@ at every sync anyway.
 There is no probing. The adapter is part of every variable name, so a
 credential set is never ambiguous, and trying a credential against several
 registrars would send it to registrars it does not belong to. Generic names
-without an adapter, such as `DOMAINHAVEN_API_KEY`, are not detected.
+without an adapter, such as `DOMAINHAVEN_API_KEY`, are not detected; they
+are reported as unknown variables.
+
+**Unknown variables.** A variable that starts with `DOMAINHAVEN_` and that
+nothing reads is nearly always a typing error, and the setting that was
+meant then keeps its default. `Detect` therefore also collects every set
+variable with the prefix that belongs to no adapter
+(`Detection.Unknown`); `Merge` drops the names that `config.json`
+references as secrets. `logUnknownVariables` in `cmd/domainhaven` leaves
+out the settings of the instance (`config.KnownEnv`: `config.ReservedEnv`
+and the `_FILE` variants of the secrets in `config.SecretEnv`) and the two
+names that only `compose.yaml` reads (`config.ComposeEnv`:
+`DOMAINHAVEN_VERSION`, `DOMAINHAVEN_PORT`), and writes one line at `WARN`
+for each remaining name:
+
+```text
+level=WARN msg="unknown variable; it has no effect, check the name" variable=DOMAINHAVEN_LISTEN similar=DOMAINHAVEN_LISTEN_ADDR known="see the settings table in README.md"
+```
+
+`similar` is the known name with the smallest edit distance (insert,
+delete, replace, or swap two neighbours), compared without case on the
+part after the prefix and relative to the longer of the two names; the
+first name in alphabetical order wins a tie. The line carries names only,
+never the value, and the name passes through `logsafe.String`. An empty
+variable counts as not set and is not reported. A new setting must be
+added to `config.ReservedEnv`, otherwise it is reported here; a test
+checks that every `Env…` constant of `config` is known.
 
 The UI is served from the binary. Markdown files in `/data/pages/` override
 or extend the embedded pages under `pages/`; only `.md` files directly in that
@@ -1563,14 +1617,21 @@ most 72 columns, no colour codes) goes to stderr right before it; in `json`
 format the banner is left out, so every line stays one JSON object. `sync`,
 `notify-test`, `healthcheck` and `version` print no banner.
 
+`notifications on` is written the same way, so the log names the ntfy
+server at every level. The warnings of the start (an unknown variable, a
+short topic on the public server, an old build, sign-in off) are `WARN`
+and therefore in the log at the `prod` default too.
+
 | Event | Level | Message and fields |
 |-------|-------|--------------------|
 | Start | `INFO` | `starting` (always written, see above): `env`, `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
-| Detected accounts | `INFO`, `WARN` | `account detected from environment` (`account`, `adapter`, `variables`: names only); `incomplete credentials` (`missing`) and `variable not recognised` (`variable`) at `WARN`; `detected credentials ignored; config.json takes precedence` (`config_account`, `reason`). Logged by `serve` and `sync` |
+| Detected accounts | `INFO`, `WARN` | `account detected from environment` (`account`, `adapter`, `variables`: names only); `incomplete credentials` (`missing`) and `variable not recognised` (`variable`, `similar`: the nearest name that would have been detected) at `WARN`; `detected credentials ignored; config.json takes precedence` (`config_account`, `reason`). Logged by `serve` and `sync` |
+| Unknown variables | `WARN` | `unknown variable; it has no effect, check the name`: `variable`, `similar` (the nearest known setting), `known`; one line per set variable with the prefix `DOMAINHAVEN_` that nothing reads, names only, never the value (see [Detected accounts](#detected-accounts)) |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
+| Old build | `WARN` | `this build has no version number and is old; it does not check for updates or security notices`: `version`, `commit_date`, `age_days`, `fix`; once, at start or when a running `edge` or `dev` build gets older than 30 days (see [Version and update check](#version-and-update-check)) |
 | Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |
 | Sync errors | `WARN`, `ERROR` | `account sync failed` (`err`, `hint`), `sync failed` when `domains.json` or the pages could not be written, `sync stopped` at shutdown |
-| Notifications | `INFO`, `WARN`, `ERROR` | At start `notifications on` (`channel`, `server`, `days`, `token` and `links` as booleans; never the topic) or `notifications off`. After a sync `expiry reminder sent` (`domain`, `days_left`), `expiry reminders sent` (`domains`, `summary`), `sync failure notification sent`, `sync recovery notification sent` (`account`); the same with `not sent` at `WARN` with `err`; `notifications skipped` and `notification state not saved` at `ERROR` |
+| Notifications | `INFO`, `WARN`, `ERROR` | At start `notifications on` (`channel`, `server`, `days`, `token` and `links` as booleans; never the topic), always written like `starting`, or `notifications off`. `the ntfy topic is short for the public server ...` at `WARN` (`server`, `min_length`, `fix`) for a topic of fewer than 16 characters on the default server without a token. After a sync `expiry reminder sent` (`domain`, `days_left`), `expiry reminders sent` (`domains`, `summary`), `sync failure notification sent`, `sync recovery notification sent` (`account`); the same with `not sent` at `WARN` with `err`; `notifications skipped` and `notification state not saved` at `ERROR` |
 | HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`; `/healthz` only at `DEBUG` |
 | Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a failed sign-in that got `429` instead of waiting. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
@@ -1785,6 +1846,10 @@ There is no tag per commit. When `edge` moves on, the previous image stays
 in the registry and can still be pulled by its digest; nothing is deleted.
 The job creates no Git tag and no release and never moves `latest`. See
 [Releases](releases.md#edge-image).
+
+An edge build does not check for updates. From the commit date in the
+binary it works out its own age and reports it from 30 days on (see
+[Version and update check](#version-and-update-check)).
 
 ### Supply chain
 

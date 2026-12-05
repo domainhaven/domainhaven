@@ -68,3 +68,40 @@ func TestBuiltOn(t *testing.T) {
 		t.Fatalf("BuiltOn = %v, want zero", got)
 	}
 }
+
+func TestBuildsWithoutAVersionNumberGetOldAfter30Days(t *testing.T) {
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	cases := map[string]struct {
+		build     Build
+		wantOK    bool
+		wantWait  time.Duration
+		wantStale bool
+		wantDays  int
+	}{
+		"edge, 45 days":      {Build{Version: "edge", Date: now.Add(-45 * day).Format(time.RFC3339)}, true, -15 * day, true, 45},
+		"edge, 30 days":      {Build{Version: "edge", Date: now.Add(-30 * day).Format(time.RFC3339)}, true, 0, true, 30},
+		"edge, 29 days":      {Build{Version: "edge", Date: now.Add(-29 * day).Format(time.RFC3339)}, true, day, false, 0},
+		"dev with a date":    {Build{Version: "dev", Date: now.Add(-31 * day).Format(time.RFC3339)}, true, -day, true, 31},
+		"dev without a date": {Build{Version: "dev", Date: "unknown"}, false, 0, false, 0},
+		"release, 400 days":  {Build{Version: "0.1.0", Date: now.Add(-400 * day).Format(time.RFC3339)}, false, 0, false, 0},
+	}
+	if StaleAfter != 30*day {
+		t.Fatalf("StaleAfter = %s, want 30 days", StaleAfter)
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Act
+			wait, ok := tc.build.StaleIn(now)
+			days, stale := tc.build.Stale(now)
+
+			// Assert
+			if ok != tc.wantOK || wait != tc.wantWait {
+				t.Errorf("StaleIn = %s, %v; want %s, %v", wait, ok, tc.wantWait, tc.wantOK)
+			}
+			if stale != tc.wantStale || days != tc.wantDays {
+				t.Errorf("Stale = %d, %v; want %d, %v", days, stale, tc.wantDays, tc.wantStale)
+			}
+		})
+	}
+}
