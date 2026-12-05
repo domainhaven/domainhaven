@@ -53,17 +53,19 @@ type Options struct {
 // Vor der Anmeldung steht bei jeder Route außer /healthz die Prüfung des
 // Host-Headers (o.AllowedHosts), mit und ohne Anmeldung gleich. Anmeldungen
 // mit falschen Zugangsdaten bekommen ihre Antwort nach SignInDelay, und
-// höchstens MaxWaitingSignIns warten gleichzeitig (signInGuard).
+// höchstens MaxWaitingSignIns warten gleichzeitig (signInGuard). Vor allem
+// außer /healthz steht die Obergrenze gleichzeitiger Anfragen
+// (MaxConcurrentRequests): jede weitere bekommt sofort 503.
 func NewHandler(o Options) (http.Handler, error) {
 	if o.Logger == nil {
 		return nil, errors.New("httpapi: store, auth, ui and logger are required")
 	}
-	return newHandler(o, newSignInGuard(o.Logger))
+	return newHandler(o, newSignInGuard(o.Logger), newRequestLimit(MaxConcurrentRequests, o.Logger))
 }
 
-// newHandler ist NewHandler mit einer eigenen Bremse für Anmeldungen; Tests
-// setzen damit die Uhr.
-func newHandler(o Options, guard *signInGuard) (http.Handler, error) {
+// newHandler ist NewHandler mit einer eigenen Bremse für Anmeldungen und
+// einer eigenen Obergrenze für Anfragen; Tests setzen damit die Uhr.
+func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handler, error) {
 	if o.Store == nil || o.Auth == nil || o.UI == nil || o.Logger == nil {
 		return nil, errors.New("httpapi: store, auth, ui and logger are required")
 	}
@@ -98,19 +100,76 @@ func newHandler(o Options, guard *signInGuard) (http.Handler, error) {
 	}
 
 	// Die Instanz antwortet nur unter ihren eigenen Namen. /healthz bleibt
-	// frei: die Laufzeit des Containers prüft unter beliebigem Namen.
+	// frei: die Laufzeit des Containers prüft unter beliebigem Namen. Es
+	// zählt auch nicht zur Obergrenze der Anfragen, damit der Health Check
+	// unter Last antwortet.
 	hosts := newHostCheck(o.AllowedHosts, o.Logger)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+HealthPath, healthz)
 	if o.Calendar != nil {
 		// Der Feed prüft selbst: Token aus dem Link oder dieselbe Anmeldung
 		// wie die Oberfläche
-		mux.Handle("GET "+CalendarPath, hosts.handler(calendarFeed(o.Calendar, o.Auth, guard, o.Logger)))
+		mux.Handle("GET "+CalendarPath, limit.handler(hosts.handler(calendarFeed(o.Calendar, o.Auth, guard, o.Logger))))
 	}
 	// Basic Auth schickt der Browser auch bei Anfragen fremder Seiten mit; deshalb
 	// lehnt CrossOriginProtection POST von fremden Ursprüngen ab (CSRF)
-	mux.Handle("/", hosts.handler(requireAuth(o.Auth, guard, http.NewCrossOriginProtection().Handler(protected))))
+	mux.Handle("/", limit.handler(hosts.handler(requireAuth(o.Auth, guard, http.NewCrossOriginProtection().Handler(protected)))))
 	return accessLog(o.Logger, securityHeaders(errorDetails(o.DetailedErrors, mux))), nil
+}
+
+// MaxConcurrentRequests ist die Zahl der Anfragen, die der Server
+// gleichzeitig bearbeitet; /healthz zählt nicht mit. Jede weitere bekommt
+// sofort 503 mit Retry-After und wartet nicht. Die Grenze hält die Zahl der
+// Anfragen klein, die zugleich Dateien lesen, und damit die Zahl der
+// Betriebssystem-Threads, die die Go-Laufzeit dafür startet. pids_limit in
+// compose.yaml ist auf diese Zahl abgestimmt. Für eine Instanz, die ein
+// Haushalt oder ein Team nutzt, sind 32 reichlich: ein Browser öffnet
+// höchstens sechs Verbindungen je Host.
+const MaxConcurrentRequests = 32
+
+// busyRetryAfter ist der Wert von Retry-After in der Antwort 503, in
+// Sekunden. Eine Anfrage ist nach Millisekunden fertig; eine Sekunde später
+// ist in aller Regel wieder Platz.
+const busyRetryAfter = "1"
+
+// requestLimit lässt höchstens cap(slots) Anfragen gleichzeitig durch. Ein
+// gepufferter Kanal zählt die belegten Plätze. Niemand wartet auf einen
+// Platz: ist keiner frei, ist die Antwort sofort 503.
+type requestLimit struct {
+	slots chan struct{}
+	// busy fasst die Log-Zeilen zu abgewiesenen Anfragen zusammen
+	busy *eventLog
+}
+
+func newRequestLimit(n int, log *slog.Logger) *requestLimit {
+	return &requestLimit{
+		slots: make(chan struct{}, n),
+		busy:  newEventLog(log, "request refused: too many requests at the same time"),
+	}
+}
+
+// handler stellt die Obergrenze vor next. Der Platz wird auch frei, wenn
+// next mit einer Panic endet.
+func (l *requestLimit) handler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case l.slots <- struct{}{}:
+		default:
+			l.refuse(w, r)
+			return
+		}
+		defer func() { <-l.slots }()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// refuse beantwortet eine Anfrage, für die kein Platz frei war.
+func (l *requestLimit) refuse(w http.ResponseWriter, r *http.Request) {
+	l.busy.add("remote", logsafe.String(r.RemoteAddr), "limit", cap(l.slots), "status", http.StatusServiceUnavailable,
+		"hint", "the server handles this many requests at the same time; further ones get 503 with Retry-After until one of them is answered. "+HealthPath+" is not counted")
+	w.Header().Set("Retry-After", busyRetryAfter)
+	w.Header().Set("Cache-Control", "no-store")
+	http.Error(w, "Service Unavailable: the server is answering as many requests as it handles at the same time. Try again in a moment.", http.StatusServiceUnavailable)
 }
 
 // detailKey markiert im Kontext einer Anfrage, dass Antworten mit Status 500

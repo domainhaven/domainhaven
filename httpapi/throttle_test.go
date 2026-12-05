@@ -67,7 +67,7 @@ func guardFixture(t *testing.T) (http.Handler, *signInGuard, *testClock, *locked
 	h, err := newHandler(Options{
 		Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(),
 		Calendar: &fakeCalendar{token: calendarTestToken}, AllowedHosts: testHosts, Logger: log,
-	}, guard)
+	}, guard, newRequestLimit(MaxConcurrentRequests, log))
 	if err != nil {
 		t.Fatal(err)
 	}

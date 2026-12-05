@@ -942,7 +942,7 @@ their own.
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
 | `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
-| `httpapi/` | Routes, Basic Auth middleware, security headers |
+| `httpapi/` | Routes, Basic Auth middleware, the host check, the limit of concurrent requests, security headers |
 | `audit/` | Audit emitter interface; default implementation uses `slog` |
 | `logsafe/` | Neutralises line breaks and control characters in external values before they are logged |
 | `update/` | Build information of the binary (version, commit, date), the age of a build without a version number, a SemVer comparator and the daily check for a newer release on GitHub |
@@ -1242,6 +1242,24 @@ each refused name writes one `WARN` line with the name; after 16 different
 names the check stays silent, so foreign requests cannot fill the log.
 `/healthz` is exempt because the container runtime and monitoring call it
 under whatever name they use.
+
+The server handles at most `httpapi.MaxConcurrentRequests` (32) requests
+at the same time. `requestLimit` in `httpapi/server.go` counts them with a
+buffered channel in front of the `Host` check and the sign-in, on every
+route except `GET /healthz`. Nobody waits for a place: while all are
+taken, a further request gets `503 Service Unavailable` with
+`Retry-After: 1` and `Cache-Control: no-store` at once, whatever it asks
+for and whether or not it carries credentials. A place is free again as
+soon as its request is answered, also when the handler panics. The limit
+bounds how many requests read files at the same moment, and with that the
+number of operating system threads the Go runtime starts for them; the
+process limit of the [Compose example](#compose-example) is sized to it. A
+browser opens at most six connections per host, so an instance for a
+household or a team stays far below 32. A failed sign-in keeps its place
+while it waits, which is why at most eight of them wait. `/healthz` is not
+counted, so the health check of the container answers under load. The
+first refused request writes one `WARN` line, further ones are counted and
+written as one line per minute, like failed sign-ins.
 
 `DOMAINHAVEN_AUTH=none` replaces Basic Auth with `httpapi.NoAuth`, which lets
 every request through. It is meant for local development with the port on
@@ -1557,6 +1575,11 @@ interface keeps the door open for it.
   Failed sign-ins and rejected calendar keys are logged as one line per
   minute. The app speaks plain HTTP and expects a reverse proxy with TLS in
   front; facing the internet directly is not a supported setup.
+- **Concurrent requests.** The server handles at most 32 requests at the
+  same time; a further one gets `503` with `Retry-After` at once, and
+  `/healthz` is not counted (see [HTTP API](#http-api)). Together with the
+  timeouts of the server and the limits of the container this keeps memory,
+  threads and open files bounded.
 - **Host names.** The server answers only under an IP address, `localhost`,
   the host of `DOMAINHAVEN_BASE_URL` and the names in
   `DOMAINHAVEN_ALLOWED_HOSTS`; other `Host` headers get `421` before the
@@ -1634,6 +1657,7 @@ and therefore in the log at the `prod` default too.
 | Notifications | `INFO`, `WARN`, `ERROR` | At start `notifications on` (`channel`, `server`, `days`, `token` and `links` as booleans; never the topic), always written like `starting`, or `notifications off`. `the ntfy topic is short for the public server ...` at `WARN` (`server`, `min_length`, `fix`) for a topic of fewer than 16 characters on the default server without a token. After a sync `expiry reminder sent` (`domain`, `days_left`), `expiry reminders sent` (`domains`, `summary`), `sync failure notification sent`, `sync recovery notification sent` (`account`); the same with `not sent` at `WARN` with `err`; `notifications skipped` and `notification state not saved` at `ERROR` |
 | HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`; `/healthz` only at `DEBUG` |
 | Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
+| Busy | `WARN` | `request refused: too many requests at the same time`: `remote`, `limit`, `status`, `hint`; for a request above the limit of 32 at the same time, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a failed sign-in that got `429` instead of waiting. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
@@ -1658,7 +1682,8 @@ no registrar or RDAP response bodies. Tests check this for the access log,
 the effective configuration and the sync lines.
 
 The access log is the outermost handler (`httpapi.accessLog`), so it also
-records requests refused by the host check (`421`), the sign-in (`401`) or
+records requests refused by the limit of concurrent requests (`503`), the
+host check (`421`), the sign-in (`401`) or
 the cross-origin check (`403`). It logs `r.URL.Path` only: no query string, no headers (so no
 `Authorization`) and no body. `/healthz` is logged at `DEBUG`, because the
 container health check calls it every 30 seconds. `remote` is the TCP peer;
@@ -1727,6 +1752,12 @@ image tag comes from `.env` (see [`.env.example`](../.env.example), which
 holds placeholders only). Neither file contains a secret.
 It sets `DOMAINHAVEN_ENV: prod` explicitly, the default, so a copied
 `compose.yaml` documents the environment it runs in.
+
+`pids_limit` is 128. It counts threads, not only processes: the server
+handles at most 32 requests at the same time, and the Go runtime needs a
+thread for each one that is reading a file, besides its own threads, those
+of the sync and the health check, which runs as a second process in the
+container. Four times the limit of the server leaves room for all of them.
 
 ### Continuous integration
 
