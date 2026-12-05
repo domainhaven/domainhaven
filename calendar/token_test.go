@@ -185,7 +185,7 @@ func TestServiceResetIsAuditedWithoutTheToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rec.events) != 1 || rec.events[0].Action != AuditReset || rec.events[0].Outcome != audit.OutcomeSuccess {
+	if len(rec.events) != 1 || rec.events[0].Action != AuditReset || rec.events[0].Outcome != audit.OutcomeSuccess || rec.events[0].Routine {
 		t.Fatalf("events = %+v", rec.events)
 	}
 	if len(rec.events[0].Detail) != 0 {

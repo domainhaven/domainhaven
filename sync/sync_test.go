@@ -160,6 +160,10 @@ func TestFailingAccountKeepsOthersAndItsPreviousDomains(t *testing.T) {
 		if e.Action == "sync.account" && e.Outcome == audit.OutcomeFailure && e.Account == "b" {
 			failures++
 		}
+		// Sync-Ereignisse sind laufender Betrieb und folgen der Logstufe
+		if !e.Routine {
+			t.Errorf("%s is not marked as routine", e.Action)
+		}
 	}
 	if failures != 1 {
 		t.Errorf("audit events = %+v", rec.events)

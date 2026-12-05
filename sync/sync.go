@@ -457,8 +457,11 @@ func FailureHint(err error) string {
 	return "check the error and the account at the registrar; DOMAINHAVEN_LOG_LEVEL=debug logs every API request, without secrets"
 }
 
+// emit schreibt ein Ereignis des Syncs ins Audit-Log. Sync-Läufe sind
+// laufender Betrieb und folgen der Logstufe (audit.Event.Routine).
 func (s *Syncer) emit(ctx context.Context, e audit.Event) {
 	if s.Audit != nil {
+		e.Routine = true
 		s.Audit.Emit(ctx, e)
 	}
 }

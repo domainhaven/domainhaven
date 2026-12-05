@@ -120,7 +120,8 @@ run under the lock of `sync.Repo`, against the data as it is at that moment.
 A domain added through the API while a sync runs is therefore kept. Every
 change to `domains.json` goes through `sync.Repo`.
 
-Every sync and every account result is written to the audit log (see
+Every sync and every account result is written to the audit log at `INFO`,
+a failed one at `WARN` (see
 [Security and hardening](#security-and-hardening)). For the operator, the
 scheduler and the sync also log `sync started`, one `account synced` or
 `account sync failed` line per account with the duration, and
@@ -372,7 +373,9 @@ reloads the page. The path is built and the answer read by functions in
 `core.js`.
 
 An archived record stays in `domains.json` with its data, change history and
-price history; archiving and restoring are recorded in the change history.
+price history; archiving and restoring are recorded in the change history
+and as audit events (`domain.archive`, `domain.restore`), written at every
+log level.
 Effects:
 
 - **Pages.** `render.ActiveDataset` removes archived records, and the price
@@ -551,7 +554,8 @@ Rules for the form, on top of those for `config.json`:
 - The default endpoint is stored as an empty value.
 
 Every change writes an audit event (`account.add`, `account.update`,
-`account.remove`) with the account id, the adapter and the sync state. The
+`account.remove`) with the account id, the adapter and the sync state,
+written at every log level (see [Logging](#logging)). The
 form writes the local `config.json`.
 
 Accounts with the adapter `manual` stand for registrars without an API, such
@@ -759,7 +763,9 @@ confirmation; refused from foreign origins like every `POST`).
 
 **New key.** `POST /api/calendar/reset` and `domainhaven calendar-reset`
 both call `calendar.Service.ResetToken`, which writes a new key and emits
-the audit event `calendar.link_renewed` without it. The subcommand prints
+the audit event `calendar.link_renewed` without it, written at every log
+level: by the server into its log, by the subcommand into its own output.
+The subcommand prints
 no link, because its output can end up in a log.
 
 ### Version and update check
@@ -1252,8 +1258,9 @@ entry per registrar account (`accounts`: `id`, `label`, `adapter`,
 the stored record. Errors are JSON `{"error": "...", "field": "..."}`: `400`
 for invalid input, `409` if the domain is already there, `503` while the
 public suffix list is not available. Other errors answer `500` without
-details; the details go to the log. Both routes write an audit event
-(`domain.lookup`, `domain.add`).
+details; the details go to the log. Both routes write an audit event:
+`domain.lookup` at `INFO`, because it changes nothing, and `domain.add` at
+every log level.
 
 The account routes follow the same rules: JSON body, at most 8 KiB, unknown
 fields refused, foreign origins refused. `POST /api/accounts/{id}/delete`
@@ -1401,7 +1408,8 @@ Policy, the check of the `Host` header, the sign-in with its delay for wrong
 credentials, cross-origin protection, the redaction and
 neutralisation in the log, HTTPS for registrars, RDAP, reference data and
 GitHub, and update and security notices through ntfy only. The start line
-of `serve` carries `env` and is written at every log level (see
+of `serve` carries `env` and is written at every log level, like the audit
+lines for changes (see
 [Logging](#logging)).
 
 ### Detected accounts
@@ -1502,8 +1510,12 @@ interface keeps the door open for it.
 - **Cross-origin requests.** `POST` requests from foreign origins are
   refused, so another site cannot start a sync with the browser's stored
   sign-in.
-- **Audit.** Sync runs and per-account results go to an audit emitter; the
-  default writes `slog` lines with `audit=true`.
+- **Audit.** Changes, sync runs and per-account results go to an audit
+  emitter; the default writes `slog` lines with `audit=true`. A change
+  (an account added, changed or removed, a domain added, archived or
+  restored, a new calendar link) is written at every log level, so it
+  leaves a line also at the `prod` default `warn`; sync runs and look-ups
+  follow the level (see [Logging](#logging)).
 - **RDAP.** RDAP servers come only from the IANA bootstrap file, over HTTPS.
   DomainHaven never follows a user-supplied RDAP URL or a link in an RDAP
   answer; only names that passed normalisation go into a request URL.
@@ -1564,7 +1576,8 @@ format the banner is left out, so every line stays one JSON object. `sync`,
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a failed sign-in that got `429` instead of waiting. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
-| Audit | `INFO`, `WARN` | `audit` with `audit=true`, `action`, `outcome` (see [Security and hardening](#security-and-hardening)) |
+| Audit, changes | `INFO`, `WARN`, always written | `audit` with `audit=true`, `action`, `outcome`, `at`, `account` and the details: `account.add`, `account.update`, `account.remove`, `domain.add`, `domain.archive`, `domain.restore`, `calendar.link_renewed`. Success as `INFO`, failure as `WARN`, both past the level check like `starting` |
+| Audit, operation | `INFO`, `WARN` | The same line for `sync.run`, `sync.account`, `sync.manual` and `domain.lookup` (`audit.Event.Routine`); it follows the log level |
 | Registrar requests | `DEBUG` | Method or path, status and duration; INWX request parameters with secrets replaced |
 | Effective configuration | `DEBUG` | `effective config` and `effective account config` per account; each secret only as `set via <VAR>`, `set via <VAR>_FILE` or `not set (...)` (same order as `secret.Env`, the file is not read) |
 | Sync per domain | `DEBUG` | `domain synced`: `account`, `domain`, `change` (`added`, `removed`, `changed` with `fields` from `sync.ChangedFields`, `unchanged`) |
@@ -1589,6 +1602,13 @@ the cross-origin check (`403`). It logs `r.URL.Path` only: no query string, no h
 `Authorization`) and no body. `/healthz` is logged at `DEBUG`, because the
 container health check calls it every 30 seconds. `remote` is the TCP peer;
 `X-Forwarded-For` is not trusted and not logged.
+
+`audit.Slog` decides by `audit.Event.Routine` how a line is written. Sync
+runs and look-ups set it and go through the logger, so they follow the
+level. Every other event is a change and is handed straight to the
+handler, as `logAlways` does for `starting`; an action that sets nothing
+is therefore always written. `Routine` is set in `sync.Syncer.emit` and at
+the look-up in `registrar/manual`.
 
 The audit lines and the operator lines overlap on purpose: the audit
 emitter is an interface that can be replaced, while the operator lines

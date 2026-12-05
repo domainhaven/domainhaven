@@ -63,7 +63,7 @@ func TestSetArchivedArchivesAllRecordsOfANameAndKeepsTheirData(t *testing.T) {
 			t.Errorf("%s lost its expiry date", d.Name)
 		}
 	}
-	if len(rec.events) != 1 || rec.events[0].Action != "domain.archive" || rec.events[0].Outcome != "success" {
+	if len(rec.events) != 1 || rec.events[0].Action != "domain.archive" || rec.events[0].Outcome != "success" || rec.events[0].Routine {
 		t.Errorf("audit = %+v", rec.events)
 	}
 }

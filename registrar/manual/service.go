@@ -117,7 +117,8 @@ func (s *Service) Lookup(ctx context.Context, input string) (LookupResult, error
 			managed++
 		}
 	}
-	s.emit(ctx, audit.Event{Time: s.now(), Action: "domain.lookup", Outcome: audit.OutcomeSuccess,
+	// Nachschlagen ändert nichts und folgt deshalb der Logstufe
+	s.emit(ctx, audit.Event{Time: s.now(), Action: "domain.lookup", Outcome: audit.OutcomeSuccess, Routine: true,
 		Detail: map[string]any{"domain": name.ASCII, "accounts": len(res.Accounts), "managed": managed}})
 	return res, nil
 }
