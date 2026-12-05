@@ -39,8 +39,9 @@ func linkFor(token string) calendarLink {
 // calendarFeed beantwortet GET /calendar.ics. Kalender-Apps können mit
 // Basic Auth schlecht umgehen; deshalb genügt das Token aus dem Link. Ohne
 // Token gilt dieselbe Anmeldung wie für die Oberfläche, mit
-// DOMAINHAVEN_AUTH=none also keine.
-func calendarFeed(c Calendar, auth Authenticator, log *slog.Logger) http.Handler {
+// DOMAINHAVEN_AUTH=none also keine. Für Zugangsdaten gilt hier dieselbe
+// Wartezeit wie überall (guard).
+func calendarFeed(c Calendar, auth Authenticator, guard *signInGuard, log *slog.Logger) http.Handler {
 	feed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := c.Feed(r.Context())
 		if err != nil {
@@ -54,7 +55,7 @@ func calendarFeed(c Calendar, auth Authenticator, log *slog.Logger) http.Handler
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(body)
 	})
-	withAuth := requireAuth(auth, log, feed)
+	withAuth := requireAuth(auth, guard, feed)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := r.URL.Query().Get(calendarTokenParam)
 		if token == "" {
@@ -65,14 +66,24 @@ func calendarFeed(c Calendar, auth Authenticator, log *slog.Logger) http.Handler
 		if err != nil {
 			log.Error("check calendar token", "err", logsafe.Err(err))
 		}
-		if ok || auth.Authenticate(r) {
+		if ok {
 			feed.ServeHTTP(w, r)
 			return
+		}
+		// Das Token ist falsch; dann zählt die Anmeldung
+		switch guard.check(auth, r) {
+		case signedIn:
+			feed.ServeHTTP(w, r)
+			return
+		case signInRefused:
+			guard.tooMany(w, r)
+			return
+		case signInFailed, noCredentials:
 		}
 		// Weder Token noch Wert ins Log, nur dass ein falsches kam. Ohne
 		// WWW-Authenticate, damit die Kalender-App nicht nach einem
 		// Passwort fragt, wo der Link selbst falsch ist.
-		log.Warn("calendar token rejected", "remote", logsafe.String(r.RemoteAddr),
+		guard.tokens.add("remote", logsafe.String(r.RemoteAddr),
 			"hint", "the calendar link was renewed; subscribe again with the link from the by-expiry list")
 		http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
 	})

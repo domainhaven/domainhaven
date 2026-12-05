@@ -79,21 +79,31 @@ The image is distroless, runs as a non-root user (UID 65532) and works with a
 read-only root file system. All data lives in the volume at `/data`:
 
 ```sh
+password=$(openssl rand -base64 24)   # 32 random characters
+echo "$password"                      # keep it in your password manager
+
 docker run -d --name domainhaven --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
+  --log-opt max-size=10m --log-opt max-file=3 \
   -p 127.0.0.1:8080:8080 -v domainhaven-data:/data \
-  -e DOMAINHAVEN_AUTH_USER=admin -e DOMAINHAVEN_AUTH_PASSWORD=change-me \
+  -e DOMAINHAVEN_AUTH_USER=admin -e DOMAINHAVEN_AUTH_PASSWORD="$password" \
   ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
-Open <http://localhost:8080> and sign in. `/healthz` needs no sign-in. The
+Open <http://localhost:8080> and sign in as `admin` with the generated
+password. DomainHaven does not start with a sign-in password shorter than
+twelve characters (see [Authentication](#authentication)). The two
+`--log-opt` options keep the container log at three files of 10 MB at most
+(see [Logs](#logs)). `/healthz` needs no sign-in. The
 image has no shell and no `curl`; its health check runs
 `domainhaven healthcheck`, which calls `/healthz` on the local listen
 address and exits with `0` or `1`.
 
-The port is bound to `127.0.0.1` on purpose. To reach DomainHaven from other
-machines, put a reverse proxy with TLS in front of it, since Basic Auth sends
-the password with every request. Then tell DomainHaven the address your
+DomainHaven belongs behind a reverse proxy with TLS. It speaks plain HTTP,
+and Basic Auth sends the password with every request, so the port is bound
+to `127.0.0.1` on purpose and the proxy is the only way in from other
+machines. Publishing the port directly, on the internet or on a network you
+do not control, is not a supported setup. Tell DomainHaven the address your
 browser opens, for example
 `-e DOMAINHAVEN_BASE_URL=https://domains.example.org`: it answers only under
 its own host names (see [Host names](#host-names)).
@@ -109,7 +119,8 @@ sign-in is read from Docker secrets through the `_FILE` variables:
 cp .env.example .env              # set DOMAINHAVEN_VERSION=edge for now
 mkdir -p secrets
 printf 'admin' > secrets/auth_user
-printf '%s' 'choose-a-long-password' > secrets/auth_password
+openssl rand -base64 24 > secrets/auth_password   # 32 random characters
+cat secrets/auth_password         # the sign-in password: keep it in your password manager
 docker compose up -d
 docker compose ps                 # shows "healthy" after a few seconds
 ```
@@ -231,6 +242,13 @@ the normal course of events:
   `calendar token rejected` at `WARN` with the remote address. `/healthz`,
   which the container health check calls every 30 seconds, appears only at
   `debug`. Behind a reverse proxy the remote address is the proxy's.
+- **Sign-in:** `authentication failed` at `WARN` with the remote address
+  and the path, never the user name or the password, and `sign-in refused`
+  when a request with credentials got `429` (see
+  [Authentication](#authentication)). These two and
+  `calendar token rejected` cannot fill the log: the first one is written at
+  once with its details, all further ones of the same kind are counted and
+  written as one line per minute with `count` and `window=1m0s`.
 - **Shutdown:** `shutting down` when `docker stop` sends `SIGTERM`, then
   `stopped`.
 - **Audit:** lines with `audit=true` record every sync run, account result
@@ -286,7 +304,8 @@ invalid `config.json`, are printed as a plain line in both formats.
 [`compose.yaml`](compose.yaml) rotates the log with the `json-file` driver:
 at most three files of 10 MB each (`max-size`, `max-file`). Without such
 options, Docker's default `json-file` driver keeps the log of a container
-until it is removed. With `docker run`, pass the same options:
+until it is removed. With `docker run`, pass the same options, as the
+example under [Run with Docker](#run-with-docker) does:
 
 ```sh
 docker run ... --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 ...
@@ -316,7 +335,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_LOG_FORMAT` | `text` | `text` or `json` (see [Logs](#logs)) |
 | `DOMAINHAVEN_AUTH` | `basic` | `basic` requires the sign-in below; `none` switches it off |
 | `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
-| `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`) |
+| `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`; at least twelve characters unless `DOMAINHAVEN_ENV=dev`) |
 | `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)); its host is one of the [host names](#host-names) the instance answers under |
 | `DOMAINHAVEN_ALLOWED_HOSTS` | – | More host names the instance answers under, comma-separated, without scheme, port or path (see [Host names](#host-names)) |
 | `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; ntfy is off until it is set, the notices in the UI are always on |
@@ -334,6 +353,22 @@ names a file to read the value from.
 
 By default, the UI and the API require HTTP Basic Auth, and `serve` refuses
 to start without `DOMAINHAVEN_AUTH_USER` and `DOMAINHAVEN_AUTH_PASSWORD`.
+
+- **Password.** It needs at least twelve characters; with a shorter one
+  `serve` stops with a message that names the variable. Generate it, for
+  example with `openssl rand -base64 24`, and keep it in a password manager.
+  Only `DOMAINHAVEN_ENV=dev` accepts a shorter password.
+- **Wrong credentials.** A sign-in with a wrong user name or password gets
+  its `401` after a fixed 300 ms. At most eight such sign-ins wait at the
+  same time, counted for the whole instance. While eight are waiting, every
+  further request that carries credentials gets `429 Too Many Requests` with
+  `Retry-After: 1` and is not checked. Nothing is locked: as soon as one of
+  the waiting answers is sent, the next sign-in is checked again. Requests
+  without credentials, `/healthz` and the
+  [calendar link](#calendar-subscription) with its key never wait.
+- **Log.** The first failed sign-in is logged at once; further ones are
+  counted and written as one line per minute (see [Logs](#logs)).
+
 `DOMAINHAVEN_AUTH=none` switches the sign-in off. Use it only
 
 - for local development, with the port bound to `127.0.0.1`, or
@@ -400,6 +435,7 @@ your own machine and trades some of that hardening for convenience:
 | | `prod` (default) | `dev` |
 |---|---|---|
 | Outbound connections | HTTPS only: ntfy, update check, security advisories, registrars, RDAP | `DOMAINHAVEN_NTFY_URL` may also be `http://`, for example a local ntfy without TLS; everything else stays HTTPS only |
+| Sign-in password | At least twelve characters; `serve` does not start with a shorter one | Any password that is not empty |
 | Version and commit in the UI | Only with sign-in | Also with `DOMAINHAVEN_AUTH=none` |
 | Update and security notices | Through ntfy; in the UI only with sign-in | Through ntfy; in the UI also with `DOMAINHAVEN_AUTH=none` (see [Who sees which notices](docs/notifications.md#who-sees-which-notices)) |
 | Default log level (`DOMAINHAVEN_LOG_LEVEL` overrides it) | `warn`: problems and warnings only | `debug` |
@@ -839,9 +875,9 @@ as `archived_at` in `domains.json`.
 The same works through the API, with an empty JSON object as the body:
 
 ```sh
-curl -u admin:change-me -H 'Content-Type: application/json' -d '{}' \
+curl -u "admin:$password" -H 'Content-Type: application/json' -d '{}' \
   http://localhost:8080/api/domains/old-shop.example/archive
-curl -u admin:change-me -H 'Content-Type: application/json' -d '{}' \
+curl -u "admin:$password" -H 'Content-Type: application/json' -d '{}' \
   http://localhost:8080/api/domains/old-shop.example/restore
 ```
 
@@ -979,7 +1015,8 @@ a password: anyone who has it sees your domains and their expiry dates. The
 feed contains no version information.
 
 - With Basic Auth (the default), `/calendar.ics` also works without the key
-  for a client that signs in with the normal credentials.
+  for a client that signs in with the normal credentials. Wrong credentials
+  wait there as everywhere else (see [Authentication](#authentication)).
 - With `DOMAINHAVEN_AUTH=none`, the feed is open like the rest of the UI.
 
 **New link.** If the link got out, create a new one with *Create new link*
@@ -1018,9 +1055,9 @@ used.
 The same works through the API, with `Content-Type: application/json`:
 
 ```sh
-curl -u admin:change-me -H 'Content-Type: application/json' \
+curl -u "admin:$password" -H 'Content-Type: application/json' \
   -d '{"domain": "münchen.de"}' http://localhost:8080/api/domains/lookup
-curl -u admin:change-me -H 'Content-Type: application/json' \
+curl -u "admin:$password" -H 'Content-Type: application/json' \
   -d '{"domain": "münchen.de", "account": "Hetzner", "expires": "2027-03-01", "renewal": "12.50", "currency": "EUR"}' \
   http://localhost:8080/api/domains
 ```

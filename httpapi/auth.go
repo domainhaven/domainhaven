@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/domainhaven/domainhaven/logsafe"
@@ -81,16 +80,23 @@ type NoAuth struct{}
 // Authenticate implementiert Authenticator.
 func (NoAuth) Authenticate(*http.Request) bool { return true }
 
-// requireAuth lässt nur angemeldete Anfragen zu next durch.
-func requireAuth(auth Authenticator, log *slog.Logger, next http.Handler) http.Handler {
+// requireAuth lässt nur angemeldete Anfragen zu next durch. Falsche
+// Zugangsdaten bekommen ihre Antwort erst nach der Wartezeit von guard; eine
+// Anfrage ohne Zugangsdaten bekommt 401 sofort.
+func requireAuth(auth Authenticator, guard *signInGuard, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if auth.Authenticate(r) {
+		switch guard.check(auth, r) {
+		case signedIn:
 			next.ServeHTTP(w, r)
 			return
-		}
-		// Den Benutzernamen nicht loggen: dort landen manchmal versehentlich Passwörter
-		if _, _, sent := r.BasicAuth(); sent {
-			log.Warn("authentication failed", "remote", logsafe.String(r.RemoteAddr), "path", logsafe.String(r.URL.Path))
+		case signInRefused:
+			guard.tooMany(w, r)
+			return
+		case signInFailed:
+			// Den Benutzernamen nicht loggen: dort landen manchmal versehentlich Passwörter
+			guard.failed.add("remote", logsafe.String(r.RemoteAddr), "path", logsafe.String(r.URL.Path))
+		case noCredentials:
+			// Der Browser fragt nach der Antwort unten nach den Zugangsdaten
 		}
 		w.Header().Set("WWW-Authenticate", `Basic realm="DomainHaven", charset="UTF-8"`)
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
