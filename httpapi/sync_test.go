@@ -30,7 +30,7 @@ func syncHandler(t *testing.T, trigger SyncTrigger) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(), Sync: trigger,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})

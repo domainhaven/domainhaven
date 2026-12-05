@@ -37,6 +37,11 @@ type Options struct {
 	// Notices ist optional: ohne ihn gibt es die Routen für Hinweise nicht
 	Notices Notices
 	Logger  *slog.Logger
+	// AllowedHosts sind die Hostnamen (ohne Port), unter denen die Instanz
+	// außer über IP-Adressen und localhost erreichbar ist: der Host der
+	// Basis-URL und DOMAINHAVEN_ALLOWED_HOSTS. Anfragen mit einem anderen
+	// Host-Header bekommen 421.
+	AllowedHosts []string
 	// DetailedErrors lässt Antworten mit Status 500 den Grund nennen
 	// (DOMAINHAVEN_ENV=dev); sonst steht er nur im Log.
 	DetailedErrors bool
@@ -45,6 +50,8 @@ type Options struct {
 // NewHandler baut alle Routen. Bis auf /healthz und /calendar.ics (Token
 // oder o.Auth) prüft o.Auth jede Route; mit
 // NoAuth bleiben Sicherheits-Header und der Schutz vor fremden Ursprüngen.
+// Vor der Anmeldung steht bei jeder Route außer /healthz die Prüfung des
+// Host-Headers (o.AllowedHosts), mit und ohne Anmeldung gleich.
 func NewHandler(o Options) (http.Handler, error) {
 	if o.Store == nil || o.Auth == nil || o.UI == nil || o.Logger == nil {
 		return nil, errors.New("httpapi: store, auth, ui and logger are required")
@@ -79,16 +86,19 @@ func NewHandler(o Options) (http.Handler, error) {
 		protected.Handle("POST /api/notices/dismiss", dismissNotices(o.Notices, o.Logger))
 	}
 
+	// Die Instanz antwortet nur unter ihren eigenen Namen. /healthz bleibt
+	// frei: die Laufzeit des Containers prüft unter beliebigem Namen.
+	hosts := newHostCheck(o.AllowedHosts, o.Logger)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+HealthPath, healthz)
 	if o.Calendar != nil {
 		// Der Feed prüft selbst: Token aus dem Link oder dieselbe Anmeldung
 		// wie die Oberfläche
-		mux.Handle("GET "+CalendarPath, calendarFeed(o.Calendar, o.Auth, o.Logger))
+		mux.Handle("GET "+CalendarPath, hosts.handler(calendarFeed(o.Calendar, o.Auth, o.Logger)))
 	}
 	// Basic Auth schickt der Browser auch bei Anfragen fremder Seiten mit; deshalb
 	// lehnt CrossOriginProtection POST von fremden Ursprüngen ab (CSRF)
-	mux.Handle("/", requireAuth(o.Auth, o.Logger, http.NewCrossOriginProtection().Handler(protected)))
+	mux.Handle("/", hosts.handler(requireAuth(o.Auth, o.Logger, http.NewCrossOriginProtection().Handler(protected))))
 	return accessLog(o.Logger, securityHeaders(errorDetails(o.DetailedErrors, mux))), nil
 }
 

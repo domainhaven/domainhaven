@@ -27,6 +27,10 @@ const (
 	testPassword = "correct horse battery staple"
 )
 
+// testHosts sind die Hostnamen der Test-Anfragen: der Name aus den URLs der
+// Tests und example.com, das httptest.NewRequest ohne Host einsetzt.
+var testHosts = []string{"domainhaven.test", "example.com"}
+
 type stubStore struct {
 	ds  model.Dataset
 	err error
@@ -63,7 +67,7 @@ func newFixture(t *testing.T, st stubStore, pages fs.FS) fixture {
 		t.Fatal(err)
 	}
 	logs := &strings.Builder{}
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: st, Auth: auth, UI: testUI(), Pages: pages,
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	})
@@ -207,7 +211,7 @@ func TestHealthzIsLoggedOnlyAtDebug(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Arrange
 			logs := &strings.Builder{}
-			h, err := NewHandler(Options{
+			h, err := NewHandler(Options{AllowedHosts: testHosts,
 				Store: stubStore{}, Auth: NoAuth{}, UI: testUI(),
 				Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: tc.level})),
 			})
@@ -322,7 +326,7 @@ func TestListDomainsHidesStoreErrors(t *testing.T) {
 func TestDetailedErrorsNameTheReasonOnlyWhenOn(t *testing.T) {
 	for _, detailed := range []bool{false, true} {
 		// Arrange
-		h, err := NewHandler(Options{
+		h, err := NewHandler(Options{AllowedHosts: testHosts,
 			Store: stubStore{err: errors.New("open /data/domains.json: permission denied\nforged line")}, Auth: NoAuth{}, UI: testUI(),
 			Logger: slog.New(slog.DiscardHandler), DetailedErrors: detailed,
 		})
@@ -551,7 +555,7 @@ func TestDebugAccessLogShowsHeaderNamesButNoValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{}, Auth: auth, UI: testUI(),
 		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
@@ -598,7 +602,7 @@ func TestInfoAccessLogHasNoRequestDetails(t *testing.T) {
 func TestAccessLogNeutralisesLineBreaksInThePath(t *testing.T) {
 	// Arrange
 	logs := &strings.Builder{}
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{}, Auth: NoAuth{}, UI: testUI(),
 		Logger: slog.New(slog.NewJSONHandler(logs, nil)),
 	})

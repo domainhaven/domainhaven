@@ -51,7 +51,7 @@ func newAccountsFixture(t *testing.T, auth Authenticator, initial string) accoun
 		DataDir: dir, ReadFile: os.ReadFile, Getenv: func(k string) string { return env[k] },
 		Specs: testSpecs, Accounts: set, Sync: trigger,
 	}
-	h, err := NewHandler(Options{Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(), Accounts: svc, Logger: log})
+	h, err := NewHandler(Options{AllowedHosts: testHosts, Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(), Accounts: svc, Logger: log})
 	if err != nil {
 		t.Fatal(err)
 	}

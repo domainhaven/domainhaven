@@ -1176,10 +1176,27 @@ compared in constant time as HMAC-SHA-256 values under a key that each
 process draws at start with `crypto/rand`; the values stay in memory and are
 never stored.
 
+Before the sign-in, every route except `GET /healthz` checks the `Host`
+header (`httpapi/hosts.go`). A request is served when its host, compared
+without the port and without regard to case, is an IP address (IPv4, or
+IPv6 in brackets), `localhost` or one of `httpapi.Options.AllowedHosts`.
+`serve` fills that list from `config.Config.HostNames`: the host of
+`DOMAINHAVEN_BASE_URL` and the names in `DOMAINHAVEN_ALLOWED_HOSTS`. Any
+other host, an empty one included, gets `421 Misdirected Request` with a
+plain-text hint that names both settings and does not repeat the host. The
+check is the same with `DOMAINHAVEN_AUTH=basic` and `none`, so there is one
+behaviour to reason about, and an instance behind a reverse proxy sets one
+of the two variables to the name the proxy sends. The first request under
+each refused name writes one `WARN` line with the name; after 16 different
+names the check stays silent, so foreign requests cannot fill the log.
+`/healthz` is exempt because the container runtime and monitoring call it
+under whatever name they use.
+
 `DOMAINHAVEN_AUTH=none` replaces Basic Auth with `httpapi.NoAuth`, which lets
 every request through. It is meant for local development with the port on
 `127.0.0.1`, or for a reverse proxy in front that authenticates and is the
-only way in. Only the authentication step changes: the security headers and
+only way in. Only the authentication step changes: the check of the `Host`
+header, the security headers and
 CSP, `http.CrossOriginProtection`, the JSON and size checks of the `POST`
 routes and `/healthz` behave the same. `serve` logs a warning at every start,
 and the embedded `header.md` gets a note (`render.AuthOffNote`, inserted by
@@ -1270,7 +1287,8 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `rdap_enabled` | – | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
 | `price_history` | – | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
 | `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
-| `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications |
+| `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications. Its host is one of the names the server answers under (see [HTTP API](#http-api)) |
+| – | `DOMAINHAVEN_ALLOWED_HOSTS` | none; more host names the server answers under, comma-separated, without scheme, port or path. Environment only; an invalid entry is an error at start |
 | `ntfy_topic` | `DOMAINHAVEN_NTFY_TOPIC` | none; notifications are off without it |
 | `ntfy_url` | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh`; HTTPS only, `http://` also with `DOMAINHAVEN_ENV=dev` |
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
@@ -1361,7 +1379,7 @@ the value, so `config/mode.go` lists everything `dev` allows:
 | `Dev` | false | true | the `DEV – do not run publicly` note in the header (`render.DevModeNote`) and the `DEV – do not run publicly` warning at start |
 
 What stays the same in both: the security headers and the Content Security
-Policy, the sign-in, cross-origin protection, the redaction and
+Policy, the check of the `Host` header, the sign-in, cross-origin protection, the redaction and
 neutralisation in the log, HTTPS for registrars, RDAP, reference data and
 GitHub, and update and security notices through ntfy only. The start line
 of `serve` carries `env` and is written at every log level (see
@@ -1450,6 +1468,10 @@ interface keeps the door open for it.
   methods on its allowlist (`account.login`, `account.unlock`,
   `account.logout`, `domain.list`, `domain.info`, `domain.getPrices`).
 - **Calendar link.** The calendar feed accepts a 256-bit key from the link instead of the sign-in, compared in constant time and never logged; it can be replaced at any time (see [Calendar feed](#calendar-feed)).
+- **Host names.** The server answers only under an IP address, `localhost`,
+  the host of `DOMAINHAVEN_BASE_URL` and the names in
+  `DOMAINHAVEN_ALLOWED_HOSTS`; other `Host` headers get `421` before the
+  sign-in, with and without authentication (see [HTTP API](#http-api)).
 - **Cross-origin requests.** `POST` requests from foreign origins are
   refused, so another site cannot start a sync with the browser's stored
   sign-in.
@@ -1511,6 +1533,7 @@ format the banner is left out, so every line stays one JSON object. `sync`,
 | Sync errors | `WARN`, `ERROR` | `account sync failed` (`err`, `hint`), `sync failed` when `domains.json` or the pages could not be written, `sync stopped` at shutdown |
 | Notifications | `INFO`, `WARN`, `ERROR` | At start `notifications on` (`channel`, `server`, `days`, `token` and `links` as booleans; never the topic) or `notifications off`. After a sync `expiry reminder sent` (`domain`, `days_left`), `expiry reminders sent` (`domains`, `summary`), `sync failure notification sent`, `sync recovery notification sent` (`account`); the same with `not sent` at `WARN` with `err`; `notifications skipped` and `notification state not saved` at `ERROR` |
 | HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`; `/healthz` only at `DEBUG` |
+| Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
@@ -1534,8 +1557,8 @@ no registrar or RDAP response bodies. Tests check this for the access log,
 the effective configuration and the sync lines.
 
 The access log is the outermost handler (`httpapi.accessLog`), so it also
-records requests refused by the sign-in (`401`) or the cross-origin check
-(`403`). It logs `r.URL.Path` only: no query string, no headers (so no
+records requests refused by the host check (`421`), the sign-in (`401`) or
+the cross-origin check (`403`). It logs `r.URL.Path` only: no query string, no headers (so no
 `Authorization`) and no body. `/healthz` is logged at `DEBUG`, because the
 container health check calls it every 30 seconds. `remote` is the TCP peer;
 `X-Forwarded-For` is not trusted and not logged.

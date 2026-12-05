@@ -93,7 +93,10 @@ address and exits with `0` or `1`.
 
 The port is bound to `127.0.0.1` on purpose. To reach DomainHaven from other
 machines, put a reverse proxy with TLS in front of it, since Basic Auth sends
-the password with every request.
+the password with every request. Then tell DomainHaven the address your
+browser opens, for example
+`-e DOMAINHAVEN_BASE_URL=https://domains.example.org`: it answers only under
+its own host names (see [Host names](#host-names)).
 
 ## Run with Docker Compose
 
@@ -134,6 +137,12 @@ keeps quotes as part of the value, so do not quote values there.
 the first version is released, set `DOMAINHAVEN_VERSION=edge`.
 For a locally built image, tag it as `ghcr.io/domainhaven/domainhaven:dev`
 and set `DOMAINHAVEN_VERSION=dev`.
+
+Behind a reverse proxy, also set `DOMAINHAVEN_BASE_URL` in `.env` to the
+address your browser opens, for example
+`DOMAINHAVEN_BASE_URL=https://domains.example.org`, and, if the proxy sends
+another name to the container, `DOMAINHAVEN_ALLOWED_HOSTS` (see
+[Host names](#host-names)).
 
 ### Verify an image
 
@@ -192,7 +201,8 @@ stays one JSON object; the start line is still written.
 
 By default (`DOMAINHAVEN_ENV=prod`) the log level is `warn`: apart from the
 start line, the log shows only problems and warnings, such as a failed
-account sync, a rejected sign-in or calendar key, `DOMAINHAVEN_AUTH=none`
+account sync, a rejected sign-in or calendar key, a request under a
+[host name](#host-names) that is not allowed, `DOMAINHAVEN_AUTH=none`
 and incomplete credentials. With `DOMAINHAVEN_LOG_LEVEL=info` it also shows
 the normal course of events:
 
@@ -307,7 +317,8 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_AUTH` | `basic` | `basic` requires the sign-in below; `none` switches it off |
 | `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
 | `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`) |
-| `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)) |
+| `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)); its host is one of the [host names](#host-names) the instance answers under |
+| `DOMAINHAVEN_ALLOWED_HOSTS` | – | More host names the instance answers under, comma-separated, without scheme, port or path (see [Host names](#host-names)) |
 | `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; ntfy is off until it is set, the notices in the UI are always on |
 | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh` | ntfy server; `http://` only with `DOMAINHAVEN_ENV=dev` |
 | `DOMAINHAVEN_NTFY_TOKEN` | – | ntfy access token (secret) |
@@ -333,7 +344,8 @@ With `none`, anyone who can reach the port can read the portfolio, add
 domains and change the registrar accounts in `config.json`. `serve` then
 logs a warning at every start and the header shows **authentication is
 off**. Everything else stays as it is: the security headers and the Content
-Security Policy, the refusal of `POST` requests from foreign origins, the
+Security Policy, the check of the [host name](#host-names), the refusal of
+`POST` requests from foreign origins, the
 JSON-only and size limits on `POST /api/domains*` and `POST /api/accounts*`,
 and `/healthz`. The registrar form works the same way without sign-in, and
 the [calendar feed](#calendar-subscription) is open like the UI.
@@ -344,6 +356,39 @@ a typo does not change the sign-in silently. `serve` also refuses to start
 when `DOMAINHAVEN_AUTH=none` is combined with `DOMAINHAVEN_AUTH_USER`,
 `DOMAINHAVEN_AUTH_PASSWORD` or their `_FILE` variants, because whoever set
 them expects them to apply.
+
+### Host names
+
+DomainHaven answers a request only when its `Host` header names this
+instance. It accepts
+
+- an IP address, such as `127.0.0.1:8080` or `[::1]:8080`,
+- `localhost`,
+- the host of `DOMAINHAVEN_BASE_URL`, and
+- every name in `DOMAINHAVEN_ALLOWED_HOSTS`, a comma-separated list of host
+  names without scheme, port or path, for example
+  `DOMAINHAVEN_ALLOWED_HOSTS=domainhaven,dh.internal`.
+
+The port does not matter, and neither do upper and lower case. A request
+under any other name gets `421 Misdirected Request` with a hint that names
+the two settings. The check runs before the sign-in and is the same with
+`DOMAINHAVEN_AUTH=basic` and `none`; only `/healthz` answers under every
+name. The log names each refused host name once, at `WARN`.
+
+Opening <http://localhost:8080> or an IP address needs no setting. Behind a
+reverse proxy, what counts is the name the proxy sends in `Host`:
+
+| The proxy sends | Set |
+|-----------------|-----|
+| the name from the browser (Caddy and Traefik by default, nginx with `proxy_set_header Host $host;`) | `DOMAINHAVEN_BASE_URL=https://domains.example.org` |
+| the name of the upstream (nginx by default), for example `domainhaven` with `proxy_pass http://domainhaven:8080;` | `DOMAINHAVEN_ALLOWED_HOSTS=domainhaven`; nothing if the upstream is an IP address or `localhost` |
+
+If the instance is reachable under more than one name, list the others in
+`DOMAINHAVEN_ALLOWED_HOSTS`. Calendar apps fetch the
+[calendar feed](#calendar-subscription) under the name in the link, so that
+name has to be accepted as well. `DOMAINHAVEN_ALLOWED_HOSTS` is read from
+the environment only, and an entry that is not a host name stops the start
+with an error.
 
 ### Environment: prod and dev
 
