@@ -211,11 +211,31 @@ With `DOMAINHAVEN_LOG_FORMAT=json` the banner is left out so that every line
 stays one JSON object; the start line is still written.
 
 By default (`DOMAINHAVEN_ENV=prod`) the log level is `warn`: apart from the
-start line, the log shows only problems and warnings, such as a failed
-account sync, a rejected sign-in or calendar key, a request under a
-[host name](#host-names) that is not allowed, `DOMAINHAVEN_AUTH=none`
-and incomplete credentials. With `DOMAINHAVEN_LOG_LEVEL=info` it also shows
-the normal course of events:
+start line and the audit lines for changes, the log shows only problems and
+warnings, such as a failed account sync, a rejected sign-in or calendar key,
+a request under a [host name](#host-names) that is not allowed,
+`DOMAINHAVEN_AUTH=none` and incomplete credentials.
+
+**Changes are always logged.** Every change made through the UI or the API
+writes one line with `audit=true`, at every log level, also `warn` and
+`error`:
+
+- a registrar account added, changed or removed on the Registrars page
+  (`account.add`, `account.update`, `account.remove`),
+- a domain added, archived or restored (`domain.add`, `domain.archive`,
+  `domain.restore`),
+- a new calendar link (`calendar.link_renewed`).
+
+The line carries `action`, `outcome` and the account or the domain, never a
+secret. A change that worked is written as `INFO`, one that was refused or
+failed as `WARN`. To see only these lines:
+
+```sh
+docker compose logs domainhaven | grep 'audit=true'
+```
+
+With `DOMAINHAVEN_LOG_LEVEL=info` the log also shows the normal course of
+events:
 
 - **Start:** environment (`env=prod` or `env=dev`), version, listen
   address, data directory, sign-in mode, sync interval, RDAP on or off,
@@ -251,15 +271,17 @@ the normal course of events:
   written as one line per minute with `count` and `window=1m0s`.
 - **Shutdown:** `shutting down` when `docker stop` sends `SIGTERM`, then
   `stopped`.
-- **Audit:** lines with `audit=true` record every sync run, account result
-  and added domain, every registrar account added, changed or removed
-  on the Registrars page, and every new calendar link (see
-  [docs/architecture.md](docs/architecture.md)).
+- **Audit:** lines with `audit=true` for every sync run, every account
+  result and every domain look-up (`sync.run`, `sync.account`,
+  `sync.manual`, `domain.lookup`); a failed one is written at `WARN`. The
+  audit lines for changes do not wait for `info`, see above and
+  [docs/architecture.md](docs/architecture.md#logging).
 
 Secret values never reach the log: they are held in a type that prints
 `[REDACTED]`, and responses of registrar APIs are not logged.
 
-`DOMAINHAVEN_LOG_LEVEL=error` keeps only errors. `debug`, the default with
+`DOMAINHAVEN_LOG_LEVEL=error` keeps only errors, besides the start line and
+the audit lines for changes. `debug`, the default with
 `DOMAINHAVEN_ENV=dev`, is for finding a fault and adds, still without any secret value:
 
 - **Configuration:** `effective config` and `effective account config` with
@@ -438,7 +460,7 @@ your own machine and trades some of that hardening for convenience:
 | Sign-in password | At least twelve characters; `serve` does not start with a shorter one | Any password that is not empty |
 | Version and commit in the UI | Only with sign-in | Also with `DOMAINHAVEN_AUTH=none` |
 | Update and security notices | Through ntfy; in the UI only with sign-in | Through ntfy; in the UI also with `DOMAINHAVEN_AUTH=none` (see [Who sees which notices](docs/notifications.md#who-sees-which-notices)) |
-| Default log level (`DOMAINHAVEN_LOG_LEVEL` overrides it) | `warn`: problems and warnings only | `debug` |
+| Default log level (`DOMAINHAVEN_LOG_LEVEL` overrides it) | `warn`: problems and warnings, plus the start line and the audit lines for changes | `debug` |
 | Log content | Values from requests neutralised; never secret values, tokens, request bodies or the query string | The same |
 | Responses with status 500 | Generic text; the reason is in the log only | The reason follows the generic text, neutralised like in the log |
 | Security headers | Content Security Policy and the other headers as described in [docs/architecture.md](docs/architecture.md) | The same |
@@ -1030,8 +1052,10 @@ docker compose exec domainhaven domainhaven calendar-reset
 The old link stops working at once, also while DomainHaven runs, and a
 calendar app that still uses it gets `403 Forbidden`. Subscribe again with
 the new link from the Deadlines page; the command does not print it, so the
-key does not end up in a terminal log. Each new link is recorded in the
-audit log (`calendar.link_renewed`), without the key.
+key does not end up in a terminal log. Each new link is recorded as an
+audit line (`calendar.link_renewed`) at every log level, without the key:
+a link created on the Deadlines page in the log of the server, a link
+created with the command in the output of the command.
 
 ## Add domains without an API
 

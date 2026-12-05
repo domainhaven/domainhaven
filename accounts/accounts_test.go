@@ -86,7 +86,7 @@ func TestCreateFillsDefaultsAndReportsFileVariants(t *testing.T) {
 	if got := s.Accounts.List(); len(got) != 1 || got[0].Endpoint != "" {
 		t.Errorf("stored = %+v (the default endpoint is stored empty)", got)
 	}
-	if len(rec.events) != 1 || rec.events[0].Action != "account.add" || rec.events[0].Outcome != audit.OutcomeSuccess {
+	if len(rec.events) != 1 || rec.events[0].Action != "account.add" || rec.events[0].Outcome != audit.OutcomeSuccess || rec.events[0].Routine {
 		t.Errorf("audit = %+v", rec.events)
 	}
 }

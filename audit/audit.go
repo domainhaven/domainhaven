@@ -28,6 +28,15 @@ type Event struct {
 	Outcome Outcome
 	Account string
 	Detail  map[string]any
+	// Routine kennzeichnet Ereignisse des laufenden Betriebs: Sync-Läufe und
+	// Abfragen, die nichts ändern. Sie folgen der eingestellten Logstufe.
+	//
+	// Ohne Routine ist das Ereignis eine Änderung (Konto angelegt, geändert
+	// oder entfernt, Domain eingetragen, archiviert oder wiederhergestellt,
+	// Kalender-Link erneuert) und steht auf jeder Logstufe im Log. Der
+	// Nullwert ist so die sichere Seite: eine neue Aktion, die nichts
+	// angibt, wird immer geschrieben.
+	Routine bool
 }
 
 // Emitter nimmt Audit-Ereignisse entgegen.
@@ -35,7 +44,11 @@ type Emitter interface {
 	Emit(ctx context.Context, e Event)
 }
 
-// Slog schreibt Ereignisse als Logzeilen mit dem Attribut audit=true.
+// Slog schreibt Ereignisse als Logzeilen mit dem Attribut audit=true:
+// Erfolge auf INFO, Fehlschläge auf WARN. Änderungen (Event.Routine nicht
+// gesetzt) stehen unabhängig von der Logstufe des Loggers im Log, also auch
+// mit dem Default warn in prod; Ereignisse des laufenden Betriebs folgen der
+// Stufe.
 type Slog struct {
 	Logger *slog.Logger
 }
@@ -58,7 +71,16 @@ func (s Slog) Emit(ctx context.Context, e Event) {
 	if e.Outcome == OutcomeFailure {
 		level = slog.LevelWarn
 	}
-	s.Logger.LogAttrs(ctx, level, "audit", attrs...)
+	if e.Routine {
+		s.Logger.LogAttrs(ctx, level, "audit", attrs...)
+		return
+	}
+	// An der eingestellten Logstufe vorbei, auf demselben Weg wie die Zeile
+	// "starting" von serve: der Handler bekommt den Eintrag direkt
+	r := slog.NewRecord(time.Now(), level, "audit", 0)
+	r.AddAttrs(attrs...)
+	// Ein Fehler beim Schreiben ins Log hat keinen Ort, an dem er sich melden könnte
+	_ = s.Logger.Handler().Handle(ctx, r)
 }
 
 // detailValue bereitet einen Wert aus Event.Detail für das Log auf. Texte

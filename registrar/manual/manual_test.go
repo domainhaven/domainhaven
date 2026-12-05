@@ -237,7 +237,7 @@ func TestLookupChecksAccountsAndRDAPWithoutSaving(t *testing.T) {
 	if len(ds.Domains) != 0 {
 		t.Errorf("lookup saved %d domains", len(ds.Domains))
 	}
-	if len(rec.events) != 1 || rec.events[0].Action != "domain.lookup" {
+	if len(rec.events) != 1 || rec.events[0].Action != "domain.lookup" || !rec.events[0].Routine {
 		t.Errorf("audit = %+v", rec.events)
 	}
 }
@@ -291,7 +291,7 @@ func TestAddSavesANormalisedManualDomainWithRDAPData(t *testing.T) {
 	if d.RDAP.Registrar != "Example Registrar" {
 		t.Errorf("rdap = %+v", d.RDAP)
 	}
-	if len(rec.events) != 1 || rec.events[0].Action != "domain.add" || rec.events[0].Outcome != audit.OutcomeSuccess {
+	if len(rec.events) != 1 || rec.events[0].Action != "domain.add" || rec.events[0].Outcome != audit.OutcomeSuccess || rec.events[0].Routine {
 		t.Errorf("audit = %+v", rec.events)
 	}
 }
