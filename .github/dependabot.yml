@@ -1,5 +1,6 @@
 # Abhängigkeits-Updates als Pull Requests. Nicht abgedeckt, von Hand
-# aktualisiert: die Werkzeug-Versionen in scripts/check.sh (docs/checks.md).
+# aktualisiert: die Version von govulncheck in scripts/check.sh, ci.yml und
+# release.yml (docs/checks.md).
 #
 # cooldown: ein neues Release wird erst nach 7 Tagen vorgeschlagen; ein
 # kompromittiertes Release ist bis dahin meist entdeckt und zurückgezogen.
@@ -16,8 +17,17 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # Basis-Images im Dockerfile; das Go-Image dort nutzt auch scripts/check.sh
   - package-ecosystem: docker
     directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  # Werkzeug-Images von scripts/check.sh (golangci-lint, Node, actionlint,
+  # zizmor, Trivy): Tag und Digest in scripts/tools.Dockerfile
+  - package-ecosystem: docker
+    directory: /scripts
     schedule:
       interval: weekly
     cooldown:

@@ -1658,28 +1658,43 @@ when a version tag `v*` is pushed. Setting such a tag is the decision to
 publish a version; no workflow creates tags. How versions, milestones and
 labels work is described in [Releases](releases.md). The workflow:
 
-1. runs the same checks as CI, golangci-lint, `govulncheck` and the JavaScript tests included;
-2. builds the image for the runner's platform and scans it and the
-   `Dockerfile` with Trivy; a fixable `CRITICAL` or `HIGH` finding stops the
-   release before anything is pushed;
-3. builds the image for `linux/amd64` and `linux/arm64` with Buildx and
-   pushes it to `ghcr.io/domainhaven/domainhaven` with the tags `X.Y.Z`,
-   `X.Y` and `latest` (for example `0.1.0`, `0.1` and `latest`); a
-   pre-release such as `v0.1.0-rc.1` gets only `0.1.0-rc.1`. The binary gets
-   the version without the `v`, the commit and the commit date;
-4. attaches the OCI labels from `docker/metadata-action` (source, revision,
+1. stops when the image tag of the version already exists in the registry
+   ([`.github/scripts/image-tag-exists.sh`](../.github/scripts/image-tag-exists.sh)):
+   a version is published once. Runs for the same tag never overlap
+   (`concurrency`); a second run waits and then stops at this check;
+2. runs the same checks as CI, golangci-lint, `govulncheck` and the JavaScript tests included;
+3. builds the image for the runner's platform and scans it and the
+   `Dockerfile` with Trivy, in a job of its own that can only read and signs
+   in nowhere; a fixable `CRITICAL` or `HIGH` finding stops the release
+   before anything is pushed;
+4. builds the image for `linux/amd64` and `linux/arm64` with Buildx, without
+   a build cache, and pushes it to `ghcr.io/domainhaven/domainhaven` with the
+   tags `X.Y.Z`, `X.Y` and `latest` (for example `0.1.0`, `0.1` and
+   `latest`); a pre-release such as `v0.1.0-rc.1` gets only `0.1.0-rc.1`.
+   The job signs in to the registry only right before this push. The binary
+   gets the version without the `v`, the commit and the commit date;
+5. attaches the OCI labels from `docker/metadata-action` (source, revision,
    created, licence), an SPDX SBOM and build provenance (`mode=max`) as
    BuildKit attestations;
-5. signs the image digest with cosign, keyless: the certificate is issued
+6. signs the image digest with cosign, keyless: the certificate is issued
    for the workflow's GitHub OIDC identity, and the signature is recorded in
    the public Sigstore transparency log. There is no signing key to keep;
-6. once the image is published, creates the GitHub release: highlights from
+7. once the image is published, creates the GitHub release: highlights from
    the annotated tag message, the closed issues and merged pull requests of
    the milestone named like the tag, GitHub's generated notes grouped by the
    labels in [`.github/release.yml`](../.github/release.yml), and the
-   collapsed commit list since the previous tag. It then closes the
-   milestone, except for pre-releases. If the release exists already, this
-   job does nothing.
+   collapsed commit list since the previous tag. A job with read access
+   writes the notes; a second job takes them as an artifact, creates the
+   release and then closes the milestone, except for pre-releases. If the
+   release exists already, that second job does nothing;
+8. scans the published image and attaches `vulnerabilities.json` to the
+   release (see
+   [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)), again
+   in two jobs: one with read access scans and writes the file, the other
+   only uploads it.
+
+A run that fails after the image was pushed is continued with *Re-run
+failed jobs*, which does not repeat the check of step 1.
 
 Verify a release image:
 
@@ -1702,17 +1717,19 @@ never publish. It
 1. reads the `revision` label of the current `edge`. If `edge` already holds
    this commit (a re-run) or a newer commit of `main`, it stops and leaves
    `edge` where it is;
-2. otherwise builds for `linux/amd64` and `linux/arm64` and pushes the image
-   by digest, without a tag, with the OCI labels `revision` (the commit),
-   `version` (`edge`) and `created` (the commit date), SBOM and provenance.
-   The binary reports the version `edge`, the commit and the commit date;
+2. otherwise signs in to the registry, builds for `linux/amd64` and
+   `linux/arm64` without a build cache and pushes the image by digest,
+   without a tag, with the OCI labels `revision` (the commit), `version`
+   (`edge`) and `created` (the commit date), SBOM and provenance. The binary
+   reports the version `edge`, the commit and the commit date;
 3. signs the digest keylessly with cosign (identity
    `ci.yml@refs/heads/main`);
 4. points `edge` at the signed digest with `docker buildx imagetools create`
    (one source, no annotations: the index is copied unchanged, which the job
    verifies), so `edge` never points at an unsigned image.
 
-Only the publish job gets `packages: write` and `id-token: write`. Runs of
+Only the publish job gets `packages: write` and `id-token: write`. Reading
+the current `edge` in step 1 needs no sign-in, the package is public. Runs of
 CI on `main` share one concurrency group without cancelling, so they finish
 in push order and an older push cannot move `edge` after a newer one; the
 revision check in step 1 covers a re-run of an old run.
@@ -1725,20 +1742,29 @@ The job creates no Git tag and no release and never moves `latest`. See
 ### Supply chain
 
 - Every third-party action is pinned by its full commit SHA, with the
-  version in a comment. Base images are pinned by digest.
+  version in a comment. The base images in the `Dockerfile` and the tool
+  images that `scripts/check.sh` starts
+  ([`scripts/tools.Dockerfile`](../scripts/tools.Dockerfile)) are pinned by
+  digest; `check.sh` refuses an image without one.
 - Each workflow has the `contents: read` permission by default. Only the
   image job of the release workflow and the publish job of CI get
-  `packages: write` (push to GHCR) and `id-token: write` (keyless signing);
-  the release image job also gets `security-events: write` (Trivy results
-  to code scanning).
-  Only the release job of the release workflow gets
-  `contents: write`, `issues: write` (close the milestone) and
-  `pull-requests: read`. `actions/checkout` does not keep the token.
+  `packages: write` (push to GHCR) and `id-token: write` (keyless signing).
+  Both sign in to the registry only right before the push, start no scanner
+  and build without a build cache.
+- Only three jobs may change releases, and they are kept small: the release
+  job of the release workflow (`contents: write`, and `issues: write` to
+  close the milestone) and the two jobs that upload `vulnerabilities.json`,
+  in the release workflow and in the weekly security workflow
+  (`contents: write`). They run no checkout and no tool; what they publish
+  reaches them as an artifact from a job with read access only.
+- The scanners run in jobs with read access. Trivy gets the image as a file
+  (`docker save`, then `trivy image --input`) and never the Docker socket.
+  `actions/checkout` does not keep the token.
 - Values from the GitHub context reach shell steps only through environment
   variables, not by expansion inside the script.
 - [Dependabot](../.github/dependabot.yml) proposes weekly updates for the
-  actions, the base images and Go modules, each at the earliest seven days
-  after its release; security updates come at once.
+  actions, the base images, the tool images and Go modules, each at the
+  earliest seven days after its release; security updates come at once.
 - zizmor and actionlint check the workflows, CodeQL analyses them, and
   OpenSSF Scorecard rates the repository's practices (see [Checks](checks.md)).
 

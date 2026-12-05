@@ -1,0 +1,13 @@
+# Werkzeug-Images für scripts/check.sh, lokal wie in CI. Diese Datei wird nie
+# gebaut: check.sh liest nur die FROM-Zeilen und findet ein Image über den
+# Namen hinter AS. Jede Zeile nennt Tag und Digest; ohne Digest bricht
+# check.sh ab. Dependabot hält beide aktuell (.github/dependabot.yml,
+# docs/checks.md).
+#
+# Das Go-Image steht nicht hier: check.sh nimmt das der Build-Stufe im
+# Dockerfile. govulncheck ist ein Go-Modul, seine Version steht in check.sh.
+FROM docker.io/golangci/golangci-lint:v2.15.0@sha256:fbfcfd12a6f8d7f1b97b3362ca80fc2a244d46863148c73cb88e7793af96c481 AS golangci-lint
+FROM docker.io/library/node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS node
+FROM docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 AS actionlint
+FROM ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 AS zizmor
+FROM docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
