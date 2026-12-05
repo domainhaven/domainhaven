@@ -217,7 +217,8 @@ stays one JSON object; the start line is still written.
 By default (`DOMAINHAVEN_ENV=prod`) the log level is `warn`: apart from the
 start line and the audit lines for changes, the log shows only problems and
 warnings, such as a failed account sync, a rejected sign-in or calendar key,
-a request under a [host name](#host-names) that is not allowed,
+a request under a [host name](#host-names) that is not allowed, a request
+refused because [too many came at the same time](#concurrent-requests),
 `DOMAINHAVEN_AUTH=none`, incomplete credentials, a variable whose name
 DomainHaven does not know and a build without a version number that has
 grown old. With notifications on, the line `notifications on` with the
@@ -277,6 +278,10 @@ events:
   `calendar token rejected` cannot fill the log: the first one is written at
   once with its details, all further ones of the same kind are counted and
   written as one line per minute with `count` and `window=1m0s`.
+- **Busy:** `request refused: too many requests at the same time` at `WARN`
+  with the remote address and the limit, when a request got `503` (see
+  [Concurrent requests](#concurrent-requests)); summarised per minute in
+  the same way.
 - **Shutdown:** `shutting down` when `docker stop` sends `SIGTERM`, then
   `stopped`.
 - **Audit:** lines with `audit=true` for every sync run, every account
@@ -470,6 +475,24 @@ If the instance is reachable under more than one name, list the others in
 name has to be accepted as well. `DOMAINHAVEN_ALLOWED_HOSTS` is read from
 the environment only, and an entry that is not a host name stops the start
 with an error.
+
+### Concurrent requests
+
+DomainHaven handles at most 32 requests at the same time. While that many
+are being answered, a further request gets `503 Service Unavailable` with
+`Retry-After: 1` at once, and nobody is kept waiting. A request takes
+milliseconds and a browser opens at most six connections, so in normal use
+the limit is never reached; it keeps the memory and the number of threads
+of the container within the limits of [`compose.yaml`](compose.yaml),
+whatever arrives. `/healthz` is not counted, so the health check keeps
+answering. The limit is fixed and the same with `DOMAINHAVEN_AUTH=basic`
+and `none`. A reverse proxy in front can limit connections per client on
+top of it.
+
+`compose.yaml` sets `pids_limit: 128`. The value counts threads, not only
+processes, and is four times the limit of 32 so that the requests, the
+sync and the health check fit below it. If you set a limit with
+`docker run --pids-limit` yourself, use 128 as well.
 
 ### Environment: prod and dev
 

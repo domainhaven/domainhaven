@@ -55,7 +55,13 @@ services:
       - no-new-privileges:true
     mem_limit: 128m
     cpus: 0.5
-    pids_limit: 64
+    # pids_limit zählt Threads, nicht nur Prozesse. Der Server bearbeitet
+    # höchstens 32 Anfragen gleichzeitig, und die Go-Laufzeit braucht für
+    # jede, die gerade eine Datei liest, einen eigenen Thread. Dazu kommen
+    # die Threads der Laufzeit und des Syncs und der Health Check, der als
+    # eigener Prozess im Container läuft. 128 ist das Vierfache der
+    # Obergrenze und liegt damit sicher darüber.
+    pids_limit: 128
     healthcheck:
       test: ["CMD", "/usr/local/bin/domainhaven", "healthcheck"]
       interval: 30s
