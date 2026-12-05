@@ -45,7 +45,7 @@ func archiveHandler(t *testing.T, a Archiver) (http.Handler, *strings.Builder) {
 		t.Fatal(err)
 	}
 	logs := &strings.Builder{}
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(), Archive: a,
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	})

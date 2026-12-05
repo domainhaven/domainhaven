@@ -521,7 +521,7 @@ func logEffectiveConfig(log *slog.Logger, cfg config.Config, accounts []model.Re
 		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT, "auth", string(cfg.Auth),
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat),
 		slog.Group("auth_secrets", "user", secretSource(getenv, envAuthUser), "password", secretSource(getenv, envAuthPassword)),
-		"base_url", cfg.BaseURL,
+		"base_url", cfg.BaseURL, "allowed_hosts", strings.Join(cfg.HostNames(), ","),
 		slog.Group("notify", "ntfy_url", cfg.Notify.NtfyURL, "topic_set", cfg.Notify.Enabled(), "priority", cfg.Notify.Priority,
 			"tags", strings.Join(cfg.Notify.Tags, ","), "days", fmt.Sprint(cfg.Notify.Days), "token", secretSource(getenv, config.EnvNtfyToken)))
 	for _, a := range accounts {
@@ -645,6 +645,9 @@ func serve(ctx context.Context, args []string, e env) error {
 		Calendar: a.calendar,
 		Notices:  newNotices(a, build, checker),
 		Logger:   a.log,
+		// Unter anderen Namen als diesen, einer IP-Adresse oder localhost
+		// antwortet der Server mit 421
+		AllowedHosts: a.cfg.HostNames(),
 		// In dev nennen Antworten mit 500 den Grund, in prod nur das Log
 		DetailedErrors: a.cfg.Mode.DetailedErrors(),
 	}

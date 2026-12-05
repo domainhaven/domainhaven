@@ -34,7 +34,7 @@ func (f *fakeNotices) Dismiss(_ context.Context, ids []string) ([]notice.Notice,
 func noticesHandler(t *testing.T, n Notices) (http.Handler, *strings.Builder) {
 	t.Helper()
 	logs := &strings.Builder{}
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{}, Auth: calendarBasicAuth(t), UI: testUI(), Notices: n,
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	})

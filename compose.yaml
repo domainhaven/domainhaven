@@ -28,7 +28,14 @@ services:
       # Benachrichtigungen über ntfy, aus ohne Topic (siehe README.md, Notifications)
       DOMAINHAVEN_NTFY_TOPIC: ${DOMAINHAVEN_NTFY_TOPIC:-}
       DOMAINHAVEN_NTFY_URL: ${DOMAINHAVEN_NTFY_URL:-https://ntfy.sh}
+      # Adresse der Oberfläche, wie der Browser sie öffnet. Hinter einem Reverse
+      # Proxy nötig: die Instanz antwortet nur unter IP-Adressen, localhost,
+      # dem Host dieser Adresse und den Namen in DOMAINHAVEN_ALLOWED_HOSTS
+      # (siehe README.md, Host names)
       DOMAINHAVEN_BASE_URL: ${DOMAINHAVEN_BASE_URL:-}
+      # Weitere Hostnamen, durch Komma getrennt, etwa der Name dieses Dienstes,
+      # wenn der Proxy ihn als Host schickt (nginx ohne proxy_set_header Host)
+      DOMAINHAVEN_ALLOWED_HOSTS: ${DOMAINHAVEN_ALLOWED_HOSTS:-}
       # Token für ein geschütztes Topic als Docker Secret, wie die Anmeldung:
       # DOMAINHAVEN_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
     secrets:

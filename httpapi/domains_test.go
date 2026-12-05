@@ -46,7 +46,7 @@ func domainsHandler(t *testing.T, d Domains) (http.Handler, *strings.Builder) {
 		t.Fatal(err)
 	}
 	logs := &strings.Builder{}
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(), Domains: d,
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	})

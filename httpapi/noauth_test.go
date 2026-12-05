@@ -12,7 +12,7 @@ import (
 
 func noAuthHandler(t *testing.T, d Domains) http.Handler {
 	t.Helper()
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{ds: model.NewDataset()}, Auth: NoAuth{}, UI: testUI(), Domains: d,
 		Logger: slog.New(slog.NewTextHandler(&strings.Builder{}, nil)),
 	})

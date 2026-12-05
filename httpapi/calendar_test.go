@@ -49,7 +49,7 @@ func (f *fakeCalendar) CheckToken(_ context.Context, token string) (bool, error)
 func calendarHandler(t *testing.T, auth Authenticator, c Calendar) (http.Handler, *strings.Builder) {
 	t.Helper()
 	logs := &strings.Builder{}
-	h, err := NewHandler(Options{
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{}, Auth: auth, UI: testUI(), Calendar: c,
 		Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})

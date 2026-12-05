@@ -11,7 +11,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/url"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,6 +39,9 @@ const (
 	EnvAuthPassword = EnvPrefix + "AUTH_PASSWORD"
 	// Adresse der Oberfläche für Links in Benachrichtigungen
 	EnvBaseURL = EnvPrefix + "BASE_URL"
+	// Weitere Hostnamen, unter denen die Instanz erreichbar ist, durch Komma
+	// getrennt (siehe Config.HostNames)
+	EnvAllowedHosts = EnvPrefix + "ALLOWED_HOSTS"
 	// Benachrichtigungen über ntfy; das Token auch mit _FILE
 	EnvNtfyURL      = EnvPrefix + "NTFY_URL"
 	EnvNtfyTopic    = EnvPrefix + "NTFY_TOPIC"
@@ -52,7 +57,7 @@ const (
 // der Oberfläche darf sie nicht als Secret nennen, sonst ginge etwa das
 // Passwort der Oberfläche an einen Registrar.
 var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvMode, EnvAuthUser, EnvAuthPassword,
-	EnvBaseURL, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck}
+	EnvBaseURL, EnvAllowedHosts, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck}
 
 // LogFormat bestimmt das Format der Logzeilen.
 type LogFormat string
@@ -107,7 +112,10 @@ type Config struct {
 	// BaseURL ist die Adresse der Oberfläche, wie der Browser sie aufruft;
 	// leer heißt keine Links in Benachrichtigungen
 	BaseURL string
-	Notify  Notify
+	// AllowedHosts sind die Hostnamen aus DOMAINHAVEN_ALLOWED_HOSTS, klein
+	// geschrieben und ohne Port (siehe HostNames)
+	AllowedHosts []string
+	Notify       Notify
 	// UpdateCheck fragt einmal am Tag bei GitHub nach einer neueren Version
 	// (Default); nur Release-Builds fragen
 	UpdateCheck bool
@@ -248,8 +256,56 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 		}
 	}
 
-	errs = append(errs, loadNotify(&cfg, f, getenv), cfg.Validate())
+	// Nur aus der Umgebung: die Liste gehört zur Art, wie die Instanz
+	// betrieben wird (Proxy, Netz), nicht zu den Daten
+	cfg.AllowedHosts, err = ParseAllowedHosts(getenv(EnvAllowedHosts))
+
+	errs = append(errs, err, loadNotify(&cfg, f, getenv), cfg.Validate())
 	return cfg, errors.Join(errs...)
+}
+
+// maxHostNameLength ist die größte Länge eines Hostnamens im DNS.
+const maxHostNameLength = 253
+
+// hostName entspricht einem Hostnamen ohne Port: Labels aus Buchstaben,
+// Ziffern, Bindestrich und Unterstrich (den erlauben Namen von Containern).
+var hostName = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)*$`)
+
+// ParseAllowedHosts liest eine Liste von Hostnamen wie
+// "domains.example.org, domainhaven": klein geschrieben, ohne Punkt am Ende
+// und ohne Doppelte. Ein Eintrag ist ein Name ohne Schema, Port und Pfad.
+// IP-Adressen und localhost nimmt der Server immer an; sie müssen nicht in
+// der Liste stehen. Alle ungültigen Einträge werden gemeinsam gemeldet.
+func ParseAllowedHosts(s string) ([]string, error) {
+	var hosts []string
+	var errs []error
+	for h := range strings.SplitSeq(s, ",") {
+		h = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
+		if h == "" {
+			continue
+		}
+		if len(h) > maxHostNameLength || !hostName.MatchString(h) {
+			errs = append(errs, fmt.Errorf("%s: %q must be a host name without scheme, port or path, for example domains.example.org", EnvAllowedHosts, h))
+			continue
+		}
+		if !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts, errors.Join(errs...)
+}
+
+// HostNames sind die Hostnamen, unter denen der Server Anfragen annimmt,
+// zusätzlich zu IP-Adressen und localhost: der Host der BaseURL und die
+// Namen aus DOMAINHAVEN_ALLOWED_HOSTS.
+func (c Config) HostNames() []string {
+	names := slices.Clone(c.AllowedHosts)
+	if u, err := url.Parse(c.BaseURL); err == nil && u.Hostname() != "" {
+		if h := strings.TrimSuffix(strings.ToLower(u.Hostname()), "."); !slices.Contains(names, h) {
+			names = append(names, h)
+		}
+	}
+	return names
 }
 
 // ErrFile meldet eine config.json, die sich nicht lesen oder nicht parsen
