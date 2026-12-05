@@ -105,3 +105,30 @@ func (b Build) BuiltOn() time.Time {
 func ReleaseURL(version string) string {
 	return Repository + "/releases/tag/v" + version
 }
+
+// StaleAfter ist das Alter, ab dem ein Build ohne Versionsnummer als alt
+// gilt. Solche Builds (edge, dev) fragen weder nach Updates noch nach
+// Sicherheitsmeldungen; ihr Alter ist der Hinweis, den sie ohne Netz geben
+// können.
+const StaleAfter = 30 * 24 * time.Hour
+
+// StaleIn meldet, wie lange es ab now dauert, bis der Build als alt gilt;
+// null oder negativ, wenn er es schon ist. ok ist false für Release-Builds
+// und für Builds ohne bekanntes Datum: sie werden nie als alt gemeldet.
+func (b Build) StaleIn(now time.Time) (wait time.Duration, ok bool) {
+	built := b.BuiltOn()
+	if b.Kind() == KindRelease || built.IsZero() {
+		return 0, false
+	}
+	return built.Add(StaleAfter).Sub(now), true
+}
+
+// Stale meldet, ob der Build keine Versionsnummer hat und älter als
+// StaleAfter ist, und sein Alter in ganzen Tagen.
+func (b Build) Stale(now time.Time) (days int, stale bool) {
+	wait, ok := b.StaleIn(now)
+	if !ok || wait > 0 {
+		return 0, false
+	}
+	return int(now.Sub(b.BuiltOn()) / (24 * time.Hour)), true
+}

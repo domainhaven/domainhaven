@@ -28,6 +28,11 @@ type Detection struct {
 	// kein Konto ergibt: ein unbekanntes Secret, nur ein Endpunkt oder eine
 	// zu lange ID. Sie können auch eigene Namen aus config.json sein.
 	Ignored []string
+	// Unknown sind gesetzte Variablen mit dem Präfix, die zu keinem Adapter
+	// gehören. Darunter sind die Einstellungen der Instanz selbst; wer sie
+	// kennt, zieht sie ab (config.KnownEnv). Der Rest sind vermutlich
+	// Tippfehler.
+	Unknown []string
 }
 
 // CredentialSet sind die Variablen eines erkannten Kontos.
@@ -49,6 +54,8 @@ func (s CredentialSet) Complete() bool { return len(s.Missing) == 0 }
 // Adapter mit Credentials. Eine leere Variable zählt als nicht gesetzt, eine
 // _FILE-Variable nur mit Leerzeichen ebenso; Dateien werden nicht gelesen.
 // Der Adapter steht im Namen, deshalb muss Detect keinen Registrar fragen.
+// Gesetzte Variablen mit dem Präfix, die zu keinem Adapter gehören, stehen
+// in Detection.Unknown.
 func (r *Registry) Detect(prefix string, environ []string) Detection {
 	type key struct{ adapter, name string }
 	type group struct {
@@ -58,7 +65,7 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 	}
 	groups := map[key]*group{}
 	setRefs := map[string]bool{}
-	var ignored []string
+	var ignored, unknown []string
 
 	for _, kv := range environ {
 		name, value, _ := strings.Cut(kv, "=")
@@ -66,11 +73,16 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 		if isFile {
 			value = strings.TrimSpace(value)
 		}
-		if value == "" || !strings.HasPrefix(base, prefix) || !secret.ValidRef(base) {
+		if value == "" || !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		if !strings.HasPrefix(base, prefix) || !secret.ValidRef(base) {
+			unknown = append(unknown, name)
 			continue
 		}
 		adapter, rest, ok := r.adapterOf(strings.TrimPrefix(base, prefix))
 		if !ok {
+			unknown = append(unknown, name)
 			continue
 		}
 		account, field, ok := fieldOf(r.credentials[adapter], rest)
@@ -135,7 +147,46 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 	slices.SortFunc(d.Sets, func(a, b CredentialSet) int { return cmp.Compare(a.Account.ID, b.Account.ID) })
 	slices.Sort(ignored)
 	d.Ignored = ignored
+	slices.Sort(unknown)
+	d.Unknown = unknown
 	return d
+}
+
+// Candidates liefert zu einer Variable mit dem Präfix eines Adapters die
+// Namen, die Detect an ihrer Stelle erkannt hätte: der Anfang des Namens,
+// Teil für Teil gekürzt, mit jedem Secret des Adapters (und ENDPOINT) am
+// Ende. Wer einen Tippfehler meldet, sucht darin den ähnlichsten. Ohne
+// passenden Adapter ist die Liste leer.
+func (r *Registry) Candidates(prefix, name string) []string {
+	base, isFile := strings.CutSuffix(name, fileSuffix)
+	adapter, rest, ok := r.adapterOf(strings.TrimPrefix(base, prefix))
+	if !ok || !strings.HasPrefix(base, prefix) {
+		return nil
+	}
+	c := r.credentials[adapter]
+	fields := make([]string, 0, 1+len(c.Required)+len(c.Optional))
+	for _, s := range slices.Concat(c.Required, c.Optional) {
+		fields = append(fields, strings.ToUpper(s))
+	}
+	if !isFile {
+		fields = append(fields, endpointSuffix)
+	}
+	suffix := ""
+	if isFile {
+		suffix = fileSuffix
+	}
+	segments := strings.Split(rest, "_")
+	var out []string
+	for keep := range len(segments) + 1 {
+		head := prefix + strings.ToUpper(adapter) + "_"
+		if keep > 0 {
+			head += strings.Join(segments[:keep], "_") + "_"
+		}
+		for _, f := range fields {
+			out = append(out, head+f+suffix)
+		}
+	}
+	return out
 }
 
 // adapterOf trennt den Adapter vom Rest des Namens. Bei Adaptern, deren
@@ -186,6 +237,9 @@ type Merged struct {
 	// Unrecognised sind die Variablen aus Detection.Ignored, die config.json
 	// auch nicht referenziert: vermutlich Tippfehler.
 	Unrecognised []string
+	// Unknown sind die Variablen aus Detection.Unknown, die config.json nicht
+	// referenziert.
+	Unknown []string
 }
 
 // Skip ist ein erkanntes Set, das einem Konto aus config.json weicht.
@@ -222,6 +276,11 @@ func (d Detection) Merge(configured []model.RegistrarAccount) Merged {
 	for _, name := range d.Ignored {
 		if _, ok := refs[strings.TrimSuffix(name, fileSuffix)]; !ok {
 			m.Unrecognised = append(m.Unrecognised, name)
+		}
+	}
+	for _, name := range d.Unknown {
+		if _, ok := refs[strings.TrimSuffix(name, fileSuffix)]; !ok {
+			m.Unknown = append(m.Unknown, name)
 		}
 	}
 	return m

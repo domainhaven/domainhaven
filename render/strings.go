@@ -849,6 +849,10 @@ type NotifyText struct {
 	SecurityFixedIn string // %s: Version
 	SecurityNoFix   string
 	SecurityHint    string
+	// Alter Build ohne Versionsnummer; Titel %s: Art des Builds (edge, dev),
+	// %d: Alter in Tagen. Text %s: Datum des Commits
+	OldBuildTitle string
+	OldBuildBody  string
 }
 
 // notifyEnGB sind die Texte der Benachrichtigungen in British English.
@@ -888,6 +892,8 @@ var notifyEnGB = NotifyText{
 	SecurityFixedIn:    "fixed in %s",
 	SecurityNoFix:      "no fix released yet",
 	SecurityHint:       "Open the notification for the details.",
+	OldBuildTitle:      "This %s build of DomainHaven is %d days old",
+	OldBuildBody:       "Its code is from %s. A build without a version number does not check for updates or security notices. Pull the current image and start the container again, or switch to a released version.",
 }
 
 // Notifications liefert die Texte der Benachrichtigungen.

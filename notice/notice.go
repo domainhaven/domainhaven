@@ -37,11 +37,13 @@ const (
 	KindSync     Kind = "sync"
 	KindUpdate   Kind = "update"
 	KindSecurity Kind = "security"
+	// KindBuild ist der Hinweis auf einen alten Build ohne Versionsnummer.
+	KindBuild Kind = "build"
 )
 
 // Neutral meldet, ob ein Hinweis nichts über die Instanz selbst verrät:
-// Abläufe und Syncs betreffen den Bestand, Updates und Sicherheitsmeldungen
-// die laufende Version.
+// Abläufe und Syncs betreffen den Bestand; Updates, Sicherheitsmeldungen
+// und das Alter des Builds die laufende Version.
 func (k Kind) Neutral() bool { return k == KindExpiry || k == KindSync }
 
 // Level ist die Stufe eines Hinweises; die Oberfläche färbt nach der Regel
@@ -123,6 +125,9 @@ type Service struct {
 	Updates Updates
 	// Current ist die laufende Version für den Text des Update-Hinweises
 	Current string
+	// Build sind die Build-Infos für den Hinweis auf einen alten Build ohne
+	// Versionsnummer; der Nullwert gibt keinen Hinweis
+	Build update.Build
 	// Days sind die Schwellen der Erinnerungen an Abläufe wie bei ntfy;
 	// leer heißt keine
 	Days       []int
@@ -228,6 +233,11 @@ func (s *Service) current(ctx context.Context) ([]Notice, error) {
 				Link:  n.URL})
 		}
 	}
+	if s.Visibility.Allows(KindBuild) {
+		if n, ok := s.oldBuild(); ok {
+			out = append(out, n)
+		}
+	}
 	slices.SortStableFunc(out, func(a, b Notice) int { return cmp.Compare(levelRank(a.Level), levelRank(b.Level)) })
 	return out, nil
 }
@@ -240,6 +250,29 @@ func levelRank(l Level) int {
 		return 1
 	}
 	return 2
+}
+
+// oldBuild ist der Hinweis auf einen Build ohne Versionsnummer, der älter
+// als update.StaleAfter ist. Er braucht kein Netz: das Datum steckt im
+// Binary. Die Kennung nennt das Datum des Commits und das Alter in Schritten
+// von StaleAfter; ein weggeklickter Hinweis kommt deshalb nach weiteren 30
+// Tagen wieder.
+func (s *Service) oldBuild() (Notice, bool) {
+	now := s.now()
+	days, stale := s.Build.Stale(now)
+	if !stale {
+		return Notice{}, false
+	}
+	built := s.Build.BuiltOn().UTC()
+	t := render.Notifications()
+	return Notice{
+		ID:    fmt.Sprintf("build:%s:%d", built.Format(time.DateOnly), int(now.Sub(built)/update.StaleAfter)),
+		Kind:  KindBuild,
+		Level: LevelSoon,
+		Title: fmt.Sprintf(t.OldBuildTitle, s.Build.Label(), days),
+		Body:  fmt.Sprintf(t.OldBuildBody, built.Format(t.DateLayout)),
+		Link:  update.Repository + "/releases",
+	}, true
 }
 
 // expiry sind die Hinweise auf nahe Abläufe: je Domainname der früheste

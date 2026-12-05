@@ -239,7 +239,8 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 		detection = registry.Detect(config.EnvPrefix, e.environ())
 	}
 	merged := detection.Merge(cfg.Accounts)
-	logDetection(log, merged)
+	logDetection(log, registry, merged)
+	logUnknownVariables(log, merged)
 	accounts := merged.Accounts
 	if err := os.MkdirAll(dataDir, 0o750); err != nil {
 		return app{}, fmt.Errorf("data directory: %w", err)
@@ -467,9 +468,18 @@ func logStartup(w io.Writer, log *slog.Logger, cfg config.Config, build update.B
 		if cfg.Notify.Days != nil {
 			days = fmt.Sprint(cfg.Notify.Days)
 		}
-		log.Info("notifications on", "channel", "ntfy", "server", cfg.Notify.NtfyURL, "days", days,
-			"token", strings.TrimSpace(getenv(config.EnvNtfyToken+"_FILE")) != "" || getenv(config.EnvNtfyToken) != "",
+		token := strings.TrimSpace(getenv(config.EnvNtfyToken+"_FILE")) != "" || getenv(config.EnvNtfyToken) != ""
+		// Wohin die Benachrichtigungen gehen, steht auf jeder Logstufe im Log
+		logAlways(context.Background(), log, "notifications on", "channel", "ntfy", "server", cfg.Notify.NtfyURL, "days", days,
+			"token", token,
 			"links", cfg.BaseURL != "")
+		if cfg.Notify.ShortPublicTopic() && !token {
+			log.Warn("the ntfy topic is short for the public server: there, anyone who knows a topic name can read it; "+
+				"use a long random topic, an access token or your own ntfy server",
+				"server", cfg.Notify.NtfyURL, "min_length", config.MinPublicTopicLength,
+				"fix", fmt.Sprintf("set %s to at least %d random characters, or set %s, or use your own server with %s",
+					config.EnvNtfyTopic, config.MinPublicTopicLength, config.EnvNtfyToken, config.EnvNtfyURL))
+		}
 	} else {
 		log.Info("notifications off; set " + config.EnvNtfyTopic + " to send expiry reminders, sync failures, update and security notices to ntfy")
 	}
@@ -488,10 +498,43 @@ func logStartup(w io.Writer, log *slog.Logger, cfg config.Config, build update.B
 	}
 }
 
+// warnOldBuild meldet einen Build ohne Versionsnummer (edge, dev), der
+// älter als update.StaleAfter ist: beim Start, oder in dem Moment, in dem er
+// es bei laufendem Server wird. Solche Builds fragen weder nach Updates noch
+// nach Sicherheitsmeldungen; das Datum aus dem Binary ist der Hinweis, der
+// ohne Netz auskommt. Die Oberfläche zeigt dasselbe als Hinweis
+// (notice.KindBuild). Der Timer läuft in wg, damit nach serve nichts mehr
+// ins Log schreibt.
+func warnOldBuild(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, build update.Build, now func() time.Time) {
+	wait, ok := build.StaleIn(now())
+	if !ok {
+		return
+	}
+	warn := func() {
+		built := build.BuiltOn().UTC()
+		log.Warn("this build has no version number and is old; it does not check for updates or security notices",
+			"version", build.Label(), "commit_date", built.Format(time.DateOnly), "age_days", int(now().Sub(built)/(24*time.Hour)),
+			"fix", "pull the current image and start the container again, or switch to a released version")
+	}
+	if wait <= 0 {
+		warn()
+		return
+	}
+	wg.Go(func() {
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			warn()
+		case <-ctx.Done():
+		}
+	})
+}
+
 // logDetection meldet die aus der Umgebung erkannten Konten, nur mit Namen
 // von Variablen. Unvollständige Sets bleiben Konten: ihr Sync scheitert mit
 // dem fehlenden Namen, damit die Lücke auch auf der Registrars-Seite steht.
-func logDetection(log *slog.Logger, m registrar.Merged) {
+func logDetection(log *slog.Logger, registry *registrar.Registry, m registrar.Merged) {
 	for _, set := range m.Detected {
 		log.Info("account detected from environment", "account", set.Account.ID, "adapter", set.Account.Adapter,
 			"variables", strings.Join(set.Found, ","))
@@ -510,7 +553,8 @@ func logDetection(log *slog.Logger, m registrar.Merged) {
 	}
 	for _, name := range m.Unrecognised {
 		log.Warn("variable not recognised as registrar credentials; check the name",
-			"variable", name, "expected", config.EnvPrefix+"<ADAPTER>_<NAME>_<SECRET>, see README.md")
+			"variable", name, "similar", similarName(name, registry.Candidates(config.EnvPrefix, name)),
+			"expected", config.EnvPrefix+"<ADAPTER>_<NAME>_<SECRET>, see README.md")
 	}
 }
 
@@ -703,6 +747,7 @@ func serve(ctx context.Context, args []string, e env) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
+	warnOldBuild(ctx, &wg, a.log, build, a.now)
 	if scheduler != nil {
 		wg.Go(func() { scheduler.Run(ctx) })
 	}
@@ -728,7 +773,7 @@ func serve(ctx context.Context, args []string, e env) error {
 // Abläufe und Syncs; welche Arten die Instanz zeigt, legt
 // notice.VisibilityFor fest.
 func newNotices(a app, build update.Build, checker *update.Checker) *notice.Service {
-	s := &notice.Service{Domains: a.store, State: store.NewNoticesJSON(a.cfg.DataDir), Current: build.Label(),
+	s := &notice.Service{Domains: a.store, State: store.NewNoticesJSON(a.cfg.DataDir), Current: build.Label(), Build: build,
 		Days: reminderDays(a.cfg), Visibility: notice.VisibilityFor(a.cfg), Now: a.now}
 	// Ein nil-Zeiger in einem Interface wäre nicht nil
 	if checker != nil {

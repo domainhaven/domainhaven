@@ -163,3 +163,24 @@ func ParseDays(s string) ([]int, error) {
 	slices.Reverse(days)
 	return days, nil
 }
+
+// MinPublicTopicLength ist die Länge, ab der ein Topic auf dem öffentlichen
+// ntfy-Server ohne Zugriffstoken als lang genug gilt. Darunter warnt serve
+// beim Start.
+const MinPublicTopicLength = 16
+
+// ShortPublicTopic meldet, ob Benachrichtigungen an den öffentlichen
+// Standard-Server gehen und das Topic kürzer als MinPublicTopicLength ist.
+// Ob ein Zugriffstoken gesetzt ist, weiß erst, wer verschickt: mit Token
+// schützt der Server das Topic, und die Länge spielt keine Rolle.
+func (n Notify) ShortPublicTopic() bool {
+	return n.Enabled() && n.public() && len(n.Topic) < MinPublicTopicLength
+}
+
+// public meldet, ob NtfyURL der öffentliche Standard-Server ist, ohne
+// Rücksicht auf Groß- und Kleinschreibung des Hostnamens.
+func (n Notify) public() bool {
+	u, err := url.Parse(n.NtfyURL)
+	def, defErr := url.Parse(DefaultNtfyURL)
+	return err == nil && defErr == nil && strings.EqualFold(u.Hostname(), def.Hostname())
+}

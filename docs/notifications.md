@@ -36,14 +36,15 @@ when nothing arrives.
 | **Sync failed** | A registrar account fails to sync | "Sync failed: INWX", high priority; "Sync working again: INWX" once it recovers | Same title, `✕ needs a look`, linked to the account page; it goes away when the sync works again |
 | **Update available** | A newer release is out (release images only, daily check) | "DomainHaven 0.2.0 is available", low priority, linked to the release notes | Same title, `i for your information` |
 | **Security notice** | An advisory, or a `HIGH` or `CRITICAL` vulnerability, covers the running version (release images only, daily check) | "Security notice for DomainHaven 0.1.0", high priority, all findings in one message | One notice per finding, `✕ needs a look`, linked to the details |
+| **Old build** | An edge image, which has no version number, is more than 30 days old (counted from the date of its commit, which the program carries; no network is used). A build from source reports it only if it was built with a date | Not sent | "This edge build of DomainHaven is 45 days old", `▲ due soon`, linked to the releases; also one line at `WARN` in the log |
 
 Archived domains and domains without a known expiry date have no expiry
 events. `DOMAINHAVEN_NOTIFY_DAYS=none` switches expiry events off in both
 places. A sync failure names the account, the registrar and the time; the
 error itself stays on the account page, so no credential and no registrar
 response leave DomainHaven. Edge images and builds from source have no
-update check, so they show neither update nor security events (see
-[Releases](releases.md)).
+update check, so they show neither update nor security events; they report
+their own age instead (see [Releases](releases.md)).
 
 ## Notices in the UI
 
@@ -61,7 +62,8 @@ dismissed notice comes back only when something new happens:
   you dismissed the one at 14 days, and once more when the domain expires;
 - a sync notice when the account fails again after a successful sync;
 - an update notice for the next version;
-- a security notice for a new advisory or vulnerability.
+- a security notice for a new advisory or vulnerability;
+- the notice about an old build after another 30 days.
 
 Which notices are dismissed is kept in `notices.json` in the data directory.
 Delete the file to see every notice again. The notices themselves are worked
@@ -70,13 +72,13 @@ for them, so they are always current and need no extra storage.
 
 ### Who sees which notices
 
-Update and security notices tell a reader which version runs and where it is
-weak. DomainHaven therefore shows them only to those who may know that. The
-server decides this, in one place, for every request; a notice that is not
-allowed never leaves the server, neither in the generated pages nor in the
-JSON of `/api/notices`.
+Update and security notices and the notice about an old build tell a reader
+which version runs and where it is weak. DomainHaven therefore shows them
+only to those who may know that. The server decides this, in one place, for
+every request; a notice that is not allowed never leaves the server, neither
+in the generated pages nor in the JSON of `/api/notices`.
 
-| Sign-in | `DOMAINHAVEN_ENV` | Expiry soon, sync failed | Update available, security notice, version |
+| Sign-in | `DOMAINHAVEN_ENV` | Expiry soon, sync failed | Update available, security notice, old build, version |
 | --- | --- | --- | --- |
 | On (`DOMAINHAVEN_AUTH=basic`, the default) | `prod` or `dev` | Shown | Shown |
 | Off (`DOMAINHAVEN_AUTH=none`) | `prod` (default) | Shown | Not shown anywhere |
@@ -84,7 +86,8 @@ JSON of `/api/notices`.
 
 ntfy is not affected by this table: it reports every event to the topic you
 chose. With sign-in off in `prod`, ntfy is the only place where update and
-security notices appear.
+security notices appear. The notice about an old build is never sent to
+ntfy; with sign-in off in `prod` it appears in the log only.
 
 ## Set up ntfy
 
@@ -112,7 +115,15 @@ echo "domainhaven-$(openssl rand -hex 16)"
 ```
 
 Keep the topic name secret, like a password. DomainHaven keeps it out of
-the log.
+the log. If the topic on `ntfy.sh` is shorter than 16 characters and no
+access token is set, DomainHaven warns at start:
+
+```text
+level=WARN msg="the ntfy topic is short for the public server: there, anyone who knows a topic name can read it; use a long random topic, an access token or your own ntfy server" server=https://ntfy.sh min_length=16 fix="set DOMAINHAVEN_NTFY_TOPIC to at least 16 random characters, or set DOMAINHAVEN_NTFY_TOKEN, or use your own server with DOMAINHAVEN_NTFY_URL"
+```
+
+The warning names neither the topic nor its length. It does not come with a
+token (step 3) or with your own server.
 
 ### 3. Protect the topic with an access token
 
@@ -240,6 +251,7 @@ sign-in (see [Environment: prod and dev](../README.md#environment-prod-and-dev))
 | The test message arrives, reminders do not | Reminders come once per reminder day and expiry date, after a sync. Check `DOMAINHAVEN_NOTIFY_DAYS` (not `none`), that the domain has an expiry date and is not archived, and the log lines `expiry reminder sent` or `not sent` (at `DOMAINHAVEN_LOG_LEVEL=info`) |
 | A tap on a notification opens nothing | Set `DOMAINHAVEN_BASE_URL` to the address of the UI |
 | No update or security notices | Only release images check for them; edge and source builds do not. Check that `DOMAINHAVEN_UPDATE_CHECK` is not `false` and that `api.github.com` is reachable |
+| A notice or a `WARN` line says that the build is some days old | An edge image or a build from source does not look for updates, so it reports its age from 30 days on. Pull the current image and start the container again, or switch to a released version; see [Edge image](releases.md#edge-image) |
 | The UI shows expiry and sync notices but no update or security notices | Sign-in is off (`DOMAINHAVEN_AUTH=none`) in `prod`. This is intended; see [Who sees which notices](#who-sees-which-notices) |
 | A dismissed notice is back | Something new happened, for example the next reminder day. See [Notices in the UI](#notices-in-the-ui) |
 | Every notice should show again | Delete `notices.json` in the data directory |

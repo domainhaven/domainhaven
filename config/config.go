@@ -59,6 +59,26 @@ const (
 var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvMode, EnvAuthUser, EnvAuthPassword,
 	EnvBaseURL, EnvAllowedHosts, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck}
 
+// SecretEnv sind die Variablen der Instanz, die ein Geheimnis tragen. Nur
+// sie gibt es auch mit der Endung _FILE.
+var SecretEnv = []string{EnvAuthUser, EnvAuthPassword, EnvNtfyToken}
+
+// ComposeEnv sind Namen, die nur compose.yaml auswertet (Image-Tag und Port
+// auf dem Host). Das Programm liest sie nicht; wer .env mit --env-file in
+// den Container gibt, soll dafür aber keine Warnung bekommen.
+var ComposeEnv = []string{EnvPrefix + "VERSION", EnvPrefix + "PORT"}
+
+// KnownEnv sind alle Namen mit EnvPrefix, die die Instanz selbst liest:
+// ReservedEnv und die _FILE-Varianten von SecretEnv. Die Variablen der
+// Registrar-Konten kennt registrar.Registry.
+func KnownEnv() []string {
+	known := slices.Clone(ReservedEnv)
+	for _, name := range SecretEnv {
+		known = append(known, name+"_FILE")
+	}
+	return known
+}
+
 // LogFormat bestimmt das Format der Logzeilen.
 type LogFormat string
 
