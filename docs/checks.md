@@ -2,9 +2,9 @@
 
 Every change to DomainHaven goes through the same automated checks for code
 quality and security. Most of them run through
-[`scripts/check.sh`](../scripts/check.sh), which starts each tool in a pinned
-Docker image: the same command runs locally and in CI, and nothing needs to be
-installed besides Docker.
+[`scripts/check.sh`](../scripts/check.sh), which starts each tool in a
+Docker image pinned by digest: the same command runs locally and in CI, and
+nothing needs to be installed besides Docker.
 
 ## Run the checks locally
 
@@ -28,7 +28,9 @@ scripts/check.sh workflows image    # several checks
 | `image` | [Trivy](https://trivy.dev/) | fixable `CRITICAL` and `HIGH` vulnerabilities in the container image, serious misconfigurations in the `Dockerfile` |
 | `report` | Trivy and govulncheck | not a check: writes `vulnerabilities.json` for an image (all known vulnerabilities, see [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)); needs `REPORT_IMAGE` and `REPORT_VERSION` |
 
-`image` builds the image as `domainhaven:check` first. Set `GH_TOKEN` to let
+`image` builds the image as `domainhaven:check` first. Trivy then reads the
+image from a file (`docker save`, `trivy image --input`); it gets the
+repository read-only and never the Docker socket. Set `GH_TOKEN` to let
 zizmor also run the audits that query GitHub; without it, zizmor runs offline.
 
 `report` is not part of the default run. With
@@ -48,7 +50,7 @@ and `prealloc`.
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
 | [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and replaces their `vulnerabilities.json` when the findings changed |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
-| [Release](../.github/workflows/release.yml) | version tags | the CI checks, then Trivy as a gate before the image is pushed; afterwards `vulnerabilities.json` is attached to the release |
+| [Release](../.github/workflows/release.yml) | version tags | the CI checks and Trivy as a gate, in jobs with read access, before the image is pushed; afterwards `vulnerabilities.json` is attached to the release |
 
 In CI, tests, lint, workflow checks and the image job run only when code or
 the image changed (the list of paths is in
@@ -60,12 +62,17 @@ Trivy fails only on vulnerabilities that an update can fix: one without a fix
 would otherwise block every build until upstream acts. All findings, fixed
 or not, are uploaded to code scanning.
 
+Jobs that start a check tool can only read. Where the result of a scan is
+published (`vulnerabilities.json` at a release), a second, small job with
+write access uploads the file that the scanning job produced.
+
 ## Results
 
 Findings of CodeQL, zizmor, Trivy and Scorecard are uploaded as SARIF to the
-repository's code scanning alerts (*Security* tab) for runs on `main`, the
-weekly runs and release builds. In pull requests the findings show
-up in the job log; CodeQL also annotates the changed lines.
+repository's code scanning alerts (*Security* tab) for runs on `main` and
+the weekly runs. In pull requests the findings show up in the job log;
+CodeQL also annotates the changed lines. The Trivy gate of a release only
+passes or fails; the same code was scanned on `main` before.
 
 ## Branch protection and repository settings
 
@@ -77,9 +84,20 @@ are enabled. How to report a vulnerability: [SECURITY.md](../SECURITY.md).
 
 ## Updating the tools
 
+Every tool runs in an image that is pinned by tag and digest:
+
+- golangci-lint, Node.js, actionlint, zizmor and Trivy: one `FROM` line each
+  in [`scripts/tools.Dockerfile`](../scripts/tools.Dockerfile). The file is
+  never built; `check.sh` reads the image from the line whose stage name
+  (after `AS`) is the tool, and stops when a line has no digest.
+- Go: the image of the build stage in the [`Dockerfile`](../Dockerfile), so
+  the checks use the Go version the image is built with.
+
 Dependabot proposes updates for the GitHub Actions, the base images in the
-`Dockerfile` and Go modules, each at the earliest seven days after their
-release; security updates come at once. The versions of golangci-lint,
-govulncheck, actionlint, zizmor and Trivy are pinned at the top of
-[`scripts/check.sh`](../scripts/check.sh) and are updated by hand.
-govulncheck is also pinned in the CI and release workflows.
+`Dockerfile`, the tool images in `scripts/tools.Dockerfile` and Go modules,
+each at the earliest seven days after their release; security updates come
+at once. A pull request for a tool image changes tag and digest together.
+
+govulncheck is a Go module and not an image: its version is pinned at the
+top of [`scripts/check.sh`](../scripts/check.sh) and in the CI and release
+workflows, and is updated by hand.

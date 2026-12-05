@@ -28,14 +28,10 @@
 # REPORT_OUT, wohin die Datei kommt (sonst .vulnreport/ im Repository).
 set -eu
 
-# Werkzeug-Versionen. Die Go-Version kommt aus go.mod. Dependabot sieht diese
-# nicht; von Hand aktualisieren (docs/checks.md).
-GOLANGCI_LINT_VERSION=v2.15.0
+# govulncheck ist ein Go-Modul (go run), geprüft über die Checksummen-Datenbank
+# von Go. Dependabot sieht die Version nicht; von Hand aktualisieren, auch in
+# ci.yml und release.yml (docs/checks.md).
 GOVULNCHECK_VERSION=v1.10.0
-NODE_IMAGE=node:26-alpine
-ACTIONLINT_VERSION=1.7.12
-ZIZMOR_VERSION=1.33.1
-TRIVY_VERSION=0.77.0
 
 CHECK_IMAGE=${CHECK_IMAGE:-domainhaven:check}
 
@@ -46,9 +42,40 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 # Docker Desktop unter Windows braucht C:/... statt /c/...
 host_repo=$(cd "$repo" && { pwd -W 2>/dev/null || pwd; })
 
-go_version=$(sed -n 's/^go \([0-9.]*\).*/\1/p' "$repo/go.mod")
-# Debian statt Alpine: der Race-Detektor braucht cgo und gcc
-go_image="golang:$go_version"
+# from_image <Datei> <Stufe>: das Image der Zeile "FROM … AS <Stufe>". Ein
+# Image ohne Digest ist ein Fehler: ein Tag allein kann jederzeit auf ein
+# anderes Image zeigen.
+from_image() {
+	image=$(awk -v stage="$2" '{ sub(/\r$/, "") }
+		$1 == "FROM" && $(NF - 1) == "AS" && $NF == stage { print $(NF - 2) }' "$repo/$1")
+	case $image in
+	*@sha256:*) echo "$image" ;;
+	*)
+		echo "$1: no image pinned by digest for stage \"$2\"" >&2
+		return 1
+		;;
+	esac
+}
+
+# Werkzeug-Images mit Tag und Digest aus scripts/tools.Dockerfile; Dependabot
+# aktualisiert sie dort.
+GOLANGCI_LINT_IMAGE=$(from_image scripts/tools.Dockerfile golangci-lint)
+NODE_IMAGE=$(from_image scripts/tools.Dockerfile node)
+ACTIONLINT_IMAGE=$(from_image scripts/tools.Dockerfile actionlint)
+ZIZMOR_IMAGE=$(from_image scripts/tools.Dockerfile zizmor)
+TRIVY_IMAGE=$(from_image scripts/tools.Dockerfile trivy)
+# Dasselbe Go-Image, mit dem das Dockerfile baut. Debian statt Alpine: der
+# Race-Detektor braucht cgo und gcc
+go_image=$(from_image Dockerfile build)
+
+# Trivy-Version für vulnerabilities.json: der Tag zwischen Name und Digest
+trivy_version=${TRIVY_IMAGE%@*}
+trivy_version=${trivy_version##*:}
+
+# Arbeitsverzeichnis für die Scans: das Image als Datei und die Zwischenstände
+# von report. Steht in .gitignore und .dockerignore.
+work=$repo/.vulnreport
+host_work=$host_repo/.vulnreport
 
 go_run() {
 	docker run --rm \
@@ -73,7 +100,7 @@ check_lint() {
 		-v dh-gomod:/go/pkg/mod \
 		-v dh-lintcache:/root/.cache \
 		-w /src \
-		"golangci/golangci-lint:$GOLANGCI_LINT_VERSION" \
+		"$GOLANGCI_LINT_IMAGE" \
 		golangci-lint run ./...
 }
 
@@ -96,12 +123,12 @@ check_vuln() {
 
 check_workflows() {
 	docker run --rm -v "$host_repo:/src" -w /src \
-		"rhysd/actionlint:$ACTIONLINT_VERSION" -color
+		"$ACTIONLINT_IMAGE" -color
 	# Ohne Token überspringt zizmor die Prüfungen, die GitHub abfragen
 	if [ -n "${GH_TOKEN:-}" ]; then
-		set -- -e GH_TOKEN "ghcr.io/zizmorcore/zizmor:$ZIZMOR_VERSION"
+		set -- -e GH_TOKEN "$ZIZMOR_IMAGE"
 	else
-		set -- "ghcr.io/zizmorcore/zizmor:$ZIZMOR_VERSION" --offline
+		set -- "$ZIZMOR_IMAGE" --offline
 	fi
 	if [ -n "${CHECK_SARIF_DIR:-}" ]; then
 		docker run --rm -v "$host_repo:/src" -w /src "$@" \
@@ -112,14 +139,22 @@ check_workflows() {
 		--min-severity low .github
 }
 
+# save_image <Image>: legt das Image als Datei ins Arbeitsverzeichnis. Trivy
+# liest es von dort (trivy image --input) und bekommt den Docker-Socket nicht:
+# der Scanner sieht nur das Repository (nur lesend), die Datei und seinen
+# Cache.
+save_image() {
+	mkdir -p "$work"
+	docker save -o "$host_work/image.tar" "$1"
+}
+
 trivy() {
 	if [ -n "${CHECK_SARIF_DIR:-}" ]; then
-		set -- -v "$CHECK_SARIF_DIR:/out" "aquasec/trivy:$TRIVY_VERSION" "$@"
+		set -- -v "$CHECK_SARIF_DIR:/out" "$TRIVY_IMAGE" "$@"
 	else
-		set -- "aquasec/trivy:$TRIVY_VERSION" "$@"
+		set -- "$TRIVY_IMAGE" "$@"
 	fi
 	docker run --rm \
-		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v "$host_repo:/src:ro" \
 		-v dh-trivycache:/root/.cache/trivy \
 		"$@"
@@ -129,18 +164,20 @@ check_image() {
 	if [ "${CHECK_IMAGE_BUILT:-}" != 1 ]; then
 		docker build -q -t "$CHECK_IMAGE" "$host_repo" >/dev/null
 	fi
+	save_image "$CHECK_IMAGE"
 	if [ -n "${CHECK_SARIF_DIR:-}" ]; then
-		trivy image --scanners vuln --ignore-unfixed --format sarif --output /out/trivy-image.sarif "$CHECK_IMAGE"
+		trivy image --scanners vuln --ignore-unfixed --format sarif --output /out/trivy-image.sarif \
+			--input /src/.vulnreport/image.tar
 	fi
 	# Nur, was ein Update beheben kann; ungefixte CVEs würden dauerhaft blockieren
-	trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "$CHECK_IMAGE"
+	trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 \
+		--input /src/.vulnreport/image.tar
 	trivy config --severity CRITICAL,HIGH --exit-code 1 /src/Dockerfile
+	rm -f "$work/image.tar"
 }
 
 check_report() {
 	: "${REPORT_IMAGE:?set REPORT_IMAGE}" "${REPORT_VERSION:?set REPORT_VERSION}"
-	work=$repo/.vulnreport
-	host_work=$host_repo/.vulnreport
 	rm -rf "$work"
 	mkdir -p "$work"
 	if ! docker image inspect "$REPORT_IMAGE" >/dev/null 2>&1; then
@@ -156,12 +193,13 @@ check_report() {
 	case ${name##*/} in *:*) name=${name%:*} ;; esac
 
 	# Image samt Basis (OS-Pakete) und Go-Binary; alle Schweregrade, auch ohne Korrektur
+	save_image "$REPORT_IMAGE"
 	docker run --rm \
-		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v dh-trivycache:/root/.cache/trivy \
 		-v "$host_work:/out" \
-		"aquasec/trivy:$TRIVY_VERSION" \
-		image --quiet --scanners vuln --format json --output /out/trivy.json "$REPORT_IMAGE"
+		"$TRIVY_IMAGE" \
+		image --quiet --scanners vuln --format json --output /out/trivy.json --input /out/image.tar
+	rm -f "$work/image.tar"
 
 	# govulncheck prüft das Binary aus dem Image: was es wirklich aufruft
 	cid=$(docker create "$REPORT_IMAGE")
@@ -171,7 +209,7 @@ check_report() {
 
 	set -- -trivy .vulnreport/trivy.json -govulncheck .vulnreport/govulncheck.json \
 		-version "$REPORT_VERSION" -image "$name" -digest "$digest" \
-		-tool "trivy=$TRIVY_VERSION" -tool "govulncheck=$GOVULNCHECK_VERSION" \
+		-tool "trivy=$trivy_version" -tool "govulncheck=$GOVULNCHECK_VERSION" \
 		-o .vulnreport/vulnerabilities.json
 	if [ -n "${REPORT_PREVIOUS:-}" ] && [ -f "$REPORT_PREVIOUS" ]; then
 		cp "$REPORT_PREVIOUS" "$work/previous.json"

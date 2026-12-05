@@ -110,12 +110,20 @@ The *Release* workflow assembles the notes from four parts:
    ```
 
 5. The [*Release* workflow](../.github/workflows/release.yml) runs the
-   checks, publishes and signs the image, creates the GitHub release and
-   closes the milestone.
+   checks, publishes and signs the image, creates the GitHub release,
+   closes the milestone and attaches `vulnerabilities.json`.
 
 A tag without a matching milestone still gets a release, with a warning and
 without milestone items. A lightweight tag (without `-a` or `-s`) gives a
 release without highlights.
+
+A version is published once. The workflow starts by asking the registry for
+the image tag of the version (`0.1.0` for `v0.1.0`) and stops when it
+exists; runs for the same tag never overlap. A tag that is pushed a second
+time therefore publishes nothing. If a run fails after the image was
+pushed, continue it with *Re-run failed jobs*: that repeats only what
+failed and what depends on it. *Re-run all jobs* would stop at the first
+check, because the image exists by then.
 
 ## Image tags
 
@@ -153,7 +161,9 @@ first release moves `latest` to it.
 
 Before anything is pushed, the image and the `Dockerfile` are scanned with
 Trivy; a fixable critical or high vulnerability stops the release (see
-[Checks](checks.md)).
+[Checks](checks.md)). The scan runs in a job that can only read. The job
+that pushes and signs the image starts no scanner, builds without a build
+cache and signs in to the registry only right before the push.
 
 Each release image carries an SPDX SBOM and build provenance and is signed
 keylessly with cosign through the identity of the *Release* workflow:
@@ -172,14 +182,19 @@ through ntfy (see [Version and updates](../README.md#version-and-updates)).
 It is for transparency; the Trivy gate above still decides whether an image
 is published.
 
-- **Release:** after the GitHub release exists, the job *Attach
-  vulnerabilities.json* of [`release.yml`](../.github/workflows/release.yml)
-  pulls the published image by digest, scans it and uploads the file.
+- **Release:** the job *Scan the released image* of
+  [`release.yml`](../.github/workflows/release.yml) pulls the published image
+  by digest, scans it and writes the file. Once the GitHub release exists,
+  the job *Attach vulnerabilities.json* uploads it.
 - **Weekly:** the job *Re-scan released images* of
   [`security.yml`](../.github/workflows/security.yml) scans the images of the
   last three releases (pre-releases excluded) again with a fresh vulnerability
-  database. It replaces the file only when the findings changed, so new CVEs
+  database. Only when the findings changed does the job *Replace
+  vulnerabilities.json at the releases* upload the new file, so new CVEs
   reach instances without a new release or a code change.
+- **Two jobs each:** the scanning job can only read and hands the file over
+  as an artifact; the uploading job may write to releases and does nothing
+  else.
 - **Scanners:** Trivy on the whole image (base image packages and the Go
   binary, every severity, with or without a fix) and govulncheck on the
   binary taken from the image (only code that the binary calls). A
@@ -266,7 +281,8 @@ above). Pull requests, forks and runs started by hand publish nothing.
    a newer one. CI runs on `main` also finish in push order, so an older
    push never replaces a newer `edge`.
 3. Otherwise it builds the image for both platforms with SBOM and
-   provenance, pushes it by digest and signs it with cosign.
+   provenance, without a build cache, pushes it by digest and signs it with
+   cosign.
 4. Only then does it point `edge` at the signed digest.
 
 The images carry the OCI labels `org.opencontainers.image.revision` (the

@@ -2,16 +2,24 @@ name: Release
 
 # Läuft nur für Versions-Tags (vX.Y.Z). Ein Tag zu setzen ist die Entscheidung,
 # eine Version zu veröffentlichen; kein Workflow setzt Tags (docs/releases.md).
-#   1. dieselben Prüfungen wie CI (Go und JavaScript);
-#   2. Trivy-Gate auf Image und Dockerfile (scripts/check.sh image), dann
-#      Image X.Y.Z, X.Y und latest (latest und X.Y nicht für Vorabversionen
+#   1. Abbruch, wenn es das Image der Version schon gibt: eine Version wird
+#      genau einmal veröffentlicht;
+#   2. dieselben Prüfungen wie CI (Go und JavaScript) und das Trivy-Gate auf
+#      Image und Dockerfile (scripts/check.sh image);
+#   3. Image X.Y.Z, X.Y und latest (latest und X.Y nicht für Vorabversionen
 #      wie v0.1.0-rc.1), mit SBOM, Provenance und cosign-Signatur;
-#   3. GitHub-Release mit Notizen aus Tag-Nachricht, Meilenstein, generierten
+#   4. GitHub-Release mit Notizen aus Tag-Nachricht, Meilenstein, generierten
 #      Notizen (.github/release.yml) und Commit-Liste; danach wird der
-#      Meilenstein geschlossen (nicht bei Vorabversionen).
-#   4. vulnerabilities.json am Release: Funde von Trivy (Image samt Basis und
+#      Meilenstein geschlossen (nicht bei Vorabversionen);
+#   5. vulnerabilities.json am Release: Funde von Trivy (Image samt Basis und
 #      Go-Binary) und govulncheck im veröffentlichten Image; security.yml
 #      erneuert die Datei wöchentlich (docs/releases.md).
+#
+# Rechte: Jobs, die Prüfwerkzeuge starten oder Dateien zusammenstellen (scan,
+# notes, report), dürfen nur lesen. Schreiben dürfen nur drei Jobs: image
+# (Registry, Signatur), release (Release, Meilenstein) und vulnerabilities
+# (Anhang am Release). Die beiden letzten sind klein und bekommen, was sie
+# veröffentlichen, als Artefakt aus einem lesenden Job.
 on:
   push:
     tags: ["v*"]
@@ -19,14 +27,50 @@ on:
 permissions:
   contents: read
 
+# Je Tag läuft nur ein Lauf zur selben Zeit. Ein zweiter wartet und endet dann
+# im Job guard, weil das Image der Version inzwischen existiert.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   IMAGE: ghcr.io/domainhaven/domainhaven
 
 jobs:
+  guard:
+    name: Version not published yet
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Ein Lauf, der nach dem Push des Images scheitert, wird über "Re-run
+      # failed jobs" fortgesetzt: dieser Job läuft dann nicht noch einmal.
+      - name: Stop if the image of this version exists
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=${TAG#v}
+          rc=0
+          .github/scripts/image-tag-exists.sh "$IMAGE" "$version" || rc=$?
+          case $rc in
+            1) echo "$IMAGE:$version is not published yet." ;;
+            0)
+              echo "::error::$IMAGE:$version exists already. A version is published once; release a new version instead."
+              exit 1
+              ;;
+            *)
+              echo "::error::Could not find out whether $IMAGE:$version exists."
+              exit 1
+              ;;
+          esac
+
   test:
     name: Format, vet, test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: guard
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +90,7 @@ jobs:
     name: JavaScript tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    needs: guard
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,31 +105,66 @@ jobs:
           --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
           'web/tests/*.test.mjs'
 
+  # Gate: nichts wird gepusht, solange das Image behebbare CRITICAL/HIGH-
+  # Schwachstellen hat oder das Dockerfile schwer fehlkonfiguriert ist. Der
+  # Job darf nur lesen und meldet sich nirgends an; Trivy bekommt das Image als
+  # Datei (scripts/check.sh). Dieselbe Prüfung lädt ci.yml für main als SARIF
+  # hoch, hier zählt nur das Ergebnis.
+  scan:
+    name: Trivy gate (image and Dockerfile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: guard
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: rev
+        name: Version and commit date
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo "version=${TAG#v}"
+            echo "date=$(git log -1 --format=%cI)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: domainhaven:release-scan
+          build-args: |
+            VERSION=${{ steps.rev.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ steps.rev.outputs.date }}
+      - name: Trivy (image and Dockerfile)
+        env:
+          CHECK_IMAGE: domainhaven:release-scan
+          CHECK_IMAGE_BUILT: "1"
+        run: scripts/check.sh image
+
   image:
     name: Build, push and sign image
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [test, js-test]
+    needs: [test, js-test, scan]
     outputs:
       version: ${{ steps.meta.outputs.version }}
       digest: ${{ steps.build.outputs.digest }}
     permissions:
       contents: read
-      packages: write
+      packages: write # Image nach GHCR pushen
       # Keyless-Signatur mit cosign über das OIDC-Token des Workflows
       id-token: write
-      security-events: write # SARIF des Trivy-Gates hochladen
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -100,31 +180,14 @@ jobs:
       - id: date
         name: Commit date
         run: echo "date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
-      # Gate: erst lokal bauen und mit Trivy prüfen; gepusht wird nichts mit
-      # behebbaren CRITICAL/HIGH-Schwachstellen im Image oder schwerer
-      # Fehlkonfiguration im Dockerfile
-      - name: Build for Trivy gate
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Anmeldung erst unmittelbar vor dem Push: davor läuft nichts mit den
+      # Zugangsdaten der Registry, danach nur Push und Signatur
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          context: .
-          load: true
-          push: false
-          tags: domainhaven:release-scan
-          build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
-            COMMIT=${{ github.sha }}
-            DATE=${{ steps.date.outputs.date }}
-      - name: Trivy gate (image and Dockerfile)
-        env:
-          CHECK_IMAGE: domainhaven:release-scan
-          CHECK_IMAGE_BUILT: "1"
-          CHECK_SARIF_DIR: ${{ runner.temp }}
-        run: scripts/check.sh image
-      - if: always()
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          sarif_file: ${{ runner.temp }}/trivy-image.sarif
-          category: trivy-image
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -140,48 +203,40 @@ jobs:
           # SBOM (SPDX) und Provenance als Attestierungen am Image
           sbom: true
           provenance: mode=max
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign image
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
-  release:
-    name: GitHub release
+  # Stellt die Release-Notizen zusammen und darf dabei nur lesen. Der Job
+  # release übernimmt die beiden Dateien als Artefakt.
+  notes:
+    name: Release notes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Erst wenn das Image veröffentlicht ist, verweisen die Notizen darauf
     needs: image
+    outputs:
+      milestone: ${{ steps.milestone.outputs.number }}
     permissions:
-      contents: write # Release anlegen
-      issues: write # Meilenstein schließen
+      contents: read
+      issues: read # Meilenstein und seine Issues
       pull-requests: read # Pull Requests des Meilensteins
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - name: Skip if the release exists
-        id: exists
-        run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG exists already."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.exists.outputs.skip != 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
 
       # checkout lässt den Tag ohne Annotation zurück; das Tag-Objekt nachladen
       - name: Fetch tag annotation
-        if: steps.exists.outputs.skip != 'true'
         run: git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
 
       - name: Find milestone
-        if: steps.exists.outputs.skip != 'true'
         id: milestone
         run: |
           number=$(gh api "repos/$GH_REPO/milestones?state=all&per_page=100" \
@@ -191,8 +246,7 @@ jobs:
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
-      - name: Create release
-        if: steps.exists.outputs.skip != 'true'
+      - name: Write notes
         env:
           MILESTONE: ${{ steps.milestone.outputs.number }}
         run: |
@@ -202,6 +256,7 @@ jobs:
           # shellcheck disable=SC2016 # jq-Ausdruck, keine Shell
           item='"- \(.title) (#\(.number))" + (if (.labels | length) > 0 then " `" + ([.labels[].name] | join("`, `")) + "`" else "" end)'
 
+          mkdir release-notes
           {
             if [ "$(git cat-file -t "$TAG")" = tag ]; then
               # Tag-Nachricht ohne erste Zeile ("DomainHaven v0.1.0") und ohne Signatur
@@ -241,7 +296,7 @@ jobs:
 
             echo "Container image: \`$IMAGE:${TAG#v}\`"
             echo
-          } > notes.md
+          } > release-notes/notes.md
 
           {
             range="$TAG"; label="all commits"
@@ -253,8 +308,49 @@ jobs:
             git log --no-merges --format='- %s (%h)' "$range"
             echo
             echo "</details>"
-          } > commits.md
+          } > release-notes/commits.md
 
+          cat release-notes/notes.md release-notes/commits.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: release-notes/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Klein gehalten, weil der Job schreiben darf: kein Checkout, nur gh mit den
+  # Notizen aus dem Job notes
+  release:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [image, notes]
+    permissions:
+      contents: write # Release anlegen
+      issues: write # Meilenstein schließen
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      MILESTONE: ${{ needs.notes.outputs.milestone }}
+    steps:
+      - name: Skip if the release exists
+        id: exists
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists already."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.exists.outputs.skip != 'true'
+        with:
+          name: release-notes
+
+      - name: Create release
+        if: steps.exists.outputs.skip != 'true'
+        run: |
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
 
@@ -270,9 +366,7 @@ jobs:
           cat body.md
 
       - name: Close milestone
-        if: steps.exists.outputs.skip != 'true' && steps.milestone.outputs.number != '' && !contains(github.ref_name, '-')
-        env:
-          MILESTONE: ${{ steps.milestone.outputs.number }}
+        if: steps.exists.outputs.skip != 'true' && needs.notes.outputs.milestone != '' && !contains(github.ref_name, '-')
         run: |
           open=$(gh api "repos/$GH_REPO/milestones/$MILESTONE" --jq .open_issues)
           if [ "$open" -gt 0 ]; then
@@ -281,31 +375,48 @@ jobs:
           gh api -X PATCH "repos/$GH_REPO/milestones/$MILESTONE" -f state=closed >/dev/null
           echo "Closed milestone $TAG."
 
-  vulnerabilities:
-    name: Attach vulnerabilities.json
+  # Scannt das veröffentlichte Image und schreibt vulnerabilities.json. Der
+  # Job darf nur lesen und meldet sich nicht an: das Image ist öffentlich.
+  report:
+    name: Scan the released image
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Erst wenn das Release existiert, gibt es etwas zum Anhängen
-    needs: [image, release]
-    permissions:
-      contents: write # Asset am Release hochladen
-      packages: read # Image aus GHCR holen
+    needs: image
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
       VERSION: ${{ needs.image.outputs.version }}
       DIGEST: ${{ needs.image.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Scan the released image
-        run: REPORT_IMAGE="$IMAGE@$DIGEST" REPORT_VERSION="$VERSION" scripts/check.sh report
+        run: >-
+          REPORT_IMAGE="$IMAGE@$DIGEST" REPORT_VERSION="$VERSION"
+          REPORT_OUT=vulnerabilities.json scripts/check.sh report
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vulnerabilities
+          path: vulnerabilities.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # Klein gehalten, weil der Job schreiben darf: lädt nur die Datei aus dem
+  # Job report hoch
+  vulnerabilities:
+    name: Attach vulnerabilities.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Erst wenn das Release existiert, gibt es etwas zum Anhängen
+    needs: [report, release]
+    permissions:
+      contents: write # Asset am Release hochladen
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vulnerabilities
       - name: Upload
-        run: gh release upload "$TAG" .vulnreport/vulnerabilities.json --clobber
+        run: gh release upload "$TAG" vulnerabilities.json --clobber
