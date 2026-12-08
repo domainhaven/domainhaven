@@ -156,10 +156,12 @@ same check sends published security advisories and the
 [known vulnerabilities](#known-vulnerabilities-vulnerabilitiesjson) of the
 running release to ntfy.
 
-Until `v0.1.0` is released, only `edge` is published. Tags from builds of
-`main` before this scheme (`nightly`, the full commit, `sha-<commit>` and an
-early `latest`) stay in the registry, but they are not updated any more; the
-first release moves `latest` to it.
+Until `v0.1.0` is released, only `edge` is published. The tags of builds
+of `main` before this scheme (`nightly`, the full commit and
+`sha-<commit>`) have been removed. The early `latest` stays as it is, with
+the commit tags of its build, until the first release moves `latest` to it.
+Builds without a tag stay in the registry and can still be pulled by
+digest.
 
 Before anything is pushed, the image and the `Dockerfile` are scanned with
 Trivy; a fixable critical or high vulnerability stops the release (see
@@ -306,7 +308,7 @@ above). Pull requests, forks and runs started by hand publish nothing.
 The images carry the OCI labels `org.opencontainers.image.revision` (the
 commit) and `org.opencontainers.image.version` (`edge`). The binary reports
 the version `edge`. CI sets no Git tag, creates no release and never moves
-`latest`. Nothing is deleted from the registry. Verify an edge image:
+`latest`. CI deletes nothing from the registry. Verify an edge image:
 
 ```sh
 cosign verify ghcr.io/domainhaven/domainhaven:edge \
