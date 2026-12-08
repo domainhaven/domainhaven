@@ -1874,7 +1874,8 @@ in push order and an older push cannot move `edge` after a newer one; the
 revision check in step 1 covers a re-run of an old run.
 
 There is no tag per commit. When `edge` moves on, the previous image stays
-in the registry and can still be pulled by its digest; nothing is deleted.
+in the registry and can still be pulled by its digest; the job deletes
+nothing.
 The job creates no Git tag and no release and never moves `latest`. See
 [Releases](releases.md#edge-image).
 
