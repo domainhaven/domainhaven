@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -488,6 +489,11 @@ func logStartup(w io.Writer, log *slog.Logger, cfg config.Config, build update.B
 			"use this only for local development or behind a reverse proxy that handles authentication",
 			"addr", addr, "env", config.EnvAuth+"="+string(config.AuthNone))
 	}
+	if all := cfg.TrustedProxiesForEveryAddress(); len(all) > 0 {
+		log.Warn("trusted proxies include every address: any client can choose the address the log shows for it with X-Forwarded-For",
+			"entries", prefixList(all), "env", config.EnvTrustedProxies,
+			"fix", "list only the addresses or networks of your reverse proxies in "+config.EnvTrustedProxies)
+	}
 	if cfg.Mode.Dev() {
 		log.Warn("DEV – do not run publicly; "+
 			"it allows http:// for ntfy, shows the version without sign-in, puts error details into responses and logs at debug by default",
@@ -566,7 +572,7 @@ func logEffectiveConfig(log *slog.Logger, cfg config.Config, accounts []model.Re
 		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT, "auth", string(cfg.Auth),
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat),
 		slog.Group("auth_secrets", "user", secretSource(getenv, envAuthUser), "password", secretSource(getenv, envAuthPassword)),
-		"base_url", cfg.BaseURL, "allowed_hosts", strings.Join(cfg.HostNames(), ","),
+		"base_url", cfg.BaseURL, "allowed_hosts", strings.Join(cfg.HostNames(), ","), "trusted_proxies", prefixList(cfg.TrustedProxies),
 		slog.Group("notify", "ntfy_url", cfg.Notify.NtfyURL, "topic_set", cfg.Notify.Enabled(), "priority", cfg.Notify.Priority,
 			"tags", strings.Join(cfg.Notify.Tags, ","), "days", fmt.Sprint(cfg.Notify.Days), "token", secretSource(getenv, config.EnvNtfyToken)))
 	for _, a := range accounts {
@@ -577,6 +583,15 @@ func logEffectiveConfig(log *slog.Logger, cfg config.Config, accounts []model.Re
 		log.Debug("effective account config", "account", a.ID, "adapter", a.Adapter, "endpoint", a.Endpoint,
 			"label", a.Label, "origin", string(a.Origin), slog.Group("secrets", secrets...))
 	}
+}
+
+// prefixList schreibt Netze für das Log, durch Komma getrennt.
+func prefixList(prefixes []netip.Prefix) string {
+	list := make([]string, len(prefixes))
+	for i, p := range prefixes {
+		list[i] = p.String()
+	}
+	return strings.Join(list, ",")
 }
 
 // secretSource sagt, ob die Referenz ref gesetzt ist und woher, in derselben
@@ -693,6 +708,9 @@ func serve(ctx context.Context, args []string, e env) error {
 		// Unter anderen Namen als diesen, einer IP-Adresse oder localhost
 		// antwortet der Server mit 421
 		AllowedHosts: a.cfg.HostNames(),
+		// Nur von diesen Gegenstellen nimmt das Log den Client aus
+		// X-Forwarded-For
+		TrustedProxies: a.cfg.TrustedProxies,
 		// In dev nennen Antworten mit 500 den Grund, in prod nur das Log
 		DetailedErrors: a.cfg.Mode.DetailedErrors(),
 	}

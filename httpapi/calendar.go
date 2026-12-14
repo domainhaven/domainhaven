@@ -83,8 +83,8 @@ func calendarFeed(c Calendar, auth Authenticator, guard *signInGuard, log *slog.
 		// Weder Token noch Wert ins Log, nur dass ein falsches kam. Ohne
 		// WWW-Authenticate, damit die Kalender-App nicht nach einem
 		// Passwort fragt, wo der Link selbst falsch ist.
-		guard.tokens.add("remote", logsafe.String(r.RemoteAddr),
-			"hint", "the calendar link was renewed; subscribe again with the link from the by-expiry list")
+		guard.tokens.add(clientArgs(r,
+			"hint", "the calendar link was renewed; subscribe again with the link from the by-expiry list")...)
 		http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
 	})
 }

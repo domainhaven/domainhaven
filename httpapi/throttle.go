@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"sync"
 	"time"
-
-	"github.com/domainhaven/domainhaven/logsafe"
 )
 
 const (
@@ -15,8 +13,11 @@ const (
 	SignInDelay = 300 * time.Millisecond
 	// MaxWaitingSignIns ist die Zahl der Anmeldungen mit falschen
 	// Zugangsdaten, die gleichzeitig auf ihre Antwort warten dürfen. Gezählt
-	// wird für die ganze Instanz und nicht je Gegenstelle: hinter einem
-	// Reverse Proxy kommen alle Anfragen von derselben Adresse.
+	// wird für die ganze Instanz und nicht je Client-Adresse, auch wenn
+	// DOMAINHAVEN_TRUSTED_PROXIES die Adresse hinter einem Reverse Proxy
+	// kennt: so begrenzt die Bremse die Versuche insgesamt, gleich von wie
+	// vielen Adressen sie kommen, braucht keinen Zustand je Adresse und
+	// hängt nicht davon ab, dass die Liste der Proxys stimmt.
 	MaxWaitingSignIns = 8
 	// signInRetryAfter steht als Retry-After (Sekunden) in der Antwort 429.
 	signInRetryAfter = "1"
@@ -102,8 +103,8 @@ func (g *signInGuard) check(auth Authenticator, r *http.Request) signIn {
 // tooMany beantwortet eine Anmeldung mit falschen Zugangsdaten, für die
 // kein Platz zum Warten frei war.
 func (g *signInGuard) tooMany(w http.ResponseWriter, r *http.Request) {
-	g.refused.add("remote", logsafe.String(r.RemoteAddr),
-		"hint", "too many sign-ins with wrong credentials are waiting for their answer; further ones get 429 until one of them is answered. The right credentials still work")
+	g.refused.add(clientArgs(r,
+		"hint", "too many sign-ins with wrong credentials are waiting for their answer; further ones get 429 until one of them is answered. The right credentials still work")...)
 	w.Header().Set("Retry-After", signInRetryAfter)
 	w.Header().Set("Cache-Control", "no-store")
 	http.Error(w, "Too Many Requests: too many failed sign-ins are waiting for their answer. Try again in a moment.", http.StatusTooManyRequests)

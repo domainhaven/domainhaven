@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -42,6 +43,12 @@ type Options struct {
 	// Basis-URL und DOMAINHAVEN_ALLOWED_HOSTS. Anfragen mit einem anderen
 	// Host-Header bekommen 421.
 	AllowedHosts []string
+	// TrustedProxies sind die Adressen und Netze der Reverse Proxys aus
+	// DOMAINHAVEN_TRUSTED_PROXIES. Kommt eine Anfrage von einem von ihnen,
+	// nennt das Log den Client aus X-Forwarded-For (siehe resolveClient);
+	// leer heißt immer die direkte Gegenstelle. Die Adresse steht nur im
+	// Log; Anmeldung und Obergrenzen zählen für die ganze Instanz.
+	TrustedProxies []netip.Prefix
 	// DetailedErrors lässt Antworten mit Status 500 den Grund nennen
 	// (DOMAINHAVEN_ENV=dev); sonst steht er nur im Log.
 	DetailedErrors bool
@@ -55,7 +62,8 @@ type Options struct {
 // mit falschen Zugangsdaten bekommen ihre Antwort nach SignInDelay, und
 // höchstens MaxWaitingSignIns warten gleichzeitig (signInGuard). Vor allem
 // außer /healthz steht die Obergrenze gleichzeitiger Anfragen
-// (MaxConcurrentRequests): jede weitere bekommt sofort 503.
+// (MaxConcurrentRequests): jede weitere bekommt sofort 503. Ganz außen
+// bestimmt clientAddress die Adresse des Clients, die das Log nennt.
 func NewHandler(o Options) (http.Handler, error) {
 	if o.Logger == nil {
 		return nil, errors.New("httpapi: store, auth, ui and logger are required")
@@ -114,7 +122,9 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 	// Basic Auth schickt der Browser auch bei Anfragen fremder Seiten mit; deshalb
 	// lehnt CrossOriginProtection POST von fremden Ursprüngen ab (CSRF)
 	mux.Handle("/", limit.handler(hosts.handler(requireAuth(o.Auth, guard, http.NewCrossOriginProtection().Handler(protected)))))
-	return accessLog(o.Logger, securityHeaders(errorDetails(o.DetailedErrors, mux))), nil
+	// Die Adresse des Clients steht vor dem Log fest, damit jede Zeile zu
+	// einer Anfrage dieselbe nennt
+	return clientAddress(o.TrustedProxies, accessLog(o.Logger, securityHeaders(errorDetails(o.DetailedErrors, mux)))), nil
 }
 
 // MaxConcurrentRequests ist die Zahl der Anfragen, die der Server
@@ -165,8 +175,8 @@ func (l *requestLimit) handler(next http.Handler) http.Handler {
 
 // refuse beantwortet eine Anfrage, für die kein Platz frei war.
 func (l *requestLimit) refuse(w http.ResponseWriter, r *http.Request) {
-	l.busy.add("remote", logsafe.String(r.RemoteAddr), "limit", cap(l.slots), "status", http.StatusServiceUnavailable,
-		"hint", "the server handles this many requests at the same time; further ones get 503 with Retry-After until one of them is answered. "+HealthPath+" is not counted")
+	l.busy.add(clientArgs(r, "limit", cap(l.slots), "status", http.StatusServiceUnavailable,
+		"hint", "the server handles this many requests at the same time; further ones get 503 with Retry-After until one of them is answered. "+HealthPath+" is not counted")...)
 	w.Header().Set("Retry-After", busyRetryAfter)
 	w.Header().Set("Cache-Control", "no-store")
 	http.Error(w, "Service Unavailable: the server is answering as many requests as it handles at the same time. Try again in a moment.", http.StatusServiceUnavailable)
@@ -200,7 +210,8 @@ func internalMessage(r *http.Request, msg string, err error) string {
 const HealthPath = "/healthz"
 
 // accessLog schreibt eine Zeile pro Anfrage: Methode, Pfad, Status, Bytes,
-// Dauer und Gegenstelle. Query, Header und Body nie, damit weder Zugangsdaten
+// Dauer und Client (remote, hinter einem vertrauten Proxy auch via, siehe
+// clientAddress). Query, Header und Body nie, damit weder Zugangsdaten
 // noch Parameter ins Log gelangen. /healthz steht nur auf DEBUG im Log,
 // sonst füllt der Health Check von Docker das Log.
 func accessLog(log *slog.Logger, next http.Handler) http.Handler {
@@ -222,8 +233,8 @@ func accessLog(log *slog.Logger, next http.Handler) http.Handler {
 			slog.Int("status", rec.statusCode()),
 			slog.Int64("bytes", rec.bytes),
 			slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
-			slog.String("remote", logsafe.String(r.RemoteAddr)),
 		}
+		attrs = append(attrs, clientOf(r).logAttrs()...)
 		if log.Enabled(r.Context(), slog.LevelDebug) {
 			attrs = append(attrs, requestDetails(r)...)
 		}

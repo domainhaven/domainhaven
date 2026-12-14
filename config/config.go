@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -42,6 +43,9 @@ const (
 	// Weitere Hostnamen, unter denen die Instanz erreichbar ist, durch Komma
 	// getrennt (siehe Config.HostNames)
 	EnvAllowedHosts = EnvPrefix + "ALLOWED_HOSTS"
+	// Adressen und Netze der Reverse Proxys, deren X-Forwarded-For der
+	// Server glaubt, durch Komma getrennt (siehe ParseTrustedProxies)
+	EnvTrustedProxies = EnvPrefix + "TRUSTED_PROXIES"
 	// Benachrichtigungen über ntfy; das Token auch mit _FILE
 	EnvNtfyURL      = EnvPrefix + "NTFY_URL"
 	EnvNtfyTopic    = EnvPrefix + "NTFY_TOPIC"
@@ -57,7 +61,7 @@ const (
 // der Oberfläche darf sie nicht als Secret nennen, sonst ginge etwa das
 // Passwort der Oberfläche an einen Registrar.
 var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvMode, EnvAuthUser, EnvAuthPassword,
-	EnvBaseURL, EnvAllowedHosts, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck}
+	EnvBaseURL, EnvAllowedHosts, EnvTrustedProxies, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck}
 
 // SecretEnv sind die Variablen der Instanz, die ein Geheimnis tragen. Nur
 // sie gibt es auch mit der Endung _FILE.
@@ -135,7 +139,12 @@ type Config struct {
 	// AllowedHosts sind die Hostnamen aus DOMAINHAVEN_ALLOWED_HOSTS, klein
 	// geschrieben und ohne Port (siehe HostNames)
 	AllowedHosts []string
-	Notify       Notify
+	// TrustedProxies sind die Adressen und Netze aus
+	// DOMAINHAVEN_TRUSTED_PROXIES (siehe ParseTrustedProxies). Nur bei
+	// Anfragen von ihnen nimmt der Server die Adresse des Clients aus
+	// X-Forwarded-For; leer heißt bei keiner.
+	TrustedProxies []netip.Prefix
+	Notify         Notify
 	// UpdateCheck fragt einmal am Tag bei GitHub nach einer neueren Version
 	// (Default); nur Release-Builds fragen
 	UpdateCheck bool
@@ -279,6 +288,11 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 	// Nur aus der Umgebung: die Liste gehört zur Art, wie die Instanz
 	// betrieben wird (Proxy, Netz), nicht zu den Daten
 	cfg.AllowedHosts, err = ParseAllowedHosts(getenv(EnvAllowedHosts))
+	errs = append(errs, err)
+	// Nur aus der Umgebung, aus demselben Grund wie die Anmeldung: wer in
+	// das Datenverzeichnis schreiben kann, soll nicht bestimmen, welcher
+	// Gegenstelle der Server die Adresse des Clients glaubt
+	cfg.TrustedProxies, err = ParseTrustedProxies(getenv(EnvTrustedProxies))
 
 	errs = append(errs, err, loadNotify(&cfg, f, getenv), cfg.Validate())
 	return cfg, errors.Join(errs...)
@@ -313,6 +327,76 @@ func ParseAllowedHosts(s string) ([]string, error) {
 		}
 	}
 	return hosts, errors.Join(errs...)
+}
+
+// errNotAProxy beschreibt einen Eintrag von DOMAINHAVEN_TRUSTED_PROXIES,
+// der weder Adresse noch Netz ist.
+var errNotAProxy = errors.New("must be an IP address or a network in CIDR notation, without port or brackets, " +
+	"for example 192.0.2.10, 2001:db8::10 or 172.18.0.0/16")
+
+// ParseTrustedProxies liest eine Liste von Adressen und Netzen wie
+// "172.18.0.0/16, 2001:db8::10", durch Komma getrennt. Eine Adresse steht
+// für sich allein (/32 oder /128). Eine IPv4-Adresse in IPv6-Schreibweise
+// (::ffff:192.0.2.10, als Netz ab /96) zählt als IPv4-Adresse, so wie der
+// Server auch die Adressen der Anfragen vergleicht. Ports, Klammern, Zonen
+// und Netze mit gesetzten Bits hinter der Präfixlänge (192.0.2.7/24) sind
+// Fehler: ein Tippfehler soll nicht still einem anderen Netz vertrauen.
+// Doppelte fallen weg. Alle ungültigen Einträge werden gemeinsam gemeldet.
+func ParseTrustedProxies(s string) ([]netip.Prefix, error) {
+	var prefixes []netip.Prefix
+	var errs []error
+	for entry := range strings.SplitSeq(s, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		p, err := parseTrustedProxy(entry)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %q %w", EnvTrustedProxies, entry, err))
+			continue
+		}
+		if !slices.Contains(prefixes, p) {
+			prefixes = append(prefixes, p)
+		}
+	}
+	return prefixes, errors.Join(errs...)
+}
+
+// parseTrustedProxy liest einen Eintrag ohne Leerzeichen.
+func parseTrustedProxy(entry string) (netip.Prefix, error) {
+	if !strings.Contains(entry, "/") {
+		addr, err := netip.ParseAddr(entry)
+		if err != nil || addr.Zone() != "" {
+			return netip.Prefix{}, errNotAProxy
+		}
+		addr = addr.Unmap()
+		return netip.PrefixFrom(addr, addr.BitLen()), nil
+	}
+	p, err := netip.ParsePrefix(entry)
+	if err != nil {
+		return netip.Prefix{}, errNotAProxy
+	}
+	if p.Masked() != p {
+		return netip.Prefix{}, fmt.Errorf("has bits set after the prefix length; write %s for the network, or the address without /%d", p.Masked(), p.Bits())
+	}
+	if p.Addr().Is4In6() && p.Bits() >= 96 {
+		p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+	}
+	return p, nil
+}
+
+// TrustedProxiesForEveryAddress sind die Einträge von TrustedProxies, die
+// alle Adressen einer Familie umfassen (0.0.0.0/0, ::/0). Mit ihnen kann
+// jeder Client die Adresse, die das Log für ihn nennt, über X-Forwarded-For
+// selbst wählen.
+func (c Config) TrustedProxiesForEveryAddress() []netip.Prefix {
+	var all []netip.Prefix
+	for _, p := range c.TrustedProxies {
+		if p.Bits() == 0 {
+			all = append(all, p)
+		}
+	}
+	return all
 }
 
 // HostNames sind die Hostnamen, unter denen der Server Anfragen annimmt,
