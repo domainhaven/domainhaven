@@ -110,7 +110,9 @@ machines. Publishing the port directly, on the internet or on a network you
 do not control, is not a supported setup. Tell DomainHaven the address your
 browser opens, for example
 `-e DOMAINHAVEN_BASE_URL=https://domains.example.org`: it answers only under
-its own host names (see [Host names](#host-names)).
+its own host names (see [Host names](#host-names)). To log the address of
+the client rather than the proxy's, see
+[Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy).
 
 ## Run with Docker Compose
 
@@ -157,7 +159,9 @@ Behind a reverse proxy, also set `DOMAINHAVEN_BASE_URL` in `.env` to the
 address your browser opens, for example
 `DOMAINHAVEN_BASE_URL=https://domains.example.org`, and, if the proxy sends
 another name to the container, `DOMAINHAVEN_ALLOWED_HOSTS` (see
-[Host names](#host-names)).
+[Host names](#host-names)). To see the address of the client in the log
+instead of the proxy's, list the proxy in `DOMAINHAVEN_TRUSTED_PROXIES` (see
+[Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy)).
 
 ### Verify an image
 
@@ -220,7 +224,8 @@ warnings, such as a failed account sync, a rejected sign-in or calendar key,
 a request under a [host name](#host-names) that is not allowed, a request
 refused because [too many came at the same time](#concurrent-requests),
 `DOMAINHAVEN_AUTH=none`, incomplete credentials, a variable whose name
-DomainHaven does not know and a build without a version number that has
+DomainHaven does not know, [trusted proxies](#client-address-behind-a-reverse-proxy)
+that include every address and a build without a version number that has
 grown old. With notifications on, the line `notifications on` with the
 ntfy server is written at every log level as well.
 
@@ -270,7 +275,11 @@ events:
   the key of the [calendar link](#calendar-subscription); a wrong key gives
   `calendar token rejected` at `WARN` with the remote address. `/healthz`,
   which the container health check calls every 30 seconds, appears only at
-  `debug`. Behind a reverse proxy the remote address is the proxy's.
+  `debug`. Behind a reverse proxy the remote address is the proxy's, unless
+  the proxy is listed in `DOMAINHAVEN_TRUSTED_PROXIES`: then `remote` is the
+  client from `X-Forwarded-For` and `via` the proxy, in this line and in the
+  warnings below (see
+  [Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy)).
 - **Sign-in:** `authentication failed` at `WARN` with the remote address
   and the path, never the user name or the password, and `sign-in refused`
   when a failed sign-in got `429` instead of waiting (see
@@ -373,6 +382,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`; at least twelve characters unless `DOMAINHAVEN_ENV=dev`) |
 | `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)); its host is one of the [host names](#host-names) the instance answers under |
 | `DOMAINHAVEN_ALLOWED_HOSTS` | – | More host names the instance answers under, comma-separated, without scheme, port or path (see [Host names](#host-names)) |
+| `DOMAINHAVEN_TRUSTED_PROXIES` | – | IP addresses and networks (CIDR) of your reverse proxies, comma-separated; only for requests from them does the log take the client address from `X-Forwarded-For` (see [Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy)) |
 | `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; ntfy is off until it is set, the notices in the UI are always on |
 | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh` | ntfy server; `http://` only with `DOMAINHAVEN_ENV=dev` |
 | `DOMAINHAVEN_NTFY_TOKEN` | – | ntfy access token (secret) |
@@ -475,6 +485,67 @@ If the instance is reachable under more than one name, list the others in
 name has to be accepted as well. `DOMAINHAVEN_ALLOWED_HOSTS` is read from
 the environment only, and an entry that is not a host name stops the start
 with an error.
+
+### Client address behind a reverse proxy
+
+The log names the address a request came from in `remote` (see
+[Logs](#logs)). Behind a reverse proxy, that is the address of the proxy.
+To log the address of the client instead, list your proxies in
+`DOMAINHAVEN_TRUSTED_PROXIES`: IP addresses and networks in CIDR notation,
+comma-separated, for example
+`DOMAINHAVEN_TRUSTED_PROXIES=172.18.0.0/16,2001:db8::10`.
+
+For a request from a listed address, DomainHaven reads `X-Forwarded-For`
+from right to left, across all such headers, and takes the first address
+that is not in the list. Every proxy appends the address it got the request
+from, so this is the client as your outermost proxy saw it; whatever stands
+further left may come from the client itself and is not used. The log line
+then shows the client in `remote` and the proxy in `via`:
+
+```text
+level=WARN msg="authentication failed" remote=198.51.100.7 via=172.18.0.2:40112 path=/api/domains
+```
+
+For a request from any other address the header is ignored, so a client
+cannot choose the address the log shows for it. The log also names the
+proxy, as without the setting, when the header is missing, when every
+address in it is listed, or when an entry that is not an IP address comes
+before the client. Entries may carry a port, IPv6 addresses may stand in
+brackets, and an IPv4 address in IPv6 notation (`::ffff:192.0.2.10`) counts
+as the IPv4 address, in the list and in the header. Only `X-Forwarded-For`
+is read, not `Forwarded`.
+
+To find the address to list, leave the variable empty, set
+`DOMAINHAVEN_LOG_LEVEL=info`, open the UI through the proxy and look at
+`remote` in the `http request` lines: that is your proxy as DomainHaven
+sees it. A proxy that reaches the container through a port published on the
+host usually appears with the gateway address of the Docker network. In a
+Docker network, list the network rather than a single container address,
+which can change when a container is recreated;
+`docker network inspect <network>` shows the subnet.
+
+With two proxies in a row, for example TLS on the host in front of a proxy
+in the Docker network, list both, or a network that holds both. DomainHaven
+then gets `X-Forwarded-For: 198.51.100.7, 172.18.0.1` from `172.18.0.2`:
+the client, then the host as the gateway of the network. With
+`DOMAINHAVEN_TRUSTED_PROXIES=172.18.0.0/16` the log shows
+`remote=198.51.100.7 via=172.18.0.2:…`. Each proxy in the chain has to pass
+on the header it got from the one in front: Traefik does this for the
+addresses in `forwardedHeaders.trustedIPs` of the entry point, Caddy for
+those in `trusted_proxies`, and nginx with
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+
+List only your own proxies. `0.0.0.0/0` or `::/0` trusts every address, so
+any client could choose the address the log shows for it; `serve` warns
+about that at every start. The address appears in the log only: the delay
+for wrong credentials and the limit of
+[concurrent requests](#concurrent-requests) count for the whole instance
+either way (see [Authentication](#authentication)).
+`DOMAINHAVEN_TRUSTED_PROXIES` is read from the environment only. An entry
+that is neither an address nor a network, such as a host name or an address
+with a port, stops the start with an error that names it, and so does a
+network with bits set after the prefix length, such as `192.0.2.7/24`, so
+that a typo does not trust a different network.
 
 ### Concurrent requests
 

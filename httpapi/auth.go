@@ -94,7 +94,7 @@ func requireAuth(auth Authenticator, guard *signInGuard, next http.Handler) http
 			return
 		case signInFailed:
 			// Den Benutzernamen nicht loggen: dort landen manchmal versehentlich Passwörter
-			guard.failed.add("remote", logsafe.String(r.RemoteAddr), "path", logsafe.String(r.URL.Path))
+			guard.failed.add(clientArgs(r, "path", logsafe.String(r.URL.Path))...)
 		case noCredentials:
 			// Der Browser fragt nach der Antwort unten nach den Zugangsdaten
 		}

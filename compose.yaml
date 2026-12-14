@@ -36,6 +36,11 @@ services:
       # Weitere Hostnamen, durch Komma getrennt, etwa der Name dieses Dienstes,
       # wenn der Proxy ihn als Host schickt (nginx ohne proxy_set_header Host)
       DOMAINHAVEN_ALLOWED_HOSTS: ${DOMAINHAVEN_ALLOWED_HOSTS:-}
+      # IP-Adressen und Netze (CIDR) der Reverse Proxys, durch Komma getrennt.
+      # Nur bei Anfragen von ihnen nennt das Log den Client aus
+      # X-Forwarded-For statt des Proxys; leer heißt immer die Gegenstelle
+      # (siehe README.md, Client address behind a reverse proxy)
+      DOMAINHAVEN_TRUSTED_PROXIES: ${DOMAINHAVEN_TRUSTED_PROXIES:-}
       # Token für ein geschütztes Topic als Docker Secret, wie die Anmeldung:
       # DOMAINHAVEN_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
     secrets:

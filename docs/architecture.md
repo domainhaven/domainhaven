@@ -942,7 +942,7 @@ their own.
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
 | `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
-| `httpapi/` | Routes, Basic Auth middleware, the host check, the limit of concurrent requests, security headers |
+| `httpapi/` | Routes, Basic Auth middleware, the host check, the limit of concurrent requests, the client address for the log, security headers |
 | `audit/` | Audit emitter interface; default implementation uses `slog` |
 | `logsafe/` | Neutralises line breaks and control characters in external values before they are logged |
 | `update/` | Build information of the binary (version, commit, date), the age of a build without a version number, a SemVer comparator and the daily check for a newer release on GitHub |
@@ -1218,8 +1218,11 @@ for `SignInDelay` (300 ms) and only then gets its `401`; if the client
 closes the connection, the place is free at once. While all places are
 taken, a further request with wrong credentials gets
 `429 Too Many Requests` with `Retry-After: 1` without waiting. The places
-are counted for the whole instance and not per remote address: behind a
-reverse proxy every request comes from the proxy. Nothing is locked and
+are counted for the whole instance and not per client address, also when
+`DOMAINHAVEN_TRUSTED_PROXIES` names the client behind a reverse proxy: so
+the guard bounds the attempts in total however many addresses they come
+from, needs no state per address and does not depend on the list of
+proxies being right. Nothing is locked and
 there is no state beyond the waiting requests: the right credentials work at
 any time. Requests without credentials get their `401` at once and take no
 place; `/healthz` and the calendar feed with a valid key do not pass the
@@ -1260,6 +1263,52 @@ while it waits, which is why at most eight of them wait. `/healthz` is not
 counted, so the health check of the container answers under load. The
 first refused request writes one `WARN` line, further ones are counted and
 written as one line per minute, like failed sign-ins.
+
+The address a log line names for a request is worked out once, by
+`httpapi.clientAddress` (`httpapi/clientaddr.go`), the outermost handler,
+and kept in the request context; the access log and the warnings of the
+limit, the sign-in guard and the calendar feed read it from there.
+`r.RemoteAddr` and the headers stay as they are. Without
+`DOMAINHAVEN_TRUSTED_PROXIES` (`httpapi.Options.TrustedProxies`) the
+handler is left out and every line names `r.RemoteAddr`, the TCP peer with
+its port. With the list, `resolveClient` decides:
+
+- If the peer is not in the list, `X-Forwarded-For` is ignored, since any
+  client can send it.
+- Otherwise it reads the entries of all `X-Forwarded-For` headers from
+  right to left, header after header, because each proxy appends the
+  address it got the request from. The first entry that is not in the list
+  is the client: `remote` is that address without port and `via` is
+  `r.RemoteAddr`. Entries further left may come from the client and are
+  never looked at.
+- Empty entries are skipped, as for any header list (RFC 9110).
+- An entry that is not an IP address stops the search before the client is
+  found: left of it, the client could have chosen the address. The line
+  then names the peer, the same as when the header is missing or every
+  entry is in the list.
+- An entry may carry a port (`192.0.2.10:51234`, `[2001:db8::7]:443`), an
+  IPv6 address may stand in brackets, a zone is dropped, and an IPv4
+  address in IPv6 notation is compared and logged as the IPv4 address
+  (`netip.Addr.Unmap`), the peer included. `config.ParseTrustedProxies`
+  treats the list the same way.
+- `Forwarded` (RFC 7239) is not read.
+
+Only parsed addresses (`netip.Addr.String`) reach the log, never the raw
+header; `via` and the peer without a list pass through `logsafe.String` as
+before. The address is used for the log only; the sign-in guard and the
+limit of concurrent requests count for the whole instance.
+
+`config.ParseTrustedProxies` reads the list from the environment only, so
+whoever can write to the data volume cannot make the server trust another
+address through `config.json`. Entries are IP addresses (a single address
+counts as `/32` or `/128`) and networks in CIDR notation. A host name, a
+port, brackets, a zone or a network with bits set after the prefix length
+(`192.0.2.7/24`, where `192.0.2.0/24` or `192.0.2.7` was meant) is an
+error at start that names the entry; all invalid entries are reported
+together. An entry that covers every address of a family (`0.0.0.0/0`,
+`::/0`, also `::ffff:0:0/96`) lets any client choose its address in the
+log; `serve` accepts it and logs a warning at every start
+(`config.Config.TrustedProxiesForEveryAddress`).
 
 `DOMAINHAVEN_AUTH=none` replaces Basic Auth with `httpapi.NoAuth`, which lets
 every request through. It is meant for local development with the port on
@@ -1359,6 +1408,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
 | `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications. Its host is one of the names the server answers under (see [HTTP API](#http-api)) |
 | – | `DOMAINHAVEN_ALLOWED_HOSTS` | none; more host names the server answers under, comma-separated, without scheme, port or path. Environment only; an invalid entry is an error at start |
+| – | `DOMAINHAVEN_TRUSTED_PROXIES` | none; IP addresses and CIDR networks of the reverse proxies whose `X-Forwarded-For` names the client in the log, comma-separated (see [HTTP API](#http-api)). Environment only; an invalid entry is an error at start, an entry for every address a warning |
 | `ntfy_topic` | `DOMAINHAVEN_NTFY_TOPIC` | none; notifications are off without it |
 | `ntfy_url` | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh`; HTTPS only, `http://` also with `DOMAINHAVEN_ENV=dev` |
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
@@ -1584,6 +1634,11 @@ interface keeps the door open for it.
   the host of `DOMAINHAVEN_BASE_URL` and the names in
   `DOMAINHAVEN_ALLOWED_HOSTS`; other `Host` headers get `421` before the
   sign-in, with and without authentication (see [HTTP API](#http-api)).
+- **Client address.** `X-Forwarded-For` counts only for a request from an
+  address in `DOMAINHAVEN_TRUSTED_PROXIES`, and only up to the first entry
+  that is not a listed proxy, so a client cannot choose the address the log
+  shows for it. Without the list the log names the TCP peer; the address
+  serves the log only (see [HTTP API](#http-api)).
 - **Cross-origin requests.** `POST` requests from foreign origins are
   refused, so another site cannot start a sync with the browser's stored
   sign-in.
@@ -1642,7 +1697,8 @@ format the banner is left out, so every line stays one JSON object. `sync`,
 
 `notifications on` is written the same way, so the log names the ntfy
 server at every level. The warnings of the start (an unknown variable, a
-short topic on the public server, an old build, sign-in off) are `WARN`
+short topic on the public server, an old build, sign-in off, trusted
+proxies for every address) are `WARN`
 and therefore in the log at the `prod` default too.
 
 | Event | Level | Message and fields |
@@ -1651,11 +1707,12 @@ and therefore in the log at the `prod` default too.
 | Detected accounts | `INFO`, `WARN` | `account detected from environment` (`account`, `adapter`, `variables`: names only); `incomplete credentials` (`missing`) and `variable not recognised` (`variable`, `similar`: the nearest name that would have been detected) at `WARN`; `detected credentials ignored; config.json takes precedence` (`config_account`, `reason`). Logged by `serve` and `sync` |
 | Unknown variables | `WARN` | `unknown variable; it has no effect, check the name`: `variable`, `similar` (the nearest known setting), `known`; one line per set variable with the prefix `DOMAINHAVEN_` that nothing reads, names only, never the value (see [Detected accounts](#detected-accounts)) |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
+| Trusted proxies | `WARN` | `trusted proxies include every address: any client can choose the address the log shows for it with X-Forwarded-For`: `entries`, `env`, `fix`; at every start while `DOMAINHAVEN_TRUSTED_PROXIES` holds `0.0.0.0/0` or `::/0` |
 | Old build | `WARN` | `this build has no version number and is old; it does not check for updates or security notices`: `version`, `commit_date`, `age_days`, `fix`; once, at start or when a running `edge` or `dev` build gets older than 30 days (see [Version and update check](#version-and-update-check)) |
 | Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |
 | Sync errors | `WARN`, `ERROR` | `account sync failed` (`err`, `hint`), `sync failed` when `domains.json` or the pages could not be written, `sync stopped` at shutdown |
 | Notifications | `INFO`, `WARN`, `ERROR` | At start `notifications on` (`channel`, `server`, `days`, `token` and `links` as booleans; never the topic), always written like `starting`, or `notifications off`. `the ntfy topic is short for the public server ...` at `WARN` (`server`, `min_length`, `fix`) for a topic of fewer than 16 characters on the default server without a token. After a sync `expiry reminder sent` (`domain`, `days_left`), `expiry reminders sent` (`domains`, `summary`), `sync failure notification sent`, `sync recovery notification sent` (`account`); the same with `not sent` at `WARN` with `err`; `notifications skipped` and `notification state not saved` at `ERROR` |
-| HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`; `/healthz` only at `DEBUG` |
+| HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`, and `via` when `remote` comes from `X-Forwarded-For` (see below); `/healthz` only at `DEBUG` |
 | Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
 | Busy | `WARN` | `request refused: too many requests at the same time`: `remote`, `limit`, `status`, `hint`; for a request above the limit of 32 at the same time, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a failed sign-in that got `429` instead of waiting. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
@@ -1686,8 +1743,12 @@ records requests refused by the limit of concurrent requests (`503`), the
 host check (`421`), the sign-in (`401`) or
 the cross-origin check (`403`). It logs `r.URL.Path` only: no query string, no headers (so no
 `Authorization`) and no body. `/healthz` is logged at `DEBUG`, because the
-container health check calls it every 30 seconds. `remote` is the TCP peer;
-`X-Forwarded-For` is not trusted and not logged.
+container health check calls it every 30 seconds. `remote` is the TCP peer
+with its port. For a request from an address in
+`DOMAINHAVEN_TRUSTED_PROXIES` whose `X-Forwarded-For` names a client,
+`remote` is that client without port and `via` the TCP peer; this holds for
+every line with `remote` (busy, failed sign-in, `sign-in refused`, calendar
+key). The header itself is never logged (see [HTTP API](#http-api)).
 
 `audit.Slog` decides by `audit.Event.Routine` how a line is written. Sync
 runs and look-ups set it and go through the logger, so they follow the
@@ -1751,7 +1812,9 @@ and the port bound to `127.0.0.1`. The sign-in comes from Docker secrets
 image tag comes from `.env` (see [`.env.example`](../.env.example), which
 holds placeholders only). Neither file contains a secret.
 It sets `DOMAINHAVEN_ENV: prod` explicitly, the default, so a copied
-`compose.yaml` documents the environment it runs in.
+`compose.yaml` documents the environment it runs in. The settings for a
+reverse proxy (`DOMAINHAVEN_BASE_URL`, `DOMAINHAVEN_ALLOWED_HOSTS`,
+`DOMAINHAVEN_TRUSTED_PROXIES`) come from `.env` and are empty by default.
 
 `pids_limit` is 128. It counts threads, not only processes: the server
 handles at most 32 requests at the same time, and the Go runtime needs a
