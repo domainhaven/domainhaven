@@ -21,6 +21,7 @@ func statsPage(ds model.Dataset, now time.Time) []byte {
 	writeCommand(&b, msg.StatsTitle, "domainhaven stats", now)
 	if s.Total == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-summary\">"+msg.NoDomains+"</p>\n", PageAddDomain)
+		writeWidget(&b)
 		return b.Bytes()
 	}
 	writeStatsSummary(&b, s)
@@ -42,7 +43,21 @@ func statsPage(ds model.Dataset, now time.Time) []byte {
 	writeProtection(&b, s)
 	writeRegistered(&b, s)
 	writePerDomain(&b, s, ds, now)
+	writeWidget(&b)
 	return b.Bytes()
+}
+
+// WidgetID ist die Sprungmarke des Abschnitts mit dem Schlüssel für
+// Dashboards.
+const WidgetID = "widget"
+
+// writeWidget schreibt den Abschnitt mit dem Schlüssel für Dashboards. Den
+// Schlüssel selbst holt keys.js über die API, damit er nicht in den
+// erzeugten Seiten im Datenverzeichnis steht; die Texte kommen als JSON.
+func writeWidget(b *bytes.Buffer) {
+	fmt.Fprintf(b, "\n<h2 class=\"dh-label\" id=\"%s\">%s</h2>\n\n", WidgetID, msg.SectionWidget)
+	fmt.Fprintf(b, "<p class=\"dh-lead\">%s</p>\n\n", msg.WidgetLead)
+	fmt.Fprintf(b, "<div class=\"dh-keylink\" data-dh-summary-key=\"%s\"></div>\n", Text(string(mustJSON(msg.SummaryKey))))
 }
 
 // Ein Satz: nur die Zahlen, die Handlung brauchen, sind hervorgehoben.

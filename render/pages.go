@@ -147,17 +147,22 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 }
 
 // writeCalendar schreibt den Abschnitt mit dem Link zum Kalender-Abo. Den
-// Link selbst holt calendar.js über die API, damit er nicht in den
+// Link selbst holt keys.js über die API, damit er nicht in den
 // erzeugten Seiten im Datenverzeichnis steht; die Texte kommen als JSON.
 func writeCalendar(b *bytes.Buffer) {
-	texts, err := json.Marshal(msg.Calendar)
+	fmt.Fprintf(b, "\n<h2 class=\"dh-label\" id=\"calendar\">%s</h2>\n\n", msg.SectionCalendar)
+	fmt.Fprintf(b, "<p class=\"dh-lead\">%s</p>\n\n", msg.CalendarLead)
+	fmt.Fprintf(b, "<div class=\"dh-keylink\" data-dh-calendar=\"%s\"></div>\n", Text(string(mustJSON(msg.Calendar))))
+}
+
+// mustJSON kodiert feste Texte für ein data-Attribut.
+func mustJSON(v keyLinkUI) []byte {
+	data, err := json.Marshal(v)
 	if err != nil {
 		// Feste Strings; Marshal kann hier nicht scheitern
 		panic(err)
 	}
-	fmt.Fprintf(b, "\n<h2 class=\"dh-label\" id=\"calendar\">%s</h2>\n\n", msg.SectionCalendar)
-	fmt.Fprintf(b, "<p class=\"dh-lead\">%s</p>\n\n", msg.CalendarLead)
-	fmt.Fprintf(b, "<div class=\"dh-calendar\" data-dh-calendar=\"%s\"></div>\n", Text(string(texts)))
+	return data
 }
 
 func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte {

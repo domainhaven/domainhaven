@@ -237,7 +237,8 @@ writes one line with `audit=true`, at every log level, also `warn` and
   (`account.add`, `account.update`, `account.remove`),
 - a domain added, archived or restored (`domain.add`, `domain.archive`,
   `domain.restore`),
-- a new calendar link (`calendar.link_renewed`).
+- a new calendar link (`calendar.link_renewed`),
+- a new [dashboard key](#homepage-dashboard) (`summary.key_renewed`).
 
 The line carries `action`, `outcome` and the account or the domain, never a
 secret. A change that worked is written as `INFO`, one that was refused or
@@ -272,8 +273,10 @@ events:
 - **HTTP:** one `http request` line per request with method, path, status,
   bytes, duration in milliseconds and the remote address. The query string,
   headers, credentials and request bodies are never logged, so neither is
-  the key of the [calendar link](#calendar-subscription); a wrong key gives
-  `calendar token rejected` at `WARN` with the remote address. `/healthz`,
+  the key of the [calendar link](#calendar-subscription) or the
+  [dashboard key](#homepage-dashboard); a wrong key gives
+  `calendar token rejected` or `summary key rejected` at `WARN` with the
+  remote address. `/healthz`,
   which the container health check calls every 30 seconds, appears only at
   `debug`. Behind a reverse proxy the remote address is the proxy's, unless
   the proxy is listed in `DOMAINHAVEN_TRUSTED_PROXIES`: then `remote` is the
@@ -283,8 +286,9 @@ events:
 - **Sign-in:** `authentication failed` at `WARN` with the remote address
   and the path, never the user name or the password, and `sign-in refused`
   when a failed sign-in got `429` instead of waiting (see
-  [Authentication](#authentication)). These two and
-  `calendar token rejected` cannot fill the log: the first one is written at
+  [Authentication](#authentication)). These two,
+  `calendar token rejected` and `summary key rejected` cannot fill the log:
+  the first one is written at
   once with its details, all further ones of the same kind are counted and
   written as one line per minute with `count` and `window=1m0s`.
 - **Busy:** `request refused: too many requests at the same time` at `WARN`
@@ -425,8 +429,8 @@ to start without `DOMAINHAVEN_AUTH_USER` and `DOMAINHAVEN_AUTH_PASSWORD`.
   further sign-in with wrong credentials gets `429 Too Many Requests` with
   `Retry-After: 1` at once. Nothing is locked: the right credentials always
   work, also while eight are waiting. Requests without credentials,
-  `/healthz` and the [calendar link](#calendar-subscription) with its key
-  never wait.
+  `/healthz`, the [calendar link](#calendar-subscription) with its key and
+  the [dashboard key](#homepage-dashboard) never wait.
 - **Log.** The first failed sign-in is logged at once; further ones are
   counted and written as one line per minute (see [Logs](#logs)).
 
@@ -444,7 +448,8 @@ Security Policy, the check of the [host name](#host-names), the refusal of
 `POST` requests from foreign origins, the
 JSON-only and size limits on `POST /api/domains*` and `POST /api/accounts*`,
 and `/healthz`. The registrar form works the same way without sign-in, and
-the [calendar feed](#calendar-subscription) is open like the UI.
+the [calendar feed](#calendar-subscription) and the
+[figures for dashboards](#homepage-dashboard) are open like the UI.
 
 `DOMAINHAVEN_AUTH` is read from the environment only, never from
 `config.json`. Any value other than `basic`, `none` or empty is an error, so
@@ -481,8 +486,10 @@ reverse proxy, what counts is the name the proxy sends in `Host`:
 
 If the instance is reachable under more than one name, list the others in
 `DOMAINHAVEN_ALLOWED_HOSTS`. Calendar apps fetch the
-[calendar feed](#calendar-subscription) under the name in the link, so that
-name has to be accepted as well. `DOMAINHAVEN_ALLOWED_HOSTS` is read from
+[calendar feed](#calendar-subscription) under the name in the link, and a
+dashboard such as [Homepage](#homepage-dashboard) calls `/api/summary`
+under the name in its configuration, so these names have to be accepted as
+well. `DOMAINHAVEN_ALLOWED_HOSTS` is read from
 the environment only, and an entry that is not a host name stops the start
 with an error.
 
@@ -895,7 +902,8 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   table per domain with registration date, age, expiry and the renewal price
   now, when the domain was added and at its last renewal. Prices come from
   the INWX API and from domains entered by hand; IONOS and OVHcloud return
-  none. The page says how many are known.
+  none. The page says how many are known. At the end, `// dashboard widget`
+  holds the key for dashboards (see [Homepage dashboard](#homepage-dashboard)).
 - **Registrars** (`?page=registrars`): the accounts, their origin
   (`config.json` or detected) and their sync state, one page per account
   (`?page=account-<id>`), and the configured accounts with the form to add,
@@ -1176,6 +1184,169 @@ key does not end up in a terminal log. Each new link is recorded as an
 audit line (`calendar.link_renewed`) at every log level, without the key:
 a link created on the Deadlines page in the log of the server, a link
 created with the command in the output of the command.
+
+## Homepage dashboard
+
+DomainHaven shows its key figures as a widget on a dashboard such as
+[Homepage](https://gethomepage.dev): the number of domains, how many expire
+within 30 days, how many need a look, and when the last sync ran and
+whether it worked. `GET /api/summary` answers with these figures as JSON,
+and the Custom API widget of Homepage (`customapi`) displays them. Homepage
+fetches them on its own server, not in the browser.
+
+**Access.** There are two ways for the dashboard to sign in:
+
+- **With the dashboard key (recommended).** Open **Stats** and scroll to
+  **// dashboard widget**; *Copy key* copies it. The dashboard sends it in
+  the header `Authorization: Bearer <key>`. The key is 256 bits from the
+  system's random source, created when it is shown for the first time and
+  kept in `summary.json` in the data directory. It is compared in constant
+  time and never logged. It opens `/api/summary` and nothing else, without
+  signing in: keep it secret, like a password.
+- **With the normal credentials.** `username` and `password` in Homepage
+  send Basic Auth. This works as well, but then the dashboard holds the
+  full sign-in of DomainHaven.
+
+With `DOMAINHAVEN_AUTH=none`, `/api/summary` is open like the rest of the UI
+and needs neither.
+
+**Configure Homepage.** Put the key into the environment of the Homepage
+container, for example `HOMEPAGE_VAR_DOMAINHAVEN_KEY=…`, or into a file that
+`HOMEPAGE_FILE_DOMAINHAVEN_KEY` names; Homepage replaces
+`{{HOMEPAGE_VAR_DOMAINHAVEN_KEY}}` (or `{{HOMEPAGE_FILE_DOMAINHAVEN_KEY}}`)
+in its configuration with it. Then add DomainHaven to `services.yaml`:
+
+```yaml
+- Domains:
+    - DomainHaven:
+        icon: mdi-web
+        href: https://domains.example.com
+        description: Domain portfolio
+        siteMonitor: http://domainhaven:8080/healthz
+        widget:
+          type: customapi
+          url: http://domainhaven:8080/api/summary
+          # The figures change with each sync; every five minutes is plenty
+          refreshInterval: 300000
+          headers:
+            Authorization: Bearer {{HOMEPAGE_VAR_DOMAINHAVEN_KEY}}
+          mappings:
+            - field: domains
+              label: Domains
+              format: number
+            - field: expiring_soon
+              label: Within 30 days
+              format: number
+            - field: sync.failed
+              label: Failed syncs
+              format: number
+            - field: sync.last_attempt
+              label: Last sync
+              format: relativeDate
+```
+
+`href` is the address you open DomainHaven under in the browser. `url` and
+`siteMonitor` are the address under which Homepage reaches DomainHaven;
+here both run in the same Docker network and DomainHaven's service is called
+`domainhaven`. DomainHaven answers only under its own
+[host names](#host-names), so add that name to its environment:
+`DOMAINHAVEN_ALLOWED_HOSTS=domainhaven`. Without it, the widget shows an
+error and DomainHaven's log names the refused host. An IP address, or the
+public name behind your reverse proxy, needs no setting.
+
+The block view shows four fields at most. For more, use the list view, for
+example with the next domain to expire, the sync result and the renewal
+cost:
+
+```yaml
+        widget:
+          type: customapi
+          url: http://domainhaven:8080/api/summary
+          refreshInterval: 300000
+          headers:
+            Authorization: Bearer {{HOMEPAGE_VAR_DOMAINHAVEN_KEY}}
+          display: list
+          mappings:
+            - field: needs_attention
+              label: Need a look
+              format: number
+            - field: next_expiry.domain
+              label: Next to expire
+              additionalField:
+                field: next_expiry.expires
+                format: relativeDate
+            - field: sync.state
+              label: Last sync
+              remap:
+                - value: ok
+                  to: OK
+                - value: failed
+                  to: Failed
+                - value: none
+                  to: No registrar account
+              additionalField:
+                field: sync.last_attempt
+                format: relativeDate
+            - field: renewal_cost.EUR
+              label: Renewal cost per year
+              suffix: EUR
+```
+
+To list the accounts whose last sync failed, use a second widget with
+`display: dynamic-list`; it shows "No items found" while every sync works:
+
+```yaml
+          display: dynamic-list
+          mappings:
+            items: sync.failed_accounts
+            name: name
+            label: id
+```
+
+**The figures.** The numbers are the same as on the overview and the stats
+page; archived domains are left out.
+
+| Field | Content |
+|-------|---------|
+| `domains` | Active domains |
+| `expiring_soon` | Domains that expire within 30 days, today included |
+| `expired` | Domains past their expiry date |
+| `no_expiry` | Domains without a known expiry date |
+| `unlocked` | Domains with the transfer lock off |
+| `needs_attention` | Domains under `// needs attention` on the overview: expired, due within 30 days, unlocked or without expiry date |
+| `next_expiry` | `domain` (in Unicode), `expires` and `days_left` of the next domain to expire; `null` if there is none |
+| `sync.state` | `ok`, `failed` (at least one account failed at its last sync) or `none` (no registrar account, for example only domains entered by hand) |
+| `sync.last_attempt` | Time of the last sync; `null` before the first one |
+| `sync.accounts`, `sync.failed` | Number of registrar accounts, and how many failed at their last sync |
+| `sync.failed_accounts` | `id`, `name` and `last_success` of each failed account; the account page shows the error |
+| `renewal_cost` | The known renewal prices per year, summed per currency, for example `{"EUR": "123.40"}` |
+| `renewal_cost_known` | Number of domains with a known renewal price |
+
+```json
+{
+  "domains": 42, "expiring_soon": 3, "expired": 0, "no_expiry": 1,
+  "unlocked": 1, "needs_attention": 5,
+  "next_expiry": {"domain": "münchen.de", "expires": "2027-01-02T00:00:00Z", "days_left": 18},
+  "sync": {"state": "failed", "last_attempt": "2026-12-15T06:00:12Z", "accounts": 3, "failed": 1,
+           "failed_accounts": [{"id": "ionos-main", "name": "IONOS", "last_success": "2026-12-14T18:00:09Z"}]},
+  "renewal_cost": {"EUR": "123.40", "USD": "12.00"},
+  "renewal_cost_known": 12
+}
+```
+
+**New key.** If the key got out, create a new one with *Create new key* on
+the stats page, or from the command line:
+
+```sh
+docker exec domainhaven domainhaven summary-key-reset       # docker run
+docker compose exec domainhaven domainhaven summary-key-reset
+```
+
+The old key stops working at once, also while DomainHaven runs, and a
+dashboard that still sends it gets `401 Unauthorized`. Copy the new key
+from the stats page into the dashboard; the command does not print it.
+Each new key is recorded as an audit line (`summary.key_renewed`) at every
+log level, without the key.
 
 ## Add domains without an API
 

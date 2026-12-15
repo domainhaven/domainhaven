@@ -412,6 +412,19 @@
 		return url.replace(/^https?:/, 'webcal:');
 	}
 
+	// --- Schlüssel für Dashboards (Statistik-Seite) ---
+
+	var SUMMARY_KEY = /^[A-Za-z0-9_-]{1,128}$/;
+
+	// Schlüssel aus der Antwort von GET /api/summary/key; null, wenn die
+	// Antwort nicht die erwartete Form hat
+	function summaryKey(data) {
+		if (!data || typeof data.key !== 'string' || !SUMMARY_KEY.test(data.key)) {
+			return null;
+		}
+		return data.key;
+	}
+
 	// --- Hinweise (Übersicht und Kopfzeile) ---
 
 	var NOTICE_LEVELS = {
@@ -770,6 +783,9 @@
 			parseCalendarTexts: parseCalendarTexts,
 			calendarUrl: calendarUrl,
 			webcalUrl: webcalUrl,
+		},
+		summary: {
+			summaryKey: summaryKey,
 		},
 		lookup: {
 			formValue: formValue,

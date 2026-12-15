@@ -102,7 +102,7 @@ type messages struct {
 	// Kalender-Abo unten auf der Fristen-Seite
 	SectionCalendar string
 	CalendarLead    string
-	Calendar        calendarUI
+	Calendar        keyLinkUI
 
 	// Registrare und Kontoseiten
 	RegistrarsTitle string
@@ -178,6 +178,10 @@ type messages struct {
 	RegisteredNone                           string
 	RegisteredKnown                          string // %d: Anzahl, %s: Anzahl Domains
 	PerDomainSummary                         string // %s: Anzahl Domains
+	// Schlüssel für Dashboards unten auf der Statistik-Seite
+	SectionWidget string
+	WidgetLead    string
+	SummaryKey    keyLinkUI
 
 	// Detailseite einer Domain
 	Detail detailUI
@@ -269,7 +273,7 @@ var enGB = messages{
 	SectionCalendar: "// calendar",
 	CalendarLead: "Subscribe to this link in your calendar app, for example Apple Calendar, Google Calendar, Outlook or Thunderbird, to see every expiry date there, with reminders. " +
 		"The link contains a secret key and works without signing in: keep it secret, like a password. If it got out, create a new link; the old one stops working.",
-	Calendar: calendarUI{
+	Calendar: keyLinkUI{
 		Label:        "Calendar link",
 		Loading:      "Loading the calendar link…",
 		Copy:         "Copy link",
@@ -445,6 +449,24 @@ var enGB = messages{
 	RegisteredNone:   "No registration date is known. Not every registrar API returns one.",
 	RegisteredKnown:  "Known for %d of %s. Dates come from the registrar API or RDAP; not every registrar returns one.",
 	PerDomainSummary: "%s with registration date, age, expiry and renewal price now, when added and at the last renewal, oldest first",
+	SectionWidget:    "// dashboard widget",
+	WidgetLead: "Dashboards such as Homepage can show the key figures of DomainHaven as a widget: the number of domains, how many expire soon and the result of the last sync. " +
+		"The dashboard asks <code>api/summary</code> and sends this key in the header <code>Authorization: Bearer</code>; " +
+		"<a href=\"https://github.com/domainhaven/domainhaven#homepage-dashboard\">Homepage dashboard</a> in the README has a ready configuration. " +
+		"The key opens these figures without signing in: keep it secret, like a password. If it got out, create a new key; the old one stops working.",
+	SummaryKey: keyLinkUI{
+		Label:        "Dashboard key",
+		Loading:      "Loading the key…",
+		Copy:         "Copy key",
+		Copied:       "Key copied.",
+		CopyFailed:   "Copying did not work; select the key and copy it by hand.",
+		Reset:        "Create new key",
+		ResetConfirm: "Create a new key? Dashboards that use the current key show an error until you put in the new one.",
+		Resetting:    "Creating a new key…",
+		ResetDone:    "New key created. Put it into your dashboard.",
+		Unreachable:  "DomainHaven is not reachable. Check your connection and try again.",
+		Failed:       "The key could not be loaded (status {status}). The log of DomainHaven shows the reason.",
+	},
 
 	History: historyUI{
 		Section:       "// history",
@@ -764,16 +786,18 @@ type archiveUI struct {
 	Failed      string `json:"failed"`
 }
 
-// calendarUI sind die Texte des Kalender-Links auf der Fristen-Seite.
-// calendar.js bekommt sie als JSON im Attribut data-dh-calendar; Klartext,
-// kein HTML. {status} setzt das Skript ein.
-type calendarUI struct {
+// keyLinkUI sind die Texte eines Felds mit Schlüssel: der Kalender-Link auf
+// der Fristen-Seite (data-dh-calendar) und der Schlüssel für Dashboards auf
+// der Statistik-Seite (data-dh-summary-key). keys.js bekommt sie als JSON
+// im Attribut; Klartext, kein HTML. {status} setzt das Skript ein. Ohne
+// Open gibt es den Knopf zum Öffnen nicht.
+type keyLinkUI struct {
 	Label        string `json:"label"`
 	Loading      string `json:"loading"`
 	Copy         string `json:"copy"`
 	Copied       string `json:"copied"`
 	CopyFailed   string `json:"copyFailed"`
-	Open         string `json:"open"`
+	Open         string `json:"open,omitempty"`
 	Reset        string `json:"reset"`
 	ResetConfirm string `json:"resetConfirm"`
 	Resetting    string `json:"resetting"`
