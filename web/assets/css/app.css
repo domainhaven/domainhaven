@@ -494,6 +494,198 @@ thead:has(th:empty:first-child + th:empty:last-child) {
   display: none;
 }
 
+/* Tabellen und Bilder (markdown-pages.js 2.3): jede Tabelle steckt in
+   div.mdp-table und scrollt darin seitlich; der Knopf oben rechts zeigt
+   Tabelle oder Bild vergrößert in einem Dialog über dem Fenster */
+.mdp-table {
+  position: relative;
+  margin-bottom: 1rem;
+}
+
+/* Eine ausgeblendete Tabelle (keine Treffer) nimmt ihre Hülle mit */
+.mdp-table:has(> .mdp-table-scroll > table[hidden]) {
+  display: none;
+}
+
+.mdp-table-scroll {
+  overflow-x: auto;
+}
+
+.mdp-table-scroll > table {
+  margin-bottom: 0;
+}
+
+.mdp-enlarge,
+.mdp-enlarge-close,
+.mdp-image-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--dh-border-strong);
+  border-radius: var(--dh-radius-small);
+  background: var(--dh-surface);
+  color: var(--dh-text-muted);
+  cursor: pointer;
+}
+
+.mdp-enlarge:hover,
+.mdp-enlarge-close:hover,
+.mdp-enlarge:focus-visible,
+.mdp-enlarge-close:focus-visible {
+  color: var(--dh-link);
+  border-color: var(--dh-accent);
+}
+
+.mdp-enlarge[hidden] {
+  display: none;
+}
+
+.mdp-enlarge {
+  position: absolute;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.mdp-table-expand {
+  top: 0.35rem;
+  right: 0.35rem;
+}
+
+/* Domainlisten (Zeilen mit data-dh-row) haben Suche, Filter, Sortierung
+   und eine kompakte Ansicht; die vergrößerte Kopie hätte nichts davon,
+   deshalb bekommen sie keinen Knopf */
+.mdp-table:has([data-dh-row]) > .mdp-table-expand {
+  display: none;
+}
+
+.mdp-table:hover .mdp-table-expand,
+.mdp-enlarge:focus-visible,
+.mdp-enlarge-visible {
+  opacity: 1;
+}
+
+/* Der Bildknopf nimmt Klicks nur an, solange er sichtbar ist */
+.mdp-image-expand {
+  pointer-events: none;
+}
+
+.mdp-image-expand.mdp-enlarge-visible,
+.mdp-image-expand:focus-visible {
+  pointer-events: auto;
+}
+
+img.mdp-image-large:not(.mdp-image-linked) {
+  cursor: zoom-in;
+}
+
+/* Verlinkte Bilder: Rahmen und Link-Symbol beim Überfahren */
+a:hover > img.mdp-image-large.mdp-image-linked,
+a:focus-visible > img.mdp-image-large.mdp-image-linked {
+  outline: 2px solid var(--dh-accent);
+  outline-offset: 2px;
+}
+
+.mdp-image-link {
+  position: absolute;
+  z-index: 2;
+  color: var(--dh-link);
+  cursor: default;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.mdp-image-link.mdp-enlarge-visible {
+  opacity: 1;
+}
+
+/* Ohne Hover (Touch) bleibt der Tabellenknopf sichtbar */
+@media (hover: none) {
+  .mdp-table-expand {
+    opacity: 1;
+  }
+}
+
+/* Der Dialog selbst ist unsichtbar, die Box darin trägt den Inhalt */
+dialog.mdp-enlarge-dialog {
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  color: var(--dh-text);
+}
+
+dialog.mdp-enlarge-dialog::backdrop {
+  background: rgba(4, 22, 31, 0.6);
+}
+
+.mdp-enlarge-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100vh - 2rem);
+  margin: auto;
+  padding: 2.75rem 1rem 1rem;
+  border: 1px solid var(--dh-border);
+  border-radius: var(--dh-radius);
+  background: var(--dh-bg);
+}
+
+.mdp-enlarge-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.mdp-enlarge-content {
+  overflow: auto;
+}
+
+.mdp-enlarge-table > table {
+  width: max-content;
+  max-width: none;
+  margin-bottom: 0;
+}
+
+.mdp-enlarge-image > img {
+  display: block;
+  max-width: calc(100vw - 4.5rem);
+  max-height: calc(100vh - 6rem);
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+/* Platz für die Bildunterschrift einer <figure> */
+.mdp-enlarge-image:has(.mdp-enlarge-caption) > img {
+  max-height: calc(100vh - 9rem);
+}
+
+.mdp-enlarge-caption {
+  max-width: calc(100vw - 4.5rem);
+  margin: 0.75rem auto 0;
+  font-size: 0.9rem;
+  text-align: center;
+  color: var(--dh-text-muted);
+}
+
+@media print {
+  .mdp-enlarge,
+  .mdp-image-link {
+    display: none;
+  }
+}
+
 /* Suche, Filter und Sortierung der Domainliste, gebaut von domain-list.js */
 .dh-row-data {
   display: none;

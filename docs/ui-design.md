@@ -123,6 +123,15 @@ with four items it needs no menu yet.
 On phone width, the compact view of the domain list (see below) shows two
 lines per domain; the table view scrolls sideways.
 
+Every other table, such as the key-value tables of the detail and account
+pages or the tables on the stats page, also scrolls sideways when it is
+wider than the screen. A small button in its top right corner (shown on
+hover, always shown on touch screens) opens the table enlarged in a dialog
+over the page; *Close*, Escape or a click beside it closes the dialog. Large
+images get the same button. The domain lists have no such button: the
+enlarged copy would lose their search, filters, sort buttons and compact
+view.
+
 ## Notices
 
 The same events that go to ntfy appear in the UI, with or without ntfy:
