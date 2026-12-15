@@ -442,7 +442,7 @@ from other scripts are not shown.
 
 ### UI
 
-The UI is [markdown-pages.js](https://github.com/dandalpiaz/markdown-pages):
+The UI is [markdown-pages.js](https://github.com/schreibtischhelden/markdown-pages.js):
 the server delivers Markdown, and the browser renders and sanitises it. The
 server does not render HTML itself.
 
@@ -453,6 +453,18 @@ mode, `app.css` the layout, and `fonts.css` the self-hosted Inter and
 JetBrains Mono from `web/assets/fonts/` (SIL Open Font License, see the
 README there). The Content Security Policy allows fonts from the own origin
 only.
+
+markdown-pages.js wraps every rendered table in `div.mdp-table` with an
+inner `div.mdp-table-scroll` that scrolls sideways, and adds a button that
+opens the table enlarged in a `dialog.mdp-enlarge-dialog`; large images get
+the same button. The dialog shows a copy of the table, without the event
+listeners of the original. The domain lists (rows with `data-dh-row`, see
+[Domain list](ui-design.md#domain-list)) therefore get no button: `app.css` hides
+it with `.mdp-table:has([data-dh-row])`, so search, filters and sorting
+stay on the page itself. The styles of the button and the dialog are in
+`app.css` with the `--dh-*` tokens; the CSP needs no change, because the
+script sets positions through the CSSOM and the dialog uses no inline
+styles or scripts.
 
 The *Add domain* page (`web/pages/add-domain.md`) consists of two `:::form`
 blocks of showdown-forms. The forms have no `action`; the script
