@@ -6,7 +6,7 @@ Add a domain from a registrar without an API, for example Hetzner. DomainHaven s
 
 <h2 class="dh-label">// 1. look up</h2>
 
-Checks the name, asks each registrar account with an API whether it manages the domain and asks RDAP what the registry knows. Nothing is saved. Unicode names such as `münchen.de` are converted to punycode.
+Checks the name, looks at the domains of each registrar account with an API from its last sync to see whether it manages the domain, and asks RDAP what the registry knows. Nothing is saved. Unicode names such as `münchen.de` are converted to punycode.
 
 :::form
 Domain* = ___

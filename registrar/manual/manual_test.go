@@ -3,6 +3,7 @@ package manual
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -151,13 +152,6 @@ func (failingSuffixes) Get(context.Context) (*domainname.SuffixList, error) {
 	return nil, errors.New("offline")
 }
 
-type fakeReader struct {
-	domains []model.Domain
-	err     error
-}
-
-func (f fakeReader) ListDomains(context.Context) ([]model.Domain, error) { return f.domains, f.err }
-
 type recordingAudit struct {
 	mu     sync.Mutex
 	events []audit.Event
@@ -182,20 +176,11 @@ func suffixList(t *testing.T) *domainname.SuffixList {
 	return l
 }
 
-func newService(t *testing.T, accounts map[string]fakeReader) (*Service, *store.JSONFile, *recordingAudit, *fakeRDAP) {
+func newService(t *testing.T, accountIDs ...string) (*Service, *store.JSONFile, *recordingAudit, *fakeRDAP) {
 	t.Helper()
-	reg := registrar.NewRegistry()
-	err := reg.Register("fake", func(_ context.Context, a model.RegistrarAccount, _ registrar.Deps) (registrar.Reader, error) {
-		return accounts[a.ID], nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	var accts []model.RegistrarAccount
-	for _, id := range []string{"inwx-main", "inwx-down"} {
-		if _, ok := accounts[id]; ok {
-			accts = append(accts, model.RegistrarAccount{ID: id, Adapter: "fake", Label: strings.ToUpper(id)})
-		}
+	for _, id := range accountIDs {
+		accts = append(accts, model.RegistrarAccount{ID: id, Adapter: "fake", Label: strings.ToUpper(id)})
 	}
 	exp := fixedNow.AddDate(2, 0, 0)
 	fake := &fakeRDAP{results: map[string]rdap.Result{"example.com": {Registrar: "Example Registrar", Expires: &exp, Server: "rdap.test"}}}
@@ -206,19 +191,30 @@ func newService(t *testing.T, accounts map[string]fakeReader) (*Service, *store.
 		Suffixes: staticSuffixes{suffixList(t)},
 		Enricher: &Enricher{RDAP: fake, Now: now},
 		Accounts: registrar.StaticAccounts(accts),
-		Registry: reg,
 		Repo:     &dhsync.Repo{Store: st},
 		Audit:    rec,
 		Now:      now,
 	}, st, rec, fake
 }
 
-func TestLookupChecksAccountsAndRDAPWithoutSaving(t *testing.T) {
+func TestLookupAnswersTheAccountsFromTheLastSync(t *testing.T) {
 	// Arrange
-	svc, st, rec, _ := newService(t, map[string]fakeReader{
-		"inwx-main": {domains: []model.Domain{{Name: "example.com"}}},
-		"inwx-down": {err: errors.New("login failed")},
-	})
+	svc, st, rec, _ := newService(t, "inwx-main", "inwx-other", "inwx-down", "inwx-new")
+	synced := fixedNow.Add(-time.Hour)
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{
+		{Name: "example.com", Account: "inwx-main", Source: model.SourceRegistrar},
+		{Name: "example.com", Account: "inwx-other", Source: model.SourceManual},
+	}
+	ds.Accounts = []model.AccountStatus{
+		{ID: "inwx-main", LastSuccess: &synced},
+		// Ein späterer Fehler lässt die Domains aus dem letzten Erfolg stehen
+		{ID: "inwx-other", LastSuccess: &synced, Error: "timeout"},
+		{ID: "inwx-down", Error: "login failed"},
+	}
+	if err := st.Save(context.Background(), ds); err != nil {
+		t.Fatal(err)
+	}
 
 	// Act
 	res, err := svc.Lookup(context.Background(), "Example.COM")
@@ -227,24 +223,92 @@ func TestLookupChecksAccountsAndRDAPWithoutSaving(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Domain != "example.com" || len(res.Existing) != 0 || res.RDAP == nil || res.RDAP.Registrar != "Example Registrar" {
+	if res.Domain != "example.com" || len(res.Existing) != 2 || res.RDAP == nil || res.RDAP.Registrar != "Example Registrar" {
 		t.Errorf("res = %+v", res)
 	}
-	if len(res.Accounts) != 2 || !res.Accounts[0].Managed || res.Accounts[1].Managed || res.Accounts[1].Error != "login failed" {
-		t.Errorf("accounts = %+v", res.Accounts)
+	want := []AccountCheck{
+		{ID: "inwx-main", Label: "INWX-MAIN", Adapter: "fake", Managed: true, SyncedAt: &synced},
+		{ID: "inwx-other", Label: "INWX-OTHER", Adapter: "fake", SyncedAt: &synced},
+		{ID: "inwx-down", Label: "INWX-DOWN", Adapter: "fake", Error: "not synced yet: login failed"},
+		{ID: "inwx-new", Label: "INWX-NEW", Adapter: "fake", Error: "not synced yet"},
 	}
-	ds, _ := st.Load(context.Background())
-	if len(ds.Domains) != 0 {
-		t.Errorf("lookup saved %d domains", len(ds.Domains))
+	if len(res.Accounts) != len(want) {
+		t.Fatalf("accounts = %+v", res.Accounts)
+	}
+	for i, w := range want {
+		g := res.Accounts[i]
+		if g.ID != w.ID || g.Label != w.Label || g.Adapter != w.Adapter || g.Managed != w.Managed || g.Error != w.Error || (g.SyncedAt == nil) != (w.SyncedAt == nil) {
+			t.Errorf("accounts[%d] = %+v, want %+v", i, g, w)
+		}
+	}
+	after, _ := st.Load(context.Background())
+	if len(after.Domains) != 2 {
+		t.Errorf("lookup changed the domains: %+v", after.Domains)
 	}
 	if len(rec.events) != 1 || rec.events[0].Action != "domain.lookup" || !rec.events[0].Routine {
 		t.Errorf("audit = %+v", rec.events)
 	}
 }
 
+func TestAddRefusesMoreThanTheMaximumOfManualDomains(t *testing.T) {
+	// Arrange
+	svc, st, rec, fake := newService(t)
+	ds := model.NewDataset()
+	for i := range MaxManualDomains {
+		ds.Domains = append(ds.Domains, model.Domain{Name: fmt.Sprintf("d%d.example", i), Account: "Hetzner", Source: model.SourceManual})
+	}
+	// Domains von Registrar-Konten zählen nicht mit
+	ds.Domains = append(ds.Domains, model.Domain{Name: "registrar.example", Account: "inwx-main", Source: model.SourceRegistrar})
+	if err := st.Save(context.Background(), ds); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := svc.Add(context.Background(), Input{Domain: "example.com", Account: "Hetzner"})
+
+	// Assert
+	if !errors.Is(err, ErrLimit) {
+		t.Fatalf("err = %v", err)
+	}
+	if fake.calls != 0 {
+		t.Error("RDAP was asked although the limit was reached")
+	}
+	after, _ := st.Load(context.Background())
+	if len(after.Domains) != MaxManualDomains+1 {
+		t.Errorf("domains = %d", len(after.Domains))
+	}
+	if len(rec.events) != 0 {
+		t.Errorf("audit = %+v", rec.events)
+	}
+}
+
+func TestAddAcceptsTheLastFreePlace(t *testing.T) {
+	// Arrange
+	svc, st, _, _ := newService(t)
+	ds := model.NewDataset()
+	for i := range MaxManualDomains - 1 {
+		ds.Domains = append(ds.Domains, model.Domain{Name: fmt.Sprintf("d%d.example", i), Account: "Hetzner", Source: model.SourceManual})
+	}
+	if err := st.Save(context.Background(), ds); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := svc.Add(context.Background(), Input{Domain: "example.com", Account: "Hetzner"})
+	_, again := svc.Add(context.Background(), Input{Domain: "beispiel.de", Account: "Hetzner"})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if !errors.Is(again, ErrLimit) {
+		t.Errorf("second add: err = %v", again)
+	}
+}
+
 func TestLookupRejectsSubdomainsWithAHint(t *testing.T) {
 	// Arrange
-	svc, _, _, fake := newService(t, nil)
+	svc, _, _, fake := newService(t)
 
 	// Act
 	_, err := svc.Lookup(context.Background(), "www.example.com")
@@ -261,7 +325,7 @@ func TestLookupRejectsSubdomainsWithAHint(t *testing.T) {
 
 func TestLookupNeedsThePublicSuffixList(t *testing.T) {
 	// Arrange
-	svc, _, _, _ := newService(t, nil)
+	svc, _, _, _ := newService(t)
 	svc.Suffixes = failingSuffixes{}
 
 	// Act
@@ -275,7 +339,7 @@ func TestLookupNeedsThePublicSuffixList(t *testing.T) {
 
 func TestAddSavesANormalisedManualDomainWithRDAPData(t *testing.T) {
 	// Arrange
-	svc, st, rec, _ := newService(t, nil)
+	svc, st, rec, _ := newService(t)
 
 	// Act
 	d, err := svc.Add(context.Background(), Input{Domain: "EXAMPLE.com.", Account: "Hetzner", Renewal: "9.90", Currency: "EUR"})
@@ -298,7 +362,7 @@ func TestAddSavesANormalisedManualDomainWithRDAPData(t *testing.T) {
 
 func TestAddRefusesADomainThatIsAlreadyThere(t *testing.T) {
 	// Arrange
-	svc, st, _, _ := newService(t, nil)
+	svc, st, _, _ := newService(t)
 	ds := model.NewDataset()
 	ds.Domains = []model.Domain{{Name: "xn--mnchen-3ya.de", Account: "inwx-main", Source: model.SourceRegistrar, Expires: ptr(fixedNow)}}
 	if err := st.Save(context.Background(), ds); err != nil {
@@ -320,7 +384,7 @@ func TestAddRefusesADomainThatIsAlreadyThere(t *testing.T) {
 
 func TestAddRefusesTheIDOfARegistrarAccountAsAccount(t *testing.T) {
 	// Arrange
-	svc, _, _, _ := newService(t, map[string]fakeReader{"inwx-main": {}})
+	svc, _, _, _ := newService(t, "inwx-main")
 
 	// Act
 	_, err := svc.Add(context.Background(), Input{Domain: "beispiel.de", Account: "INWX-MAIN"})
@@ -334,7 +398,7 @@ func TestAddRefusesTheIDOfARegistrarAccountAsAccount(t *testing.T) {
 
 func TestAccountsWithoutAPIAreNotQueriedAndSetTheSpelling(t *testing.T) {
 	// Arrange
-	svc, st, _, _ := newService(t, map[string]fakeReader{"inwx-main": {}})
+	svc, st, _, _ := newService(t, "inwx-main")
 	svc.Accounts = registrar.StaticAccounts{
 		{ID: "inwx-main", Adapter: "fake"},
 		{ID: "hetzner", Adapter: registrar.AdapterManual, Label: "Hetzner"},

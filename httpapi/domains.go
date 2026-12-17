@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -130,6 +131,8 @@ func writeDomainError(w http.ResponseWriter, r *http.Request, log *slog.Logger, 
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: verr.Message, Field: verr.Field})
 	case errors.Is(err, manual.ErrExists):
 		writeJSON(w, http.StatusConflict, errorBody{Error: "this domain is already in DomainHaven", Field: "domain"})
+	case errors.Is(err, manual.ErrLimit):
+		writeJSON(w, http.StatusConflict, errorBody{Error: fmt.Sprintf("DomainHaven holds at most %d manually added domains, archived ones included", manual.MaxManualDomains)})
 	case errors.Is(err, manual.ErrUnavailable):
 		log.Warn(action, "err", err)
 		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: "the public suffix list could not be loaded yet; try again later"})
