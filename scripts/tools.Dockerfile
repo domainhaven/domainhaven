@@ -11,3 +11,7 @@ FROM docker.io/library/node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84e
 FROM docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 AS actionlint
 FROM ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 AS zizmor
 FROM docker.io/aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
+# Node und Chrome für den Browser-Test der Kette Showdown → DOMPurify
+# (check.sh browser); das Image des Puppeteer-Projekts, Puppeteer selbst wird
+# nicht benutzt
+FROM ghcr.io/puppeteer/puppeteer:26.2.0@sha256:baf348b70cae8420af82a204381d62e53872e6ef0dfc75b1d18fc836c4b9f923 AS chrome

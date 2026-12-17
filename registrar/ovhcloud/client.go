@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/domainhaven/domainhaven/secret"
 )
@@ -248,17 +250,23 @@ func readError(resp *http.Response, path string) *APIError {
 	return e
 }
 
-// clean kürzt Text aus Fehlerantworten und entfernt Steuerzeichen, bevor er
-// in Logs und domains.json landet.
+// clean kürzt Text aus Antworten auf höchstens limit Bytes und ersetzt
+// Steuer- und Formatzeichen (auch C1 und Bidi-Overrides) durch Leerzeichen,
+// bevor er in Logs und domains.json landet. Gekürzt wird nur an einer
+// Zeichengrenze; ungültiges UTF-8 wird zu U+FFFD.
 func clean(s string, limit int) string {
 	s = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return ' '
 		}
 		return r
 	}, strings.TrimSpace(s))
 	if len(s) > limit {
-		s = s[:limit] + "…"
+		cut := limit
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut] + "…"
 	}
 	return s
 }

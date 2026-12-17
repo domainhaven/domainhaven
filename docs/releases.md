@@ -297,14 +297,36 @@ above). Pull requests, forks and runs started by hand publish nothing.
 
 1. It runs only after every other CI job of that push has passed: format,
    vet, golangci-lint, tests, `govulncheck`, JavaScript tests, actionlint
-   and zizmor, and the image job with smoke test and Trivy gate.
+   and zizmor, the image job with smoke test and Trivy gate, and the
+   rebuild in step 4.
 2. It leaves `edge` alone if `edge` already holds this commit (a re-run) or
    a newer one. CI runs on `main` also finish in push order, so an older
    push never replaces a newer `edge`.
 3. Otherwise it builds the image for both platforms with SBOM and
-   provenance, without a build cache, pushes it by digest and signs it with
-   cosign.
-4. Only then does it point `edge` at the signed digest.
+   provenance, without a build cache, and pushes it by digest.
+4. The job *Rebuild edge for comparison* has built the same commit a second
+   time, on its own runner, without a build cache and with the same build
+   arguments (`VERSION=edge`, the commit and its commit date). The binary
+   in the pushed image must be bit-for-bit identical to that rebuild, for
+   both platforms. If one differs, the job stops: nothing is signed and
+   `edge` stays where it is. The pushed image then stays in the registry
+   without a tag and without a signature.
+5. Only then does it sign the image with cosign and point `edge` at the
+   signed digest.
+
+The build is reproducible, so anyone can repeat step 4 for an edge image:
+read the commit from the label `org.opencontainers.image.revision`, check
+it out and build it with the same arguments. `DATE` is the commit date in
+strict ISO 8601 form. The binary is the same as the one in the image:
+
+```sh
+git checkout <commit>
+docker buildx build --no-cache --platform linux/amd64 \
+  --build-arg VERSION=edge --build-arg COMMIT="$(git rev-parse HEAD)" \
+  --build-arg DATE="$(git log -1 --format=%cI)" \
+  --output type=tar,dest=rebuild.tar .
+tar -xOf rebuild.tar usr/local/bin/domainhaven | sha256sum
+```
 
 The job runs in the GitHub environment `edge`, which accepts only `main`.
 The environment does not change the signing identity: the certificate

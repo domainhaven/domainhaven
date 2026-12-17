@@ -78,8 +78,12 @@ jobs:
           fi
       - name: go vet
         run: go vet ./...
+      # Abdeckung je Paket im Log und in der Zusammenfassung des Laufs; unter
+      # der Untergrenze in scripts/go-coverage.sh scheitert der Schritt
       - name: go test
-        run: go test -race ./...
+        run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
+      - name: Coverage
+        run: scripts/go-coverage.sh coverage.out
 
   lint:
     name: golangci-lint
@@ -162,6 +166,11 @@ jobs:
       # Jede Datei unter web/lib/ gegen Version und Prüfsumme in web/vendored.txt
       - name: Embedded libraries
         run: scripts/check.sh vendored
+      # Kette Showdown → DOMPurify mit feindlichem Markdown im Chrome des
+      # Runners; lokal: scripts/check.sh browser
+      - name: Sanitizer chain in Chrome
+        run: |
+          CHROME_BIN=$(command -v google-chrome) node --test 'web/tests/browser/*.test.mjs'
 
   image:
     name: Container image
@@ -208,6 +217,58 @@ jobs:
           sarif_file: ${{ runner.temp }}/trivy-image.sarif
           category: trivy-image
 
+  # Nachbau für edge: baut das Image ein zweites Mal, auf einem eigenen
+  # Runner, ohne Cache und mit denselben Build-Argumenten wie publish, und
+  # gibt die SHA-256 des Binaries je Plattform weiter. publish signiert nur,
+  # wenn das Binary im gepushten Image bitgleich ist (docs/releases.md#edge-image).
+  # Braucht kein QEMU: die Build-Stufe kompiliert auf der Plattform des
+  # Runners für beide Ziele, die Laufzeit-Stufe kopiert nur.
+  rebuild:
+    name: Rebuild edge for comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: changes
+    if: >-
+      needs.changes.outputs.code == 'true'
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/main'
+      && github.repository == 'domainhaven/domainhaven'
+    outputs:
+      amd64: ${{ steps.hash.outputs.amd64 }}
+      arm64: ${{ steps.hash.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: rev
+        name: Commit and date
+        run: |
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "date=$(git log -1 --format=%cI)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build without cache
+        env:
+          SHA: ${{ steps.rev.outputs.sha }}
+          DATE: ${{ steps.rev.outputs.date }}
+        run: |
+          docker buildx build --no-cache \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION=edge \
+            --build-arg "COMMIT=$SHA" \
+            --build-arg "DATE=$DATE" \
+            --output type=tar,dest="$RUNNER_TEMP/rebuild.tar" \
+            .
+      - id: hash
+        name: Binary checksums
+        run: |
+          for arch in amd64 arm64; do
+            sum=$(tar -xOf "$RUNNER_TEMP/rebuild.tar" "linux_$arch/usr/local/bin/domainhaven" | sha256sum | cut -d' ' -f1)
+            echo "linux/$arch: $sum"
+            echo "$arch=$sum" >> "$GITHUB_OUTPUT"
+          done
+
   # Nur bei einem Push auf main in diesem Repository und nur bei
   # Code-Änderungen, nie aus Pull Requests oder Forks: veröffentlicht das
   # Image für beide Plattformen als edge (wandert mit main), mit SBOM,
@@ -220,7 +281,7 @@ jobs:
     name: Publish edge image
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [changes, image, workflows, vuln]
+    needs: [changes, image, workflows, vuln, rebuild]
     if: >-
       needs.changes.outputs.code == 'true'
       && github.event_name == 'push'
@@ -310,6 +371,37 @@ jobs:
           # SBOM (SPDX) und Provenance als Attestierungen am Image
           sbom: true
           provenance: mode=max
+      # Das Binary jeder Plattform im gepushten Image muss bitgleich mit dem
+      # Nachbau aus dem Job rebuild sein, sonst wird nicht signiert und edge
+      # bleibt, wo es ist. Das ungetaggte, unsignierte Image bleibt dann in
+      # der Registry liegen (CI löscht nichts) und ist nicht über edge
+      # erreichbar.
+      - name: Compare with the rebuild
+        if: steps.edge.outputs.skip != 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          WANT_AMD64: ${{ needs.rebuild.outputs.amd64 }}
+          WANT_ARM64: ${{ needs.rebuild.outputs.arm64 }}
+        run: |
+          index=$(docker buildx imagetools inspect --raw "$IMAGE@$DIGEST")
+          failed=false
+          for arch in amd64 arm64; do
+            case $arch in amd64) want=$WANT_AMD64 ;; arm64) want=$WANT_ARM64 ;; esac
+            manifest=$(printf '%s' "$index" | jq -r --arg arch "$arch" \
+              '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest')
+            docker pull -q --platform "linux/$arch" "$IMAGE@$manifest" >/dev/null
+            cid=$(docker create --platform "linux/$arch" "$IMAGE@$manifest")
+            docker cp -q "$cid:/usr/local/bin/domainhaven" "$RUNNER_TEMP/domainhaven-$arch"
+            docker rm "$cid" >/dev/null
+            got=$(sha256sum "$RUNNER_TEMP/domainhaven-$arch" | cut -d' ' -f1)
+            if [ -n "$want" ] && [ "$got" = "$want" ]; then
+              echo "linux/$arch: $got (identical to the rebuild)"
+            else
+              echo "::error::linux/$arch binary $got differs from the rebuild ${want:-(none)}; not signing."
+              failed=true
+            fi
+          done
+          [ "$failed" = false ]
       - name: Sign image
         if: steps.edge.outputs.skip != 'true'
         env:

@@ -6,7 +6,8 @@
 #   scripts/check.sh fmt        gofmt
 #   scripts/check.sh vet        go vet
 #   scripts/check.sh lint       golangci-lint mit gosec (.golangci.yml)
-#   scripts/check.sh test       go test -race
+#   scripts/check.sh test       go test -race mit Messung der Abdeckung
+#                               (scripts/go-coverage.sh)
 #   scripts/check.sh js         JavaScript-Tests (node --test, 100 % core.js)
 #   scripts/check.sh vuln       govulncheck
 #   scripts/check.sh vendored   Prüfsummen der Bibliotheken unter web/lib/
@@ -19,6 +20,9 @@
 #                               prüfen
 #   scripts/check.sh report     vulnerabilities.json für ein Release-Image
 #                               (Trivy und govulncheck, docs/releases.md)
+#   scripts/check.sh fuzz       jedes Fuzz-Ziel FUZZTIME lang (Standard 30s)
+#   scripts/check.sh browser    Kette Showdown → DOMPurify in Chrome
+#                               (web/tests/browser/)
 #
 # Läuft aus jedem Verzeichnis, auch in Git Bash unter Windows. Mit GH_TOKEN
 # macht zizmor auch die Online-Prüfungen, und advisories fragt GitHub mit
@@ -69,6 +73,7 @@ NODE_IMAGE=$(from_image scripts/tools.Dockerfile node)
 ACTIONLINT_IMAGE=$(from_image scripts/tools.Dockerfile actionlint)
 ZIZMOR_IMAGE=$(from_image scripts/tools.Dockerfile zizmor)
 TRIVY_IMAGE=$(from_image scripts/tools.Dockerfile trivy)
+CHROME_IMAGE=$(from_image scripts/tools.Dockerfile chrome)
 # Dasselbe Go-Image, mit dem das Dockerfile baut. Debian statt Alpine: der
 # Race-Detektor braucht cgo und gcc
 go_image=$(from_image Dockerfile build)
@@ -110,7 +115,21 @@ check_lint() {
 }
 
 check_test() {
-	go_run go test -race ./...
+	# Das Profil liegt im Arbeitsverzeichnis, das nicht ins Repository gehört
+	go_run sh -c "mkdir -p .vulnreport && go test -race -covermode=atomic -coverprofile=.vulnreport/coverage.out ./... && scripts/go-coverage.sh .vulnreport/coverage.out"
+}
+
+# Jedes Fuzz-Ziel (func FuzzX in *_test.go) einzeln, FUZZTIME lang. go test
+# kann nur ein Ziel je Aufruf fuzzen. Ein Fund landet als Eingabe unter
+# testdata/fuzz/ des Pakets und läuft ab dann mit jedem go test.
+check_fuzz() {
+	go_run sh -c 'set -e
+		grep -rl --include="*_test.go" "^func Fuzz" . | sort | while read -r file; do
+			for target in $(sed -n "s/^func \(Fuzz[A-Za-z0-9_]*\)(.*/\1/p" "$file"); do
+				echo "--> $(dirname "$file") $target"
+				go test -run "^$" -fuzz "^$target\$" -fuzztime "$1" -parallel "$2" "$(dirname "$file")"
+			done
+		done' fuzz "${FUZZTIME:-30s}" "${FUZZ_PARALLEL:-4}"
 }
 
 check_js() {
@@ -120,6 +139,16 @@ check_js() {
 		--test-coverage-include=web/assets/js/core.js \
 		--test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
 		'web/tests/*.test.mjs'
+}
+
+# Showdown → DOMPurify mit feindlichem Markdown in Chrome (ohne Fenster).
+# DOMPurify braucht ein echtes DOM; das Image bringt Node und Chrome mit.
+# --no-sandbox im Test, weil Chrome im Container keine eigene Sandbox
+# aufbauen kann; die Seite ist die eigene Testseite.
+check_browser() {
+	docker run --rm -v "$host_repo:/src:ro" -w /src --entrypoint sh "$CHROME_IMAGE" -c \
+		'CHROME_BIN=$(ls -d /home/pptruser/.cache/puppeteer/chrome/*/chrome-linux64/chrome | head -n 1) \
+		node --test "web/tests/browser/*.test.mjs"'
 }
 
 check_vuln() {
@@ -272,9 +301,9 @@ fi
 
 for step in "$@"; do
 	case $step in
-	fmt | vet | lint | test | js | vuln | vendored | advisories | workflows | image | report) run "$step" ;;
+	fmt | vet | lint | test | js | vuln | vendored | advisories | workflows | image | report | fuzz | browser) run "$step" ;;
 	*)
-		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, vendored, advisories, workflows, image, report)" >&2
+		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, vendored, advisories, workflows, image, report, fuzz, browser)" >&2
 		exit 2
 		;;
 	esac

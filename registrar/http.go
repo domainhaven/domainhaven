@@ -86,7 +86,8 @@ func (h *HTTP) client(plainHTTP bool, hosts []string) *http.Client {
 			limiter:   newLimiter(h.minInterval),
 		},
 		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-			if len(via) >= maxRedirects {
+			// via enthält alle bisherigen Anfragen, also die erste und jede Weiterleitung
+			if len(via) > maxRedirects {
 				return errors.New("too many redirects")
 			}
 			return nil
