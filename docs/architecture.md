@@ -430,16 +430,20 @@ from other scripts are not shown.
 
 ### Adding a domain
 
-1. **Look up** (`POST /api/domains/lookup`): normalises the name, asks every
-   configured registrar account in parallel whether it manages the domain
-   (its domain list, at most 20 seconds per account), asks RDAP and
-   reports whether the domain is already in `domains.json`. Nothing is
-   saved.
+1. **Look up** (`POST /api/domains/lookup`): normalises the name, checks
+   for every registrar account with an API whether its domains from the
+   last successful sync in `domains.json` contain the name (an account
+   without a successful sync reports `not synced yet`), asks RDAP and
+   reports whether the domain is already in `domains.json`. Registrars are
+   not contacted. Nothing is saved.
 2. **Save** (`POST /api/domains`): normalises and validates the input,
    asks RDAP, and adds the domain to `domains.json` under the lock of
    `sync.Repo`. The pages are rendered again at once. A domain that is
    already there, from any source, is refused with `409`. The account must
-   not be the id of a registrar account with an API.
+   not be the id of a registrar account with an API. At most
+   `manual.MaxManualDomains` (1000) domains added by hand are kept,
+   archived ones included; a further one is refused with `409` before RDAP
+   is asked.
 
 ### UI
 
@@ -1288,7 +1292,7 @@ numbers under *Show as table*.
 | Method and path | Purpose |
 |-----------------|---------|
 | `GET /api/domains` | List all domains as JSON |
-| `POST /api/domains/lookup` | Live lookup of one domain at its registrar and through RDAP; the result is not saved |
+| `POST /api/domains/lookup` | Look up one domain: registrar accounts from the last sync, RDAP live; the result is not saved |
 | `POST /api/domains` | Add a manual domain |
 | `POST /api/domains/{name}/archive` | Archive a domain (Punycode name) in DomainHaven; see [Archived domains](#archived-domains) |
 | `POST /api/domains/{name}/restore` | Restore an archived domain |
@@ -1374,6 +1378,16 @@ counted, so the health check of the container answers under load. The
 first refused request writes one `WARN` line, further ones are counted and
 written as one line per minute, like failed sign-ins.
 
+Look-ups and new manual domains ask RDAP, and a manual sync signs in at
+every registrar account. `costGuards` in `httpapi/quota.go` bounds both for
+the whole instance, like the sign-in brake. `POST /api/domains/lookup` and
+`POST /api/domains` share a token bucket: `httpapi.LookupBurst` (20) in a
+row, then one every `httpapi.LookupRefill` (15 s). `POST /api/sync` starts at
+most once per `httpapi.MinSyncInterval` (one minute), counted from the last
+accepted manual sync. Both answer `429 Too Many Requests` with `Retry-After`
+in whole seconds; only requests that passed the sign-in and the origin check
+are counted. Refusals are logged per minute like the other limits.
+
 The address a log line names for a request is worked out once, by
 `httpapi.clientAddress` (`httpapi/clientaddr.go`), the outermost handler,
 and kept in the request context; the access log and the warnings of the
@@ -1436,7 +1450,11 @@ and `none` together with `DOMAINHAVEN_AUTH_USER` or `DOMAINHAVEN_AUTH_PASSWORD`
 
 `POST /api/sync` does not wait for the sync. It answers `202` with
 `{"status":"started"}`, or `409` with `{"status":"running"}` while a sync is
-running or already requested. The result appears in `GET /api/domains` under
+running or already requested. Within `httpapi.MinSyncInterval` (one minute)
+of the last accepted manual sync it answers `429` with `Retry-After` and
+`{"status":"too_soon","retry_after":<seconds>}`; requests that found a sync
+running do not count. The scheduled sync and the sync after a change to an
+account are not affected. The result appears in `GET /api/domains` under
 `accounts`. Because browsers send Basic Auth credentials with requests from
 other sites too, `POST` requests from a foreign origin are refused with `403`
 (`http.CrossOriginProtection`).
@@ -1461,8 +1479,9 @@ normalised name (`domain`, `unicode`), existing records (`existing`), one
 entry per registrar account (`accounts`: `id`, `label`, `adapter`,
 `managed`, `error`) and the RDAP data (`rdap`). The save answers `201` with
 the stored record. Errors are JSON `{"error": "...", "field": "..."}`: `400`
-for invalid input, `409` if the domain is already there, `503` while the
-public suffix list is not available. Other errors answer `500` without
+for invalid input, `409` if the domain is already there, `409` when 1000
+manual domains are there already, `429` with `Retry-After` when the quota
+below is used up, `503` while the public suffix list is not available. Other errors answer `500` without
 details; the details go to the log. Both routes write an audit event:
 `domain.lookup` at `INFO`, because it changes nothing, and `domain.add` at
 every log level.
@@ -1743,6 +1762,10 @@ interface keeps the door open for it.
   `/healthz` is not counted (see [HTTP API](#http-api)). Together with the
   timeouts of the server and the limits of the container this keeps memory,
   threads and open files bounded.
+- **Costly actions.** Look-ups and new manual domains share a small quota,
+  a manual sync starts at most once a minute, and at most 1000 domains are
+  added by hand; the look-up answers the registrar accounts from the last
+  sync (see [HTTP API](#http-api)).
 - **Host names.** The server answers only under an IP address, `localhost`,
   the host of `DOMAINHAVEN_BASE_URL` and the names in
   `DOMAINHAVEN_ALLOWED_HOSTS`; other `Host` headers get `421` before the
@@ -1828,6 +1851,7 @@ and therefore in the log at the `prod` default too.
 | HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`, and `via` when `remote` comes from `X-Forwarded-For` (see below); `/healthz` only at `DEBUG` |
 | Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
 | Busy | `WARN` | `request refused: too many requests at the same time`: `remote`, `limit`, `status`, `hint`; for a request above the limit of 32 at the same time, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
+| Limits | `WARN` | `request refused: look-up quota used up` (`remote`, `path`, `status`, `retry_after_s`, `hint`) and `request refused: manual sync too soon` (`remote`, `status`, `retry_after_s`, `hint`) for a `429` from the quota of look-ups and new manual domains or the interval between manual syncs, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a sign-in that got `429` because all places were taken. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Dashboard key | `WARN`, `ERROR` | `summary key rejected` (`remote`, `hint`) for a wrong bearer token on `/api/summary`, never the key, summarised per minute like failed sign-ins; `check summary key`, `summary key`, `renew summary key` and `build summary` at `ERROR` with `err`. A new key is an audit line `summary.key_renewed` |

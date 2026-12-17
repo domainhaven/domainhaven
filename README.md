@@ -295,6 +295,11 @@ events:
   with the remote address and the limit, when a request got `503` (see
   [Concurrent requests](#concurrent-requests)); summarised per minute in
   the same way.
+- **Limits:** `request refused: look-up quota used up` and
+  `request refused: manual sync too soon` at `WARN` with the remote address,
+  when a look-up, a new manual domain or a manual sync got `429` (see
+  [Look-ups and manual syncs](#look-ups-and-manual-syncs)); summarised per
+  minute in the same way.
 - **Shutdown:** `shutting down` when `docker stop` sends `SIGTERM`, then
   `stopped`.
 - **Audit:** lines with `audit=true` for every sync run, every account
@@ -576,6 +581,19 @@ processes, and is four times the limit of 32 so that the requests, the
 sync and the health check fit below it. If you set a limit with
 `docker run --pids-limit` yourself, use 128 as well.
 
+### Look-ups and manual syncs
+
+Looking up a domain and adding one by hand ask RDAP. Together they go
+through 20 times in a row; after that, one more every 15 seconds. When the
+quota is used up, the answer is `429 Too Many Requests` with `Retry-After`
+and the number of seconds to wait. A manual sync with `POST /api/sync`
+signs in at every registrar account, so it starts at most once a minute;
+earlier requests get `429` with `Retry-After`. The scheduled sync and the
+sync after a change to an account are not affected. DomainHaven holds up to
+1000 domains added by hand, archived ones included; domains from registrar
+accounts do not count towards this. The limits are fixed and count for the
+whole instance.
+
 ### Environment: prod and dev
 
 `DOMAINHAVEN_ENV` says where an instance runs. `prod`, the default, puts
@@ -847,8 +865,9 @@ DomainHaven fills the gap from RDAP (see [Sync](#sync)).
 
 `serve` syncs all accounts when it starts and then every `sync_interval`
 (default `6h`, at least `1m`). To sync now, send an authenticated
-`POST /api/sync`; it answers `202` when the sync starts and `409` while one
-is running. To sync once without the web server:
+`POST /api/sync`; it answers `202` when the sync starts, `409` while one
+is running and `429` with `Retry-After` within a minute of the last manual
+sync (see [Look-ups and manual syncs](#look-ups-and-manual-syncs)). To sync once without the web server:
 
 ```sh
 docker run --rm -v "$PWD:/src" -w /src -v domainhaven-data:/data \
@@ -1359,9 +1378,9 @@ by hand on the **Add domain** page:
 
 1. **Look up** the name. DomainHaven converts Unicode names to punycode,
    checks that the name is a registrable domain (not `co.uk`, not
-   `www.example.com`), asks each registrar account with an API whether it
-   already manages the domain, and asks RDAP what the registry knows.
-   Nothing is saved.
+   `www.example.com`), checks the domains of each registrar account with an
+   API from its last sync to see whether it already manages the domain, and
+   asks RDAP what the registry knows. Nothing is saved.
 2. **Save** it with the account (for example `Hetzner`) and, if you like, the
    expiry date, the yearly renewal cost and notes.
 

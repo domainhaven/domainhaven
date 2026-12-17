@@ -65,7 +65,10 @@ type Options struct {
 // werden nur auf einem von MaxWaitingSignIns Plätzen geprüft, sonst ist die
 // Antwort 429; falsche halten ihren Platz SignInDelay lang (signInGuard). Vor allem
 // außer /healthz steht die Obergrenze gleichzeitiger Anfragen
-// (MaxConcurrentRequests): jede weitere bekommt sofort 503. Ganz außen
+// (MaxConcurrentRequests): jede weitere bekommt sofort 503. Nachschlagen
+// und Eintragen von Domains haben ein gemeinsames Kontingent (LookupBurst,
+// LookupRefill), POST /api/sync einen Mindestabstand (MinSyncInterval);
+// darüber ist die Antwort 429 mit Retry-After. Ganz außen
 // bestimmt clientAddress die Adresse des Clients, die das Log nennt.
 func NewHandler(o Options) (http.Handler, error) {
 	if o.Logger == nil {
@@ -81,15 +84,17 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 		return nil, errors.New("httpapi: store, auth, ui and logger are required")
 	}
 
+	costs := newCostGuards(o.Logger, time.Now)
 	protected := http.NewServeMux()
 	protected.Handle("GET /api/domains", listDomains(o.Store, o.Logger))
 	protected.Handle("GET /", staticFiles(o.UI, o.Pages))
 	if o.Sync != nil {
-		protected.Handle("POST /api/sync", triggerSync(o.Sync, o.Logger))
+		protected.Handle("POST /api/sync", triggerSync(o.Sync, costs, o.Logger))
 	}
 	if o.Domains != nil {
-		protected.Handle("POST /api/domains/lookup", lookupDomain(o.Domains, o.Logger))
-		protected.Handle("POST /api/domains", addDomain(o.Domains, o.Logger))
+		// Beide fragen RDAP und teilen sich ein Kontingent (LookupBurst)
+		protected.Handle("POST /api/domains/lookup", costs.limitLookups(lookupDomain(o.Domains, o.Logger)))
+		protected.Handle("POST /api/domains", costs.limitLookups(addDomain(o.Domains, o.Logger)))
 	}
 	if o.Archive != nil {
 		protected.Handle("POST /api/domains/{name}/archive", archiveDomain(o.Archive, true, o.Logger))

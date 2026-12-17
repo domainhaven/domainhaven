@@ -333,8 +333,6 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 			Suffixes: suffixes,
 			Enricher: enricher,
 			Accounts: accountSet,
-			Registry: registry,
-			Deps:     deps,
 			Repo:     repo,
 			Audit:    auditLog,
 			Now:      now,

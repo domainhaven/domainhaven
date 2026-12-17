@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/domainhaven/domainhaven/audit"
@@ -16,10 +15,11 @@ import (
 	dhsync "github.com/domainhaven/domainhaven/sync"
 )
 
-// DefaultAccountTimeout begrenzt die Abfrage eines Registrar-Kontos bei der
-// Live-Abfrage. Zusammen mit RDAP bleibt sie unter dem Schreib-Timeout des
-// HTTP-Servers.
-const DefaultAccountTimeout = 20 * time.Second
+// MaxManualDomains ist die Zahl der von Hand eingetragenen Domains, die der
+// Bestand höchstens hält. Jede wird bei jedem Sync über RDAP abgefragt und
+// steht auf allen Seiten; die Grenze hält Speicher, Platte und die Zahl der
+// Abfragen klein. Domains von Registrar-Konten zählen nicht mit.
+const MaxManualDomains = 1000
 
 // Fehler des Dienstes.
 var (
@@ -28,6 +28,9 @@ var (
 	// ErrUnavailable meldet, dass die Public Suffix List noch nicht geladen
 	// werden konnte.
 	ErrUnavailable = errors.New("public suffix list not available")
+	// ErrLimit meldet, dass der Bestand schon MaxManualDomains von Hand
+	// eingetragene Domains hält.
+	ErrLimit = errors.New("too many manual domains")
 )
 
 // Suffixes liefert die Public Suffix List, etwa aus einem refdata.Cache.
@@ -41,13 +44,9 @@ type Service struct {
 	Enricher *Enricher // optional: ohne ihn keine RDAP-Abfrage
 	// Accounts liefert die konfigurierten Konten, bei jeder Anfrage neu
 	Accounts registrar.AccountLister
-	Registry *registrar.Registry
-	Deps     registrar.Deps
 	Repo     *dhsync.Repo
 	Audit    audit.Emitter
 	Now      func() time.Time
-	// AccountTimeout begrenzt die Abfrage je Konto; null heißt DefaultAccountTimeout.
-	AccountTimeout time.Duration
 }
 
 // Existing beschreibt einen vorhandenen Datensatz derselben Domain.
@@ -56,16 +55,18 @@ type Existing struct {
 	Source  model.Source `json:"source"`
 }
 
-// AccountCheck ist das Ergebnis der Abfrage eines Registrar-Kontos.
+// AccountCheck sagt, ob ein Registrar-Konto die Domain verwaltet, nach
+// seinen Domains aus dem letzten erfolgreichen Sync (SyncedAt).
 type AccountCheck struct {
-	ID      string `json:"id"`
-	Label   string `json:"label"`
-	Adapter string `json:"adapter"`
-	Managed bool   `json:"managed"`
-	Error   string `json:"error,omitempty"`
+	ID       string     `json:"id"`
+	Label    string     `json:"label"`
+	Adapter  string     `json:"adapter"`
+	Managed  bool       `json:"managed"`
+	SyncedAt *time.Time `json:"synced_at,omitempty"`
+	Error    string     `json:"error,omitempty"`
 }
 
-// LookupResult ist die Antwort der Live-Abfrage. Sie wird nicht gespeichert.
+// LookupResult ist die Antwort des Nachschlagens. Sie wird nicht gespeichert.
 type LookupResult struct {
 	Domain   string          `json:"domain"`
 	Unicode  string          `json:"unicode"`
@@ -91,8 +92,10 @@ func (s *Service) Normalize(ctx context.Context, input string) (domainname.Name,
 	return name, nil
 }
 
-// Lookup prüft input, fragt alle Registrar-Konten und RDAP ab
-// und meldet, ob die Domain schon im Bestand steht.
+// Lookup prüft input, fragt RDAP ab und meldet, ob die Domain schon im
+// Bestand steht und welches Registrar-Konto sie verwaltet. Das Konto
+// beantwortet der gespeicherte Bestand aus dem letzten Sync; Registrare
+// werden dafür nicht gefragt.
 func (s *Service) Lookup(ctx context.Context, input string) (LookupResult, error) {
 	name, err := s.Normalize(ctx, input)
 	if err != nil {
@@ -102,14 +105,11 @@ func (s *Service) Lookup(ctx context.Context, input string) (LookupResult, error
 	if err != nil {
 		return LookupResult{}, err
 	}
-	res := LookupResult{Domain: name.ASCII, Unicode: name.Unicode, Existing: existing(ds, name.ASCII)}
-
-	var wg sync.WaitGroup
-	wg.Go(func() { res.Accounts = s.checkAccounts(ctx, name.ASCII) })
+	res := LookupResult{Domain: name.ASCII, Unicode: name.Unicode, Existing: existing(ds, name.ASCII),
+		Accounts: s.checkAccounts(ds, name.ASCII)}
 	if s.Enricher != nil {
-		wg.Go(func() { res.RDAP = s.Enricher.Enrich(ctx, model.Domain{Name: name.ASCII}) })
+		res.RDAP = s.Enricher.Enrich(ctx, model.Domain{Name: name.ASCII})
 	}
-	wg.Wait()
 
 	managed := 0
 	for _, a := range res.Accounts {
@@ -123,51 +123,40 @@ func (s *Service) Lookup(ctx context.Context, input string) (LookupResult, error
 	return res, nil
 }
 
-// checkAccounts fragt alle Konten gleichzeitig ab; jedes hat einen eigenen
-// Client und Ratenbegrenzer.
-func (s *Service) checkAccounts(ctx context.Context, name string) []AccountCheck {
-	timeout := s.AccountTimeout
-	if timeout <= 0 {
-		timeout = DefaultAccountTimeout
+// checkAccounts meldet für jedes Konto mit API, ob seine Domains aus dem
+// letzten erfolgreichen Sync name enthalten. Ein Konto ohne erfolgreichen
+// Sync bekommt einen Fehler statt einer Antwort.
+func (s *Service) checkAccounts(ds model.Dataset, name string) []AccountCheck {
+	status := make(map[string]model.AccountStatus, len(ds.Accounts))
+	for _, st := range ds.Accounts {
+		status[st.ID] = st
 	}
-	var accounts []model.RegistrarAccount
-	for _, a := range s.accounts() {
-		if registrar.HasAPI(a) {
-			accounts = append(accounts, a)
+	checks := []AccountCheck{}
+	for _, account := range s.accounts() {
+		if !registrar.HasAPI(account) {
+			continue
 		}
+		c := AccountCheck{ID: account.ID, Label: account.Name(), Adapter: account.Adapter}
+		st, ok := status[account.ID]
+		switch {
+		case !ok || st.LastSuccess == nil && st.Error == "":
+			c.Error = "not synced yet"
+		case st.LastSuccess == nil:
+			c.Error = "not synced yet: " + st.Error
+		default:
+			c.SyncedAt = st.LastSuccess
+			c.Managed = slices.ContainsFunc(ds.Domains, func(d model.Domain) bool {
+				return d.Name == name && d.Source == model.SourceRegistrar && d.Account == account.ID
+			})
+		}
+		checks = append(checks, c)
 	}
-	checks := make([]AccountCheck, len(accounts))
-	var wg sync.WaitGroup
-	for i, account := range accounts {
-		checks[i] = AccountCheck{ID: account.ID, Label: account.Name(), Adapter: account.Adapter}
-		wg.Go(func() {
-			ctx, cancel := context.WithTimeout(ctx, timeout)
-			defer cancel()
-			managed, err := s.manages(ctx, account, name)
-			checks[i].Managed = managed
-			if err != nil {
-				checks[i].Error = shortError(err)
-			}
-		})
-	}
-	wg.Wait()
 	return checks
 }
 
-func (s *Service) manages(ctx context.Context, account model.RegistrarAccount, name string) (bool, error) {
-	reader, err := s.Registry.New(ctx, account, s.Deps)
-	if err != nil {
-		return false, err
-	}
-	domains, err := reader.ListDomains(ctx)
-	if err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(domains, func(d model.Domain) bool { return d.Name == name }), nil
-}
-
 // Add prüft in, fragt RDAP ab und speichert die Domain. Steht sie schon im
-// Bestand, egal aus welcher Quelle, ist das ErrExists.
+// Bestand, egal aus welcher Quelle, ist das ErrExists; hält der Bestand
+// schon MaxManualDomains von Hand eingetragene Domains, ErrLimit.
 func (s *Service) Add(ctx context.Context, in Input) (model.Domain, error) {
 	name, err := s.Normalize(ctx, in.Domain)
 	if err != nil {
@@ -186,6 +175,15 @@ func (s *Service) Add(ctx context.Context, in Input) (model.Domain, error) {
 			d.Account = a.Name()
 		}
 	}
+	// Vorab prüfen, damit ein voller Bestand RDAP nicht fragt; maßgeblich
+	// ist die Prüfung unter der Sperre von Repo.Update
+	ds, err := s.Repo.Load(ctx)
+	if err != nil {
+		return model.Domain{}, err
+	}
+	if err := checkRoom(ds); err != nil {
+		return model.Domain{}, err
+	}
 	if s.Enricher != nil {
 		d.RDAP = s.Enricher.Enrich(ctx, d)
 	}
@@ -193,6 +191,9 @@ func (s *Service) Add(ctx context.Context, in Input) (model.Domain, error) {
 	_, err = s.Repo.Update(ctx, func(ds *model.Dataset) error {
 		if len(existing(*ds, d.Name)) > 0 {
 			return ErrExists
+		}
+		if err := checkRoom(*ds); err != nil {
+			return err
 		}
 		ds.Domains = append(ds.Domains, d)
 		return nil
@@ -226,12 +227,19 @@ func existing(ds model.Dataset, name string) []Existing {
 	return out
 }
 
-func shortError(err error) string {
-	s := strings.Join(strings.Fields(err.Error()), " ")
-	if runes := []rune(s); len(runes) > maxErrorLength {
-		s = string(runes[:maxErrorLength]) + "…"
+// checkRoom meldet ErrLimit, wenn ds schon MaxManualDomains von Hand
+// eingetragene Domains hält.
+func checkRoom(ds model.Dataset) error {
+	n := 0
+	for _, d := range ds.Domains {
+		if d.Source == model.SourceManual {
+			n++
+		}
 	}
-	return s
+	if n >= MaxManualDomains {
+		return ErrLimit
+	}
+	return nil
 }
 
 func (s *Service) now() time.Time {
