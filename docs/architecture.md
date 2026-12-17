@@ -1735,7 +1735,8 @@ interface keeps the door open for it.
 ## Security and hardening
 
 - **Outbound HTTP.** One shared transport with dial, TLS handshake and
-  response timeouts, TLS 1.2 or newer, and a 30-second limit per request.
+  response timeouts, TLS 1.2 or newer, at most three redirects and a
+  30-second limit per request.
   Each registrar account has its own rate limit (at least 500 ms between two
   requests).
 - **Known hosts only.** Each account's client accepts only HTTPS requests to
