@@ -779,7 +779,7 @@ key from `domainhaven calendar-reset` applies at once in a running server.
 |---------|---------|--------|
 | valid key | feed | feed |
 | no key | Basic Auth as for the UI (`401` with challenge) | feed |
-| wrong key | feed with valid Basic Auth credentials, otherwise `403` without challenge and `calendar token rejected` at `WARN`; wrong credentials wait as on every route, and get `429` while too many are waiting (see [HTTP API](#http-api)) | feed |
+| wrong key | feed with valid Basic Auth credentials, otherwise `403` without challenge and `calendar token rejected` at `WARN`; credentials take a place and wrong ones wait as on every route, and any credentials get `429` while all places are taken (see [HTTP API](#http-api)) | feed |
 
 A wrong key gets `403` without `WWW-Authenticate`, so the calendar app does
 not ask for a password where the link itself is outdated.
@@ -1305,22 +1305,29 @@ compared in constant time as HMAC-SHA-256 values under a key that each
 process draws at start with `crypto/rand`; the values stay in memory and are
 never stored.
 
-A sign-in with wrong credentials is slowed down by `httpapi.signInGuard`
-(`httpapi/throttle.go`), one for all routes of a handler. The credentials
-are checked first: the right ones pass at once and take no place. A request
-with wrong credentials takes one of `MaxWaitingSignIns` (8) places, keeps it
-for `SignInDelay` (300 ms) and only then gets its `401`; if the client
-closes the connection, the place is free at once. While all places are
-taken, a further request with wrong credentials gets
-`429 Too Many Requests` with `Retry-After: 1` without waiting. The places
+Sign-in attempts are limited by `httpapi.signInGuard`
+(`httpapi/throttle.go`), one for all routes of a handler. Every request that
+sends Basic Auth credentials first takes one of `MaxWaitingSignIns` (8)
+places, and only then are its credentials checked. The right ones give the
+place back right after the check and pass without waiting. Wrong ones keep
+it for `SignInDelay` (300 ms) and only then get their `401`; the place stays
+taken for the whole delay even if the client closes the connection, so
+leaving early neither frees it nor gives an earlier answer. The instance
+therefore checks at most 8 / 0.3 s, about 27 credentials per second, however
+many requests arrive at once. While all places are taken, a further request
+with credentials gets `429 Too Many Requests` with `Retry-After: 1` at once
+and its credentials are not checked, so `429` says nothing about them. The
+trade-off is deliberate: during a flood the right credentials can get `429`
+too and the owner tries again. The places
 are counted for the whole instance and not per client address, also when
 `DOMAINHAVEN_TRUSTED_PROXIES` names the client behind a reverse proxy: so
 the guard bounds the attempts in total however many addresses they come
 from, needs no state per address and does not depend on the list of
 proxies being right. Nothing is locked and
-there is no state beyond the waiting requests: the right credentials work at
-any time. Requests without credentials get their `401` at once and take no
-place; `/healthz`, the calendar feed with a valid key and
+there is no state beyond the waiting requests: 300 ms after the last attempt
+every place is free again. Requests without credentials get their `401` at
+once and take no place; with `DOMAINHAVEN_AUTH=none` requests with
+credentials pass too and give their place back at once; `/healthz`, the calendar feed with a valid key and
 `/api/summary` with a bearer token do not pass the guard at all. `serve` refuses a sign-in password shorter than
 `config.Mode.MinPasswordLength` characters at start: twelve in `prod`, one
 in `dev`.
@@ -1713,10 +1720,12 @@ interface keeps the door open for it.
   `account.logout`, `domain.list`, `domain.info`, `domain.getPrices`).
 - **Calendar link.** The calendar feed accepts a 256-bit key from the link instead of the sign-in, compared in constant time and never logged; it can be replaced at any time (see [Calendar feed](#calendar-feed)).
 - **Dashboard key.** `/api/summary` accepts a separate 256-bit key as a bearer token instead of the sign-in; it opens that route only, is compared in constant time, never logged and can be replaced at any time (see [Summary for dashboards](#summary-for-dashboards)).
-- **Sign-in.** A sign-in with wrong credentials gets its answer after a
-  fixed 300 ms, at most eight wait at the same time for the whole instance,
-  and above that a failed sign-in gets `429` at once; the right credentials
-  always pass and nothing is locked (see [HTTP API](#http-api)). In `prod`
+- **Sign-in.** At most eight sign-ins are checked at the same time for the
+  whole instance; a wrong one keeps its place for a fixed 300 ms before its
+  answer, which caps the checks at about 27 per second. Above that every
+  request with credentials gets `429` at once, before any check; the right
+  credentials pass without waiting whenever a place is free, and nothing is
+  locked (see [HTTP API](#http-api)). In `prod`
   the password has at least twelve characters, or `serve` does not start.
   Failed sign-ins and rejected calendar and dashboard keys are logged as
   one line per minute. The app speaks plain HTTP and expects a reverse proxy with TLS in
@@ -1811,7 +1820,7 @@ and therefore in the log at the `prod` default too.
 | HTTP | `INFO` | `http request`: `method`, `path`, `status`, `bytes`, `duration_ms`, `remote`, and `via` when `remote` comes from `X-Forwarded-For` (see below); `/healthz` only at `DEBUG` |
 | Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
 | Busy | `WARN` | `request refused: too many requests at the same time`: `remote`, `limit`, `status`, `hint`; for a request above the limit of 32 at the same time, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
-| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a failed sign-in that got `429` instead of waiting. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
+| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a sign-in that got `429` because all places were taken. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Dashboard key | `WARN`, `ERROR` | `summary key rejected` (`remote`, `hint`) for a wrong bearer token on `/api/summary`, never the key, summarised per minute like failed sign-ins; `check summary key`, `summary key`, `renew summary key` and `build summary` at `ERROR` with `err`. A new key is an audit line `summary.key_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |

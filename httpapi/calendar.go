@@ -39,8 +39,8 @@ func linkFor(token string) calendarLink {
 // calendarFeed beantwortet GET /calendar.ics. Kalender-Apps können mit
 // Basic Auth schlecht umgehen; deshalb genügt das Token aus dem Link. Ohne
 // Token gilt dieselbe Anmeldung wie für die Oberfläche, mit
-// DOMAINHAVEN_AUTH=none also keine. Für Zugangsdaten gilt hier dieselbe
-// Wartezeit wie überall (guard).
+// DOMAINHAVEN_AUTH=none also keine. Für Zugangsdaten gelten hier dieselben
+// Plätze und dieselbe Wartezeit wie überall (guard).
 func calendarFeed(c Calendar, auth Authenticator, guard *signInGuard, log *slog.Logger) http.Handler {
 	feed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := c.Feed(r.Context())
