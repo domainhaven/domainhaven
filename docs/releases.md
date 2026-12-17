@@ -167,7 +167,8 @@ Before anything is pushed, the image and the `Dockerfile` are scanned with
 Trivy; a fixable critical or high vulnerability stops the release (see
 [Checks](checks.md)). The scan runs in a job that can only read. The job
 that pushes and signs the image starts no scanner, builds without a build
-cache and signs in to the registry only right before the push.
+cache and signs in to the registry only right before the push. It runs in
+the GitHub environment `release`, which accepts only tags matching `v*`.
 
 Each release image carries an SPDX SBOM and build provenance and is signed
 keylessly with cosign through the identity of the *Release* workflow:
@@ -304,6 +305,10 @@ above). Pull requests, forks and runs started by hand publish nothing.
    provenance, without a build cache, pushes it by digest and signs it with
    cosign.
 4. Only then does it point `edge` at the signed digest.
+
+The job runs in the GitHub environment `edge`, which accepts only `main`.
+The environment does not change the signing identity: the certificate
+names the workflow file and the branch, as in the command below.
 
 The images carry the OCI labels `org.opencontainers.image.revision` (the
 commit) and `org.opencontainers.image.version` (`edge`). The binary reports

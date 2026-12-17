@@ -223,6 +223,9 @@ jobs:
       && github.event_name == 'push'
       && github.ref == 'refs/heads/main'
       && github.repository == 'domainhaven/domainhaven'
+    # Die Schreibrechte gelten nur in der Umgebung edge; ihre Regel in den
+    # Repository-Einstellungen lässt nur main zu (docs/releases.md#edge-image)
+    environment: edge
     permissions:
       contents: read
       packages: write # Image nach GHCR pushen

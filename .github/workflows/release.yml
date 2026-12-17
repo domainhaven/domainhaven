@@ -151,6 +151,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [test, js-test, scan]
+    # Die Schreibrechte gelten nur in der Umgebung release; ihre Regel in den
+    # Repository-Einstellungen lässt nur Tags v* zu (docs/releases.md)
+    environment: release
     outputs:
       version: ${{ steps.meta.outputs.version }}
       digest: ${{ steps.build.outputs.digest }}
