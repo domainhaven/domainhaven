@@ -285,7 +285,7 @@ events:
   [Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy)).
 - **Sign-in:** `authentication failed` at `WARN` with the remote address
   and the path, never the user name or the password, and `sign-in refused`
-  when a failed sign-in got `429` instead of waiting (see
+  when a sign-in got `429` because too many were being checked (see
   [Authentication](#authentication)). These two,
   `calendar token rejected` and `summary key rejected` cannot fill the log:
   the first one is written at
@@ -423,12 +423,16 @@ to start without `DOMAINHAVEN_AUTH_USER` and `DOMAINHAVEN_AUTH_PASSWORD`.
   `serve` stops with a message that names the variable. Generate it, for
   example with `openssl rand -base64 24`, and keep it in a password manager.
   Only `DOMAINHAVEN_ENV=dev` accepts a shorter password.
-- **Wrong credentials.** A sign-in with a wrong user name or password gets
-  its `401` after a fixed 300 ms. At most eight such sign-ins wait at the
-  same time, counted for the whole instance. While eight are waiting, every
-  further sign-in with wrong credentials gets `429 Too Many Requests` with
-  `Retry-After: 1` at once. Nothing is locked: the right credentials always
-  work, also while eight are waiting. Requests without credentials,
+- **Sign-in attempts.** DomainHaven checks at most eight sign-ins at the
+  same time, counted for the whole instance. A sign-in with the right
+  credentials passes at once. One with a wrong user name or password gets
+  its `401` after a fixed 300 ms and keeps its place until then, so the
+  instance checks at most about 27 sign-ins per second, however many arrive.
+  While all eight places are taken, every further request with credentials
+  gets `429 Too Many Requests` with `Retry-After: 1` at once, before its
+  credentials are checked. During such a flood your own sign-in can get
+  `429` too: try again a moment later. Nothing is locked, and the places are
+  free again 300 ms after the last attempt. Requests without credentials,
   `/healthz`, the [calendar link](#calendar-subscription) with its key and
   the [dashboard key](#homepage-dashboard) never wait.
 - **Log.** The first failed sign-in is logged at once; further ones are

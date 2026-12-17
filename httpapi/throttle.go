@@ -11,9 +11,12 @@ const (
 	// SignInDelay ist die feste Wartezeit, nach der eine Anmeldung mit
 	// falschen Zugangsdaten ihre Antwort bekommt.
 	SignInDelay = 300 * time.Millisecond
-	// MaxWaitingSignIns ist die Zahl der Anmeldungen mit falschen
-	// Zugangsdaten, die gleichzeitig auf ihre Antwort warten dürfen. Gezählt
-	// wird für die ganze Instanz und nicht je Client-Adresse, auch wenn
+	// MaxWaitingSignIns ist die Zahl der Plätze für Anmeldungen. Jede
+	// Anfrage mit Zugangsdaten braucht einen Platz, bevor sie geprüft wird;
+	// falsche Zugangsdaten halten ihn SignInDelay lang. Damit werden höchstens
+	// MaxWaitingSignIns / SignInDelay (rund 27) Zugangsdaten je Sekunde
+	// geprüft. Gezählt wird für die ganze Instanz und nicht je
+	// Client-Adresse, auch wenn
 	// DOMAINHAVEN_TRUSTED_PROXIES die Adresse hinter einem Reverse Proxy
 	// kennt: so begrenzt die Bremse die Versuche insgesamt, gleich von wie
 	// vielen Adressen sie kommen, braucht keinen Zustand je Adresse und
@@ -37,20 +40,25 @@ const (
 	noCredentials
 	// signInFailed: die Zugangsdaten waren falsch; die Wartezeit ist vorbei.
 	signInFailed
-	// signInRefused: die Zugangsdaten waren falsch, und es warten schon
-	// MaxWaitingSignIns Anmeldungen auf ihre Antwort; die Antwort ist 429
-	// ohne Wartezeit.
+	// signInRefused: die Anfrage hat Zugangsdaten geschickt, aber alle
+	// Plätze waren belegt. Geprüft wurden die Zugangsdaten nicht; die
+	// Antwort ist 429 ohne Wartezeit und sagt nichts über sie.
 	signInRefused
 )
 
-// signInGuard bremst Anmeldungen mit falschen Zugangsdaten. Jede bekommt ihre
-// Antwort erst nach delay, und höchstens cap(slots) warten gleichzeitig. Ist
-// kein Platz frei, bekommt eine weitere Anmeldung mit falschen Zugangsdaten
-// sofort 429.
+// signInGuard begrenzt, wie viele Zugangsdaten geprüft werden. Jede Anfrage
+// mit Zugangsdaten braucht einen von cap(slots) Plätzen, bevor sie geprüft
+// wird; ist keiner frei, bekommt sie sofort 429, ohne Prüfung. Die richtigen
+// Zugangsdaten geben den Platz gleich nach der Prüfung wieder frei und
+// warten nicht. Falsche halten ihn für delay und bekommen erst dann ihre
+// Antwort.
 //
-// Gesperrt wird dabei nichts: die richtigen Zugangsdaten gelten immer, auch
-// solange alle Plätze belegt sind. Anfragen ohne Zugangsdaten warten nie und
-// belegen keinen Platz.
+// Weil 429 vor der Prüfung kommt, verrät es nichts über das Passwort, und
+// mehr als cap(slots) Versuche je delay gibt es nicht, gleich wie viele
+// gleichzeitig kommen. Der Preis: während einer Flut bekommen auch die
+// richtigen Zugangsdaten 429 und müssen es noch einmal versuchen. Gesperrt
+// wird nichts, und es gibt keinen Zustand über die wartenden Anfragen
+// hinaus. Anfragen ohne Zugangsdaten warten nie und brauchen keinen Platz.
 type signInGuard struct {
 	delay time.Duration
 	slots chan struct{}
@@ -76,15 +84,16 @@ func newSignInGuard(log *slog.Logger) *signInGuard {
 	}
 }
 
-// check prüft die Anmeldung von r mit auth. Geprüft wird zuerst: die
-// richtigen Zugangsdaten kommen sofort durch und belegen keinen Platz.
-// Falsche Zugangsdaten belegen für die Wartezeit einen Platz; ist keiner
-// frei, ist das Ergebnis signInRefused.
+// check prüft die Anmeldung von r mit auth. Ohne Zugangsdaten entscheidet
+// auth allein (NoAuth lässt durch), und kein Platz wird gebraucht. Mit
+// Zugangsdaten kommt zuerst der Platz und dann die Prüfung; ist kein Platz
+// frei, ist das Ergebnis signInRefused, ohne dass auth die Zugangsdaten
+// sieht.
 func (g *signInGuard) check(auth Authenticator, r *http.Request) signIn {
-	if auth.Authenticate(r) {
-		return signedIn
-	}
 	if _, _, sent := r.BasicAuth(); !sent {
+		if auth.Authenticate(r) {
+			return signedIn
+		}
 		return noCredentials
 	}
 	select {
@@ -92,24 +101,27 @@ func (g *signInGuard) check(auth Authenticator, r *http.Request) signIn {
 	default:
 		return signInRefused
 	}
-	defer func() { <-g.slots }()
-	// Wer die Verbindung schließt, bekommt keine Antwort mehr und muss
-	// keinen Platz halten
-	select {
-	case <-g.after(g.delay):
-	case <-r.Context().Done():
+	if auth.Authenticate(r) {
+		<-g.slots
+		return signedIn
 	}
+	// Der Platz bleibt die ganze Wartezeit belegt, auch wenn der Client die
+	// Verbindung vorher schließt. Sonst könnte er nach kurzer Zeit ohne
+	// Antwort abbrechen, wüsste damit, dass die Zugangsdaten falsch waren,
+	// und hätte den Platz sofort für den nächsten Versuch frei.
+	<-g.after(g.delay)
+	<-g.slots
 	return signInFailed
 }
 
-// tooMany beantwortet eine Anmeldung mit falschen Zugangsdaten, für die
-// kein Platz zum Warten frei war.
+// tooMany beantwortet eine Anfrage mit Zugangsdaten, für die kein Platz
+// frei war.
 func (g *signInGuard) tooMany(w http.ResponseWriter, r *http.Request) {
 	g.refused.add(clientArgs(r,
-		"hint", "too many sign-ins with wrong credentials are waiting for their answer; further ones get 429 until one of them is answered. The right credentials still work")...)
+		"hint", "too many sign-ins are being checked at the moment; further ones get 429 without a check until a place is free, also with the right credentials. Try again in a moment")...)
 	w.Header().Set("Retry-After", signInRetryAfter)
 	w.Header().Set("Cache-Control", "no-store")
-	http.Error(w, "Too Many Requests: too many failed sign-ins are waiting for their answer. Try again in a moment.", http.StatusTooManyRequests)
+	http.Error(w, "Too Many Requests: too many sign-ins at the moment. Try again in a moment.", http.StatusTooManyRequests)
 }
 
 // eventLog schreibt gleichartige Warnungen so, dass viele von ihnen das Log

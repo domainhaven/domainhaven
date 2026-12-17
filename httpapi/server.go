@@ -61,9 +61,9 @@ type Options struct {
 // /api/summary (Schlüssel oder o.Auth) prüft o.Auth jede Route; mit
 // NoAuth bleiben Sicherheits-Header und der Schutz vor fremden Ursprüngen.
 // Vor der Anmeldung steht bei jeder Route außer /healthz die Prüfung des
-// Host-Headers (o.AllowedHosts), mit und ohne Anmeldung gleich. Anmeldungen
-// mit falschen Zugangsdaten bekommen ihre Antwort nach SignInDelay, und
-// höchstens MaxWaitingSignIns warten gleichzeitig (signInGuard). Vor allem
+// Host-Headers (o.AllowedHosts), mit und ohne Anmeldung gleich. Zugangsdaten
+// werden nur auf einem von MaxWaitingSignIns Plätzen geprüft, sonst ist die
+// Antwort 429; falsche halten ihren Platz SignInDelay lang (signInGuard). Vor allem
 // außer /healthz steht die Obergrenze gleichzeitiger Anfragen
 // (MaxConcurrentRequests): jede weitere bekommt sofort 503. Ganz außen
 // bestimmt clientAddress die Adresse des Clients, die das Log nennt.

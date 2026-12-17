@@ -80,8 +80,9 @@ type NoAuth struct{}
 // Authenticate implementiert Authenticator.
 func (NoAuth) Authenticate(*http.Request) bool { return true }
 
-// requireAuth lässt nur angemeldete Anfragen zu next durch. Falsche
-// Zugangsdaten bekommen ihre Antwort erst nach der Wartezeit von guard; eine
+// requireAuth lässt nur angemeldete Anfragen zu next durch. Zugangsdaten
+// werden nur geprüft, wenn guard einen Platz frei hat, sonst ist die Antwort
+// 429; falsche bekommen ihre Antwort erst nach der Wartezeit von guard. Eine
 // Anfrage ohne Zugangsdaten bekommt 401 sofort.
 func requireAuth(auth Authenticator, guard *signInGuard, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

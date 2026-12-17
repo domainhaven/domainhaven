@@ -2,11 +2,14 @@ package httpapi
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,10 +53,30 @@ func (c *testClock) waitFor(t *testing.T, n int) {
 // Bremse, deren Uhr der Test stellt.
 func guardFixture(t *testing.T) (http.Handler, *signInGuard, *testClock, *lockedLog) {
 	t.Helper()
-	auth, err := NewBasicAuth(Credentials{User: testUser, Password: secret.NewValue(testPassword)})
+	h, guard, clock, logs, _ := countingGuardFixture(t)
+	return h, guard, clock, logs
+}
+
+// countingAuth zählt, wie oft Zugangsdaten geprüft werden.
+type countingAuth struct {
+	Authenticator
+	checks atomic.Int64
+}
+
+func (c *countingAuth) Authenticate(r *http.Request) bool {
+	c.checks.Add(1)
+	return c.Authenticator.Authenticate(r)
+}
+
+// countingGuardFixture ist guardFixture und zählt dazu die Prüfungen der
+// Zugangsdaten.
+func countingGuardFixture(t *testing.T) (http.Handler, *signInGuard, *testClock, *lockedLog, *countingAuth) {
+	t.Helper()
+	basic, err := NewBasicAuth(Credentials{User: testUser, Password: secret.NewValue(testPassword)})
 	if err != nil {
 		t.Fatal(err)
 	}
+	auth := &countingAuth{Authenticator: basic}
 	logs := &lockedLog{}
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	clock := newTestClock()
@@ -71,7 +94,7 @@ func guardFixture(t *testing.T) (http.Handler, *signInGuard, *testClock, *locked
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h, guard, clock, logs
+	return h, guard, clock, logs, auth
 }
 
 // lockedLog ist ein Log im Speicher, in das mehrere Anfragen zugleich
@@ -188,7 +211,7 @@ func TestOnlyWrongCredentialsWait(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			// Arrange
-			h, _, clock, logs := guardFixture(t)
+			h, guard, clock, logs := guardFixture(t)
 
 			// Act
 			rec, done := serveAsync(h, signInRequest("/api/domains", tc.password))
@@ -201,6 +224,9 @@ func TestOnlyWrongCredentialsWait(t *testing.T) {
 			if len(clock.entered) != 0 {
 				t.Error("the request waited")
 			}
+			if len(guard.slots) != 0 {
+				t.Errorf("%d places still taken", len(guard.slots))
+			}
 			if logs.Len() != 0 {
 				t.Errorf("logged:\n%s", logs)
 			}
@@ -209,7 +235,7 @@ func TestOnlyWrongCredentialsWait(t *testing.T) {
 }
 
 func TestFailedSignInsAboveTheCapGet429(t *testing.T) {
-	// Arrange: so viele Fehlversuche, wie warten dürfen
+	// Arrange: so viele Fehlversuche, wie es Plätze gibt
 	h, _, clock, _ := guardFixture(t)
 	waiting := make([]<-chan struct{}, 0, MaxWaitingSignIns)
 	recs := make([]*httptest.ResponseRecorder, 0, MaxWaitingSignIns)
@@ -275,15 +301,17 @@ func TestFailedSignInsAboveTheCapGet429(t *testing.T) {
 	}
 }
 
-// Keine Sperre: die richtigen Zugangsdaten gelten auch, solange die
-// Obergrenze erreicht ist, und belegen keinen Platz.
-func TestRightCredentialsPassAtTheCap(t *testing.T) {
+// Die Plätze kommen vor der Prüfung: sind alle belegt, bekommen auch die
+// richtigen Zugangsdaten 429, und geprüft wird keine der Anfragen. So sagt
+// 429 nichts über das Passwort.
+func TestEverySignInGets429WithoutACheckAtTheCap(t *testing.T) {
 	// Arrange
-	h, guard, clock, logs := guardFixture(t)
+	h, guard, clock, logs, auth := countingGuardFixture(t)
 	for range MaxWaitingSignIns {
 		serveAsync(h, signInRequest("/api/domains", "wrong-password"))
 	}
 	clock.waitFor(t, MaxWaitingSignIns)
+	checksBefore := auth.checks.Load()
 	before := logs.String()
 
 	// Act
@@ -293,37 +321,163 @@ func TestRightCredentialsPassAtTheCap(t *testing.T) {
 	h.ServeHTTP(wrong, signInRequest("/api/domains", "wrong-password"))
 
 	// Assert
-	if right.Code != http.StatusOK {
-		t.Fatalf("right credentials at the cap = %d, want 200", right.Code)
+	for name, rec := range map[string]*httptest.ResponseRecorder{"right": right, "wrong": wrong} {
+		if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" {
+			t.Errorf("%s credentials at the cap = %d, Retry-After %q; want 429 and 1", name, rec.Code, rec.Header().Get("Retry-After"))
+		}
+		if rec.Header().Get("WWW-Authenticate") != "" {
+			t.Errorf("429 for the %s credentials asks for credentials", name)
+		}
 	}
-	if wrong.Code != http.StatusTooManyRequests {
-		t.Errorf("wrong credentials at the cap = %d, want 429", wrong.Code)
+	if right.Body.String() != wrong.Body.String() {
+		t.Errorf("the answers differ:\n%q\n%q", right.Body.String(), wrong.Body.String())
+	}
+	if got := auth.checks.Load() - checksBefore; got != 0 {
+		t.Errorf("%d credentials checked at the cap, want 0", got)
 	}
 	if len(clock.entered) != 0 || len(guard.slots) != MaxWaitingSignIns {
-		t.Errorf("%d more waits, %d slots taken; want 0 and %d", len(clock.entered), len(guard.slots), MaxWaitingSignIns)
+		t.Errorf("%d more waits, %d places taken; want 0 and %d", len(clock.entered), len(guard.slots), MaxWaitingSignIns)
 	}
 	if after := strings.TrimPrefix(logs.String(), before); strings.Count(after, "\n") != 1 || !strings.Contains(after, `msg="sign-in refused"`) {
-		t.Errorf("want one line for the refused sign-in and none for the right credentials:\n%s", after)
+		t.Errorf("want one line for the two refused sign-ins:\n%s", after)
 	}
 }
 
-func TestFailedSignInStopsWaitingWhenTheClientLeaves(t *testing.T) {
+// Die Obergrenze: Kommen viele Versuche auf einmal, werden in einer
+// Wartezeit nur so viele geprüft, wie es Plätze gibt; alle anderen bekommen
+// sofort 429. Erst wenn die Wartezeit vorbei ist, sind wieder Plätze frei.
+func TestAFloodChecksAtMostOnePlaceFullPerDelay(t *testing.T) {
+	// Arrange
+	const flood = 200
+	h, guard, clock, _, auth := countingGuardFixture(t)
+	recs := make([]*httptest.ResponseRecorder, flood)
+	dones := make([]<-chan struct{}, flood)
+
+	// Act: 200 Versuche gleichzeitig, die Uhr steht
+	for i := range flood {
+		recs[i], dones[i] = serveAsync(h, signInRequest("/api/domains", "guess-"+strconv.Itoa(i)))
+	}
+	clock.waitFor(t, MaxWaitingSignIns)
+	// Alle außer den wartenden sind bald beantwortet
+	deadline := time.Now().Add(5 * time.Second)
+	refused := 0
+	for {
+		refused = 0
+		for i, done := range dones {
+			if answered(done) && recs[i].Code == http.StatusTooManyRequests {
+				refused++
+			}
+		}
+		if refused >= flood-MaxWaitingSignIns || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	checked := auth.checks.Load()
+	clock.release()
+	for _, done := range dones {
+		waitDone(t, done)
+	}
+	failed := 0
+	for _, rec := range recs {
+		if rec.Code == http.StatusUnauthorized {
+			failed++
+		}
+	}
+
+	// Assert
+	if checked != MaxWaitingSignIns {
+		t.Errorf("%d of %d guesses checked within one delay, want %d", checked, flood, MaxWaitingSignIns)
+	}
+	if refused != flood-MaxWaitingSignIns || failed != MaxWaitingSignIns {
+		t.Errorf("%d got 429 at once and %d got 401, want %d and %d", refused, failed, flood-MaxWaitingSignIns, MaxWaitingSignIns)
+	}
+	if len(guard.slots) != 0 {
+		t.Errorf("%d places still taken", len(guard.slots))
+	}
+	// 8 Plätze je 300 ms: rund 27 geprüfte Versuche je Sekunde
+	if rate := float64(MaxWaitingSignIns) / SignInDelay.Seconds(); rate > 27 {
+		t.Errorf("at most %.1f checks per second, want 27 or fewer", rate)
+	}
+}
+
+// Die richtigen Zugangsdaten brauchen einen Platz nur für die Prüfung: sie
+// warten nicht und lassen den Platz gleich wieder frei.
+func TestRightCredentialsTakeAPlaceOnlyForTheCheck(t *testing.T) {
+	// Arrange: bis auf einen sind alle Plätze belegt
+	h, guard, clock, _, auth := countingGuardFixture(t)
+	for range MaxWaitingSignIns - 1 {
+		serveAsync(h, signInRequest("/api/domains", "wrong-password"))
+	}
+	clock.waitFor(t, MaxWaitingSignIns-1)
+	checksBefore := auth.checks.Load()
+
+	// Act
+	codes := make([]int, 0, 20)
+	for range 20 {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, signInRequest("/api/domains", testPassword))
+		codes = append(codes, rec.Code)
+	}
+
+	// Assert
+	for i, code := range codes {
+		if code != http.StatusOK {
+			t.Fatalf("request %d with the right credentials = %d, want 200", i+1, code)
+		}
+	}
+	if got := auth.checks.Load() - checksBefore; got != 20 {
+		t.Errorf("%d checks, want 20", got)
+	}
+	if len(clock.entered) != 0 || len(guard.slots) != MaxWaitingSignIns-1 {
+		t.Errorf("%d waits, %d places taken; want 0 and %d", len(clock.entered), len(guard.slots), MaxWaitingSignIns-1)
+	}
+}
+
+// Wer nach kurzer Zeit ohne Antwort abbricht, gibt den Platz nicht frei:
+// sonst wüsste er schon am Ausbleiben der schnellen Antwort, dass die
+// Zugangsdaten falsch waren, und hätte den Platz gleich wieder.
+func TestFailedSignInKeepsItsPlaceWhenTheClientLeaves(t *testing.T) {
 	// Arrange
 	h, guard, clock, _ := guardFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	rec, done := serveAsync(h, signInRequest("/api/domains", "wrong-password").WithContext(ctx))
 	clock.waitFor(t, 1)
 
 	// Act
 	cancel()
+	time.Sleep(20 * time.Millisecond)
+	early := answered(done)
+	taken := len(guard.slots)
+	clock.release()
 	waitDone(t, done)
 
 	// Assert
+	if early || taken != 1 {
+		t.Errorf("after the client left: answered = %v, %d places taken; want false and 1", early, taken)
+	}
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d", rec.Code)
 	}
 	if len(guard.slots) != 0 {
-		t.Errorf("%d slots still taken", len(guard.slots))
+		t.Errorf("%d places still taken after the delay", len(guard.slots))
+	}
+}
+
+// Mit DOMAINHAVEN_AUTH=none gibt es nichts zu prüfen: auch Anfragen mit
+// Zugangsdaten kommen durch und halten keinen Platz.
+func TestNoAuthPassesWithAndWithoutCredentials(t *testing.T) {
+	// Arrange
+	guard := newSignInGuard(slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	// Act
+	without := guard.check(NoAuth{}, signInRequest("/api/domains", ""))
+	with := guard.check(NoAuth{}, signInRequest("/api/domains", "any-password"))
+
+	// Assert
+	if without != signedIn || with != signedIn || len(guard.slots) != 0 {
+		t.Errorf("without = %d, with = %d, %d places taken; want signedIn twice and 0", without, with, len(guard.slots))
 	}
 }
 
@@ -383,8 +537,9 @@ func TestCalendarFeedWithAWrongTokenGets429AtTheCap(t *testing.T) {
 	if withCredentials.Code != http.StatusTooManyRequests || without.Code != http.StatusForbidden {
 		t.Fatalf("with wrong credentials = %d, without = %d; want 429 and 403", withCredentials.Code, without.Code)
 	}
-	if right.Code != http.StatusOK {
-		t.Errorf("right credentials at the cap = %d, want the feed", right.Code)
+	// Auch die richtigen Zugangsdaten werden ohne freien Platz nicht geprüft
+	if right.Code != http.StatusTooManyRequests {
+		t.Errorf("right credentials at the cap = %d, want 429", right.Code)
 	}
 }
 
