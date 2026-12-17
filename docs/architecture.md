@@ -1056,6 +1056,14 @@ not a documented guarantee.
 To update the UI, replace the copy in `web/` and record the upstream version
 in the commit message.
 
+The version and SHA-256 checksum of every vendored file are recorded in one
+place, `web/vendored.txt` (not embedded). CI fails when a file under
+`web/lib/` differs from that record or is missing from it, and a weekly job
+looks up published advisories for the recorded versions. `.gitattributes`
+marks `web/lib/` as `-text`, so the files stay byte-identical to the upstream
+release on every operating system. Details:
+[Checks](checks.md#embedded-libraries).
+
 ## Data model
 
 | Type | Fields |

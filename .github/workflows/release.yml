@@ -104,6 +104,7 @@ jobs:
           --test-coverage-include=web/assets/js/core.js
           --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
           'web/tests/*.test.mjs'
+      - run: scripts/check.sh vendored
 
   # Gate: nichts wird gepusht, solange das Image behebbare CRITICAL/HIGH-
   # Schwachstellen hat oder das Dockerfile schwer fehlkonfiguriert ist. Der

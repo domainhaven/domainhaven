@@ -3,7 +3,8 @@ name: Security
 # Wöchentlich und ohne Code-Änderung: neue Schwachstellen tauchen in Images,
 # Go-Versionen und Actions auf, ohne dass sich hier etwas ändert. Prüft die
 # Workflows (actionlint, zizmor), das Image und das Dockerfile (Trivy) und
-# den Go-Code (govulncheck). In Pull Requests und auf main laufen dieselben
+# den Go-Code (govulncheck) und fragt die Meldungen zu den eingebetteten
+# Bibliotheken ab (web/vendored.txt). In Pull Requests und auf main laufen dieselben
 # Prüfungen in ci.yml, dort auch vor jedem edge-Image; release.yml
 # wiederholt Trivy als Gate vor jedem Push ins Registry.
 # Der Job rescan scannt die Images der letzten drei Releases neu; haben sich
@@ -11,7 +12,7 @@ name: Security
 # Instanzen sehen neue CVEs ihrer Version ohne neues Release. Schreiben darf
 # nur der Job releases, und der startet kein Prüfwerkzeug.
 #
-# Lokal: scripts/check.sh workflows image vuln
+# Lokal: scripts/check.sh workflows image vuln advisories
 on:
   schedule:
     - cron: "17 5 * * 1" # montags 05:17 UTC
@@ -75,6 +76,25 @@ jobs:
           persist-credentials: false
       - name: govulncheck
         run: scripts/check.sh vuln
+
+  # Meldungen zu den Bibliotheken unter web/lib/ (Versionen aus
+  # web/vendored.txt), die Dependabot und Trivy nicht sehen. Eine neue
+  # Meldung lässt nur diesen Lauf scheitern; der Job legt nichts an.
+  advisories:
+    name: Embedded libraries (advisories)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checksums
+        run: scripts/check.sh vendored
+      - name: Advisories (OSV, GitHub)
+        env:
+          # Nur lesend, für das höhere Limit der GitHub-API
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check.sh advisories
 
   # Scannt die Images der letzten drei Releases und darf dabei nur lesen; die
   # Images sind öffentlich, eine Anmeldung braucht es nicht. Geänderte Dateien

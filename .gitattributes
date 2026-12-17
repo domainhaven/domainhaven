@@ -1,2 +1,5 @@
 # LF line endings for all text files, regardless of operating system.
 * text=auto eol=lf
+# Eingebettete Bibliotheken bleiben bytegleich mit dem Upstream (Prüfsummen
+# in web/vendored.txt): Git ändert hier keine Zeilenenden.
+web/lib/** -text
