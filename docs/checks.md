@@ -11,7 +11,7 @@ nothing needs to be installed besides Docker.
 From the repository root (Git Bash on Windows works as well):
 
 ```sh
-scripts/check.sh                    # fmt, vet, lint, test, js, vuln
+scripts/check.sh                    # fmt, vet, lint, test, js, vuln, vendored
 scripts/check.sh lint               # one check
 scripts/check.sh workflows image    # several checks
 ```
@@ -24,6 +24,8 @@ scripts/check.sh workflows image    # several checks
 | `test` | `go test -race` | failing tests and data races |
 | `js` | `node --test` | failing JavaScript tests, syntax errors in `web/`, less than 100 % coverage of `web/assets/js/core.js` |
 | `vuln` | [govulncheck](https://go.dev/doc/security/vuln/) | known vulnerabilities in the Go standard library and modules that the code actually calls |
+| `vendored` | `sha256sum` | a file under `web/lib/` that differs from its checksum in `web/vendored.txt` or is not listed there (see [Embedded libraries](#embedded-libraries)) |
+| `advisories` | [OSV](https://osv.dev/), GitHub API | published advisories for the library versions in `web/vendored.txt` that are not listed as known; needs network, not part of the default run |
 | `workflows` | [actionlint](https://github.com/rhysd/actionlint), [zizmor](https://docs.zizmor.sh/) | mistakes and security problems in the GitHub Actions workflows and the Dependabot configuration |
 | `image` | [Trivy](https://trivy.dev/) | fixable `CRITICAL` and `HIGH` vulnerabilities in the container image, serious misconfigurations in the `Dockerfile` |
 | `report` | Trivy and govulncheck | not a check: writes `vulnerabilities.json` for an image (all known vulnerabilities, see [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)); needs `REPORT_IMAGE` and `REPORT_VERSION` |
@@ -46,11 +48,11 @@ and `prealloc`.
 
 | Workflow | When | Checks |
 |---|---|---|
-| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, publishes `edge` only after all of these passed |
+| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, checksums of the embedded libraries, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, publishes `edge` only after all of these passed |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
-| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and replaces their `vulnerabilities.json` when the findings changed |
+| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, advisories for the embedded libraries, without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and replaces their `vulnerabilities.json` when the findings changed |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
-| [Release](../.github/workflows/release.yml) | version tags | the CI checks and Trivy as a gate, in jobs with read access, before the image is pushed; afterwards `vulnerabilities.json` is attached to the release |
+| [Release](../.github/workflows/release.yml) | version tags | the CI checks (embedded libraries included) and Trivy as a gate, in jobs with read access, before the image is pushed; afterwards `vulnerabilities.json` is attached to the release |
 
 In CI, tests, lint, workflow checks and the image job run only when code or
 the image changed (the list of paths is in
@@ -65,6 +67,36 @@ or not, are uploaded to code scanning.
 Jobs that start a check tool can only read. Where the result of a scan is
 published (`vulnerabilities.json` at a release), a second, small job with
 write access uploads the file that the scanning job produced.
+
+## Embedded libraries
+
+The UI ships markdown-pages.js together with Showdown, showdown-forms and
+DOMPurify as plain copies under `web/lib/` (see
+[Architecture](architecture.md#vendored-ui)). Dependabot and Trivy do not see
+these files, so they have their own checks:
+
+- [`web/vendored.txt`](../web/vendored.txt) records, for every file under
+  `web/lib/`, its SHA-256 checksum, its source and its version. `UPSTREAM.md`
+  is the only file not listed.
+- `scripts/check.sh vendored` (part of the default run, in CI and before a
+  release) fails when a file's checksum differs from the record, or when a
+  file is missing from the record or from `web/lib/`. It needs no Docker.
+- `.gitattributes` marks `web/lib/**` as `-text`: Git stores and checks out
+  these files byte for byte, so line endings never differ from upstream and
+  the checksums are the same on every operating system.
+- `scripts/check.sh advisories` looks up the published advisories for every
+  source and version in the record: [OSV](https://osv.dev/) for `npm:`
+  packages (it includes the GitHub advisories for npm), the repository's
+  published security advisories on GitHub for `github:` sources. The
+  [Security](../.github/workflows/security.yml) workflow runs it every
+  Monday. A new advisory only fails that run; nothing is opened or posted.
+  Advisories that were checked and are accepted for now are listed as
+  `known <ID>` in the record, so they do not fail every week; the run notes
+  a `known` entry that is no longer reported.
+
+To update a library: copy the new upstream files unchanged, then update the
+checksums and versions in `web/vendored.txt` (`sha256sum` prints them) and
+the upstream commit in `web/lib/markdown-pages/UPSTREAM.md`.
 
 ## Results
 

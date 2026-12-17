@@ -9,7 +9,11 @@
 #   scripts/check.sh test       go test -race
 #   scripts/check.sh js         JavaScript-Tests (node --test, 100 % core.js)
 #   scripts/check.sh vuln       govulncheck
+#   scripts/check.sh vendored   Prüfsummen der Bibliotheken unter web/lib/
+#                               gegen web/vendored.txt (ohne Docker)
 #
+#   scripts/check.sh advisories Sicherheitsmeldungen zu den Bibliotheken in
+#                               web/vendored.txt (OSV, GitHub; braucht Netz)
 #   scripts/check.sh workflows  actionlint und zizmor auf .github/
 #   scripts/check.sh image      Image bauen, Image und Dockerfile mit Trivy
 #                               prüfen
@@ -17,7 +21,8 @@
 #                               (Trivy und govulncheck, docs/releases.md)
 #
 # Läuft aus jedem Verzeichnis, auch in Git Bash unter Windows. Mit GH_TOKEN
-# macht zizmor auch die Online-Prüfungen. Mit CHECK_SARIF_DIR (CI) schreiben
+# macht zizmor auch die Online-Prüfungen, und advisories fragt GitHub mit
+# höherem Limit ab. Mit CHECK_SARIF_DIR (CI) schreiben
 # workflows und image zusätzlich SARIF-Berichte für Code Scanning dorthin.
 # Mit CHECK_IMAGE_BUILT=1 prüft image ein schon gebautes CHECK_IMAGE, statt
 # selbst zu bauen (CI baut mit Buildx und lädt das Image vorher).
@@ -221,20 +226,55 @@ check_report() {
 	fi
 }
 
+# Jede Datei unter web/lib/ (außer UPSTREAM.md) steht mit ihrer Prüfsumme in
+# web/vendored.txt, und zu jedem Eintrag dort gibt es die Datei. Braucht
+# kein Docker: sha256sum (Linux, Git Bash) oder shasum (macOS).
+check_vendored() {
+	list=$repo/web/vendored.txt
+	entries=$(awk '{ sub(/\r$/, "") } !/^#/ && NF && $1 != "known"' "$list")
+	listed=$(printf '%s\n' "$entries" | awk '{ print "web/" $1 }' | sort)
+	present=$(cd "$repo" && find web/lib -type f ! -name UPSTREAM.md | sort)
+	if [ "$listed" != "$present" ]; then
+		echo "Files under web/lib/ and in web/vendored.txt differ:" >&2
+		printf '%s\n%s\n' "$listed" "$present" | sort | uniq -u >&2
+		return 1
+	fi
+	if command -v sha256sum >/dev/null 2>&1; then
+		set -- sha256sum
+	else
+		set -- shasum -a 256
+	fi
+	if ! printf '%s\n' "$entries" | awk '{ print $2 "  web/" $1 }' | (cd "$repo" && "$@" -c --quiet -); then
+		echo "A file under web/lib/ does not match web/vendored.txt (docs/checks.md#embedded-libraries)." >&2
+		return 1
+	fi
+	echo "$(printf '%s\n' "$listed" | wc -l | tr -d ' ') files match web/vendored.txt"
+}
+
+# Fragt OSV und GitHub nach Meldungen zu den Versionen in web/vendored.txt;
+# eine unbekannte Meldung lässt die Prüfung scheitern, sonst nichts.
+check_advisories() {
+	if [ -n "${GH_TOKEN:-}" ]; then
+		set -- -e GH_TOKEN
+	fi
+	docker run --rm "$@" -v "$host_repo:/src:ro" -w /src "$NODE_IMAGE" \
+		node scripts/vendored-advisories.mjs web/vendored.txt
+}
+
 run() {
 	echo "==> $1"
 	"check_$1"
 }
 
 if [ $# -eq 0 ]; then
-	set -- fmt vet lint test js vuln
+	set -- fmt vet lint test js vuln vendored
 fi
 
 for step in "$@"; do
 	case $step in
-	fmt | vet | lint | test | js | vuln | workflows | image | report) run "$step" ;;
+	fmt | vet | lint | test | js | vuln | vendored | advisories | workflows | image | report) run "$step" ;;
 	*)
-		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, workflows, image, report)" >&2
+		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, vendored, advisories, workflows, image, report)" >&2
 		exit 2
 		;;
 	esac

@@ -1,0 +1,24 @@
+# Eingebettete Bibliotheken unter web/lib/: Version und SHA-256 je Datei.
+# scripts/check.sh vendored prüft jede Datei gegen diese Liste und scheitert
+# auch bei einer Datei unter web/lib/, die hier fehlt (UPSTREAM.md
+# ausgenommen). scripts/check.sh advisories fragt wöchentlich die
+# Sicherheitsmeldungen zu jeder Quelle und Version ab (docs/checks.md).
+#
+# Quelle: npm:<Paket> fragt OSV ab, github:<Besitzer>/<Repository> die
+# veröffentlichten Advisories des Repositorys bei GitHub.
+#
+# <Datei unter web/>                                       <SHA-256>                                                         <Quelle>                                  <Version>
+lib/markdown-pages/LICENSE                                 4e004685852d4060859fa2ae13584d8b273498ef4e3dee0cf7e89d22eb78dc02  github:schreibtischhelden/markdown-pages.js  2.3.0
+lib/markdown-pages/markdown-pages.js                       dde9fed3c3398caecb91920a08bd3fb30740f93ff4e614a691cd56b6c8907ee3  github:schreibtischhelden/markdown-pages.js  2.3.0
+lib/markdown-pages/assets/vendor/showdown/LICENSE          56c14cb3c7835f93abce90f65b7ed58470981e2d768a8e60499ca34bae7764ad  npm:showdown                              2.1.0
+lib/markdown-pages/assets/vendor/showdown/showdown.min.js  88eb6fbbe0c270ddf3384aee0c9620d070e090a26e07c67421ae36c903b5d649  npm:showdown                              2.1.0
+lib/markdown-pages/assets/vendor/showdown-forms/LICENSE    556063fa06f24601d9ca93e128ba77e7e458eb223ecd0b86df4e07b50addc74b  github:schreibtischhelden/showdown-forms  1.0.0
+lib/markdown-pages/assets/vendor/showdown-forms/showdown-forms.js 795200ba3948ebaf4f710ff47b020328aa274189db0f06a385397d2428d23c44  github:schreibtischhelden/showdown-forms  1.0.0
+lib/markdown-pages/assets/vendor/dompurify/LICENSE         cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  npm:dompurify                             3.5.1
+lib/markdown-pages/assets/vendor/dompurify/purify.min.js   a13be6d8a4a810f42894a3112b219d642e403146100afee22d923a0ae9476d64  npm:dompurify                             3.5.1
+
+# Bekannte, geprüfte Meldungen ohne korrigierte Version: lassen die Abfrage
+# nicht scheitern. Jede andere Meldung zu einer Version oben schon.
+known GHSA-22g5-r2x5-97cx
+known GHSA-cr32-g25g-vxjj
+known GHSA-rmmh-p597-ppvv
