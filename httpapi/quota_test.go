@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -194,7 +195,7 @@ func TestPostSyncTooSoonAfterTheLastIsRefusedWithRetryAfter(t *testing.T) {
 	}
 	_ = json.NewDecoder(second.Body).Decode(&body)
 	if second.Code != http.StatusTooManyRequests || body.Status != "too_soon" || body.RetryAfter < 59 || body.RetryAfter > 60 ||
-		second.Header().Get("Retry-After") != fmt.Sprint(body.RetryAfter) {
+		second.Header().Get("Retry-After") != strconv.Itoa(body.RetryAfter) {
 		t.Errorf("second: status = %d, Retry-After = %q, body = %+v", second.Code, second.Header().Get("Retry-After"), body)
 	}
 	if trigger.calls != 1 {
