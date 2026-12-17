@@ -21,7 +21,7 @@ scripts/check.sh workflows image    # several checks
 | `fmt` | `gofmt` | Go code that is not formatted |
 | `vet` | `go vet` | suspicious Go constructs |
 | `lint` | [golangci-lint](https://golangci-lint.run/) with `gosec` | security problems (file permissions, weak cryptography, integer overflows), unclosed HTTP bodies, requests without a context, error handling, performance; configured in [`.golangci.yml`](../.golangci.yml) |
-| `test` | `go test -race` | failing tests and data races |
+| `test` | `go test -race` | failing tests and data races; reports the statement coverage per package and fails below the minimum in [`scripts/go-coverage.sh`](../scripts/go-coverage.sh) |
 | `js` | `node --test` | failing JavaScript tests, syntax errors in `web/`, less than 100 % coverage of `web/assets/js/core.js` |
 | `vuln` | [govulncheck](https://go.dev/doc/security/vuln/) | known vulnerabilities in the Go standard library and modules that the code actually calls |
 | `vendored` | `sha256sum` | a file under `web/lib/` that differs from its checksum in `web/vendored.txt` or is not listed there (see [Embedded libraries](#embedded-libraries)) |
@@ -29,6 +29,8 @@ scripts/check.sh workflows image    # several checks
 | `workflows` | [actionlint](https://github.com/rhysd/actionlint), [zizmor](https://docs.zizmor.sh/) | mistakes and security problems in the GitHub Actions workflows and the Dependabot configuration |
 | `image` | [Trivy](https://trivy.dev/) | fixable `CRITICAL` and `HIGH` vulnerabilities in the container image, serious misconfigurations in the `Dockerfile` |
 | `report` | Trivy and govulncheck | not a check: writes `vulnerabilities.json` for an image (all known vulnerabilities, see [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)); needs `REPORT_IMAGE` and `REPORT_VERSION` |
+| `fuzz` | `go test -fuzz` | not in the default run: fuzzes every fuzz target for `FUZZTIME` (default `30s`), see [Fuzzing](#fuzzing) |
+| `browser` | `node --test` in Chrome | not in the default run: hostile Markdown through Showdown and DOMPurify as `markdown-pages.js` chains them, see [Sanitizer chain](#sanitizer-chain) |
 
 `image` builds the image as `domainhaven:check` first. Trivy then reads the
 image from a file (`docker save`, `trivy image --input`); it gets the
@@ -48,7 +50,7 @@ and `prealloc`.
 
 | Workflow | When | Checks |
 |---|---|---|
-| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race`, JavaScript tests, checksums of the embedded libraries, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, publishes `edge` only after all of these passed |
+| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race` with Go coverage, JavaScript tests, the sanitizer chain in Chrome, checksums of the embedded libraries, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, publishes `edge` only after all of these passed |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
 | [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, advisories for the embedded libraries, without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and replaces their `vulnerabilities.json` when the findings changed |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
@@ -98,6 +100,64 @@ To update a library: copy the new upstream files unchanged, then update the
 checksums and versions in `web/vendored.txt` (`sha256sum` prints them) and
 the upstream commit in `web/lib/markdown-pages/UPSTREAM.md`.
 
+## Coverage
+
+`test` writes a coverage profile and
+[`scripts/go-coverage.sh`](../scripts/go-coverage.sh) prints the share of
+statements covered per package and in total. In CI the table also appears
+in the summary of the run. The check fails when the total drops below the
+minimum set in that script (90 %); the minimum sits below the current
+value, so it catches a clear drop and not every small change. Raise it when
+the coverage has grown for good. The JavaScript tests keep their own rule:
+100 % of `web/assets/js/core.js`.
+
+## Fuzzing
+
+Fuzz tests feed random input to the code that handles text from outside:
+
+| Target | Package | What it checks |
+|---|---|---|
+| `FuzzText` | `render` | escaped text contains only letters, digits, spaces and numeric entities and decodes back to the input without control characters |
+| `FuzzEscapeText` | `calendar` | an iCalendar text value never leaves its line, stays within 75 octets per folded line and unescapes back to the input |
+| `FuzzToASCII`, `FuzzToUnicode`, `FuzzPunycode` | `domainname` | an accepted domain name is canonical, both forms lead back to the same name, punycode round-trips |
+| `FuzzParse`, `FuzzParseBootstrap` | `rdap` | RDAP answers and the IANA bootstrap file yield only clean, bounded values and HTTPS servers |
+| `FuzzParseResponses` | `registrar/inwx`, `registrar/ionos`, `registrar/ovhcloud` | registrar answers yield only valid ASCII domain names, dates from 1985 on in UTC, normalised amounts and clean status texts |
+
+`go test` in every run, in CI as well, runs the seeds of each target and
+every input saved under `testdata/fuzz/` of the package. Real fuzzing runs
+with `scripts/check.sh fuzz` (each target for `FUZZTIME`, default `30s`,
+with `FUZZ_PARALLEL` workers, default 4) and every Monday in the
+[*Security* workflow](../.github/workflows/security.yml), one minute per
+target. An input that breaks a target is written to `testdata/fuzz/` of its
+package (in the weekly run it is attached to the run as an artefact). Fix
+the cause and commit the input, so that it runs with every test from then
+on.
+
+## Sanitizer chain
+
+The UI turns Markdown into HTML with Showdown and cleans the result with
+DOMPurify before it reaches the page (`markdown-pages.js`). Generated pages
+already escape every value from registrars and RDAP (`FuzzText` above);
+DOMPurify is the second line of defence. The test in
+[`web/tests/browser/`](../web/tests/browser/) sends hostile Markdown through
+exactly this chain in Chrome without a window: script tags, event handlers,
+`javascript:` and `data:` links, SVG and MathML tricks that are known to
+mutate when parsed again, and attempts through the extensions for tables,
+footnotes, forms and heading ids. It fails when a payload runs, when the
+result contains a dangerous tag or attribute, or when ordinary Markdown such
+as links, emphasis and heading ids gets lost. So an update of the embedded
+libraries cannot weaken the chain unnoticed.
+
+DOMPurify needs a real browser DOM, so this test does not run with the
+other JavaScript tests. In CI it uses the Chrome of the runner; locally
+`scripts/check.sh browser` starts it in the Puppeteer image, which brings
+Node.js and Chrome. To run it with another Chrome or Chromium, set
+`CHROME_BIN`:
+
+```sh
+CHROME_BIN=/usr/bin/chromium node --test 'web/tests/browser/*.test.mjs'
+```
+
 ## Results
 
 Findings of CodeQL, zizmor, Trivy and Scorecard are uploaded as SARIF to the
@@ -118,7 +178,8 @@ are enabled. How to report a vulnerability: [SECURITY.md](../SECURITY.md).
 
 Every tool runs in an image that is pinned by tag and digest:
 
-- golangci-lint, Node.js, actionlint, zizmor and Trivy: one `FROM` line each
+- golangci-lint, Node.js, actionlint, zizmor, Trivy and Chrome (the
+  Puppeteer image for the sanitizer chain): one `FROM` line each
   in [`scripts/tools.Dockerfile`](../scripts/tools.Dockerfile). The file is
   never built; `check.sh` reads the image from the line whose stage name
   (after `AS`) is the tool, and stops when a line has no digest.

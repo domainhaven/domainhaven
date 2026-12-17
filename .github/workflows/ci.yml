@@ -78,8 +78,12 @@ jobs:
           fi
       - name: go vet
         run: go vet ./...
+      # Abdeckung je Paket im Log und in der Zusammenfassung des Laufs; unter
+      # der Untergrenze in scripts/go-coverage.sh scheitert der Schritt
       - name: go test
-        run: go test -race ./...
+        run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
+      - name: Coverage
+        run: scripts/go-coverage.sh coverage.out
 
   lint:
     name: golangci-lint
@@ -162,6 +166,11 @@ jobs:
       # Jede Datei unter web/lib/ gegen Version und Prüfsumme in web/vendored.txt
       - name: Embedded libraries
         run: scripts/check.sh vendored
+      # Kette Showdown → DOMPurify mit feindlichem Markdown im Chrome des
+      # Runners; lokal: scripts/check.sh browser
+      - name: Sanitizer chain in Chrome
+        run: |
+          CHROME_BIN=$(command -v google-chrome) node --test 'web/tests/browser/*.test.mjs'
 
   image:
     name: Container image

@@ -3,16 +3,17 @@ name: Security
 # Wöchentlich und ohne Code-Änderung: neue Schwachstellen tauchen in Images,
 # Go-Versionen und Actions auf, ohne dass sich hier etwas ändert. Prüft die
 # Workflows (actionlint, zizmor), das Image und das Dockerfile (Trivy) und
-# den Go-Code (govulncheck) und fragt die Meldungen zu den eingebetteten
-# Bibliotheken ab (web/vendored.txt). In Pull Requests und auf main laufen dieselben
-# Prüfungen in ci.yml, dort auch vor jedem edge-Image; release.yml
+# den Go-Code (govulncheck), fragt die Meldungen zu den eingebetteten
+# Bibliotheken ab (web/vendored.txt) und fuzzt die Parser. In Pull Requests
+# und auf main laufen dieselben Prüfungen in ci.yml (beim Fuzzing nur die
+# gespeicherten Eingaben), dort auch vor jedem edge-Image; release.yml
 # wiederholt Trivy als Gate vor jedem Push ins Registry.
 # Der Job rescan scannt die Images der letzten drei Releases neu; haben sich
 # die Funde geändert, ersetzt der Job releases deren vulnerabilities.json:
 # Instanzen sehen neue CVEs ihrer Version ohne neues Release. Schreiben darf
 # nur der Job releases, und der startet kein Prüfwerkzeug.
 #
-# Lokal: scripts/check.sh workflows image vuln advisories
+# Lokal: scripts/check.sh workflows image vuln advisories fuzz
 on:
   schedule:
     - cron: "17 5 * * 1" # montags 05:17 UTC
@@ -95,6 +96,31 @@ jobs:
           # Nur lesend, für das höhere Limit der GitHub-API
           GH_TOKEN: ${{ github.token }}
         run: scripts/check.sh advisories
+
+  # Fuzzt jedes Fuzz-Ziel eine Minute lang. In Pull Requests laufen nur die
+  # gespeicherten Eingaben (Seeds und testdata/fuzz/) mit go test. Ein Fund
+  # liegt danach als Artefakt bereit und gehört als Eingabe unter
+  # testdata/fuzz/ des Pakets (docs/checks.md#fuzzing).
+  fuzz:
+    name: Fuzzing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fuzz
+        env:
+          FUZZTIME: 60s
+        run: scripts/check.sh fuzz
+      - name: Failing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings
+          path: "**/testdata/fuzz/**"
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Scannt die Images der letzten drei Releases und darf dabei nur lesen; die
   # Images sind öffentlich, eine Anmeldung braucht es nicht. Geänderte Dateien
