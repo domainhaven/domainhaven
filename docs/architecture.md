@@ -2054,7 +2054,11 @@ binary it works out its own age and reports it from 30 days on (see
   image job of the release workflow and the publish job of CI get
   `packages: write` (push to GHCR) and `id-token: write` (keyless signing).
   Both sign in to the registry only right before the push, start no scanner
-  and build without a build cache.
+  and build without a build cache. Each runs in a GitHub environment of its
+  own: `edge` accepts only `main`, `release` only tags matching `v*`. The
+  cosign identity stays the workflow file and ref (the certificate's
+  subject alternative name); the environment name is only recorded in the
+  certificate's *Deployment Environment* extension.
 - Only three jobs may change releases, and they are kept small: the release
   job of the release workflow (`contents: write`, and `issues: write` to
   close the milestone) and the two jobs that upload `vulnerabilities.json`,
