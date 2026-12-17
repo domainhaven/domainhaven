@@ -280,6 +280,9 @@ var enGB = messages{
 		Copied:       "Link copied.",
 		CopyFailed:   "Copying did not work; select the link and copy it by hand.",
 		Open:         "Open in calendar app",
+		None:         "There is no calendar link yet. Create one to subscribe in your calendar app.",
+		Create:       "Create link",
+		Created:      "Link created. Subscribe to it in your calendar apps.",
 		Reset:        "Create new link",
 		ResetConfirm: "Create a new calendar link? Calendar apps that use the current link stop receiving updates until you subscribe again with the new one.",
 		Resetting:    "Creating a new link…",
@@ -460,6 +463,9 @@ var enGB = messages{
 		Copy:         "Copy key",
 		Copied:       "Key copied.",
 		CopyFailed:   "Copying did not work; select the key and copy it by hand.",
+		None:         "There is no key yet. Create one to set up a dashboard widget.",
+		Create:       "Create key",
+		Created:      "Key created. Put it into your dashboard.",
 		Reset:        "Create new key",
 		ResetConfirm: "Create a new key? Dashboards that use the current key show an error until you put in the new one.",
 		Resetting:    "Creating a new key…",
@@ -798,6 +804,9 @@ type keyLinkUI struct {
 	Copied       string `json:"copied"`
 	CopyFailed   string `json:"copyFailed"`
 	Open         string `json:"open,omitempty"`
+	None         string `json:"none"`
+	Create       string `json:"create"`
+	Created      string `json:"created"`
 	Reset        string `json:"reset"`
 	ResetConfirm string `json:"resetConfirm"`
 	Resetting    string `json:"resetting"`

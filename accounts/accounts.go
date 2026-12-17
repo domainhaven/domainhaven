@@ -280,7 +280,7 @@ func (s *Service) normalize(in Input, prev *model.RegistrarAccount) (model.Regis
 			}
 			ref = registrar.DefaultRef(spec.Adapter, a.ID, sec.Name)
 		}
-		if err := checkRef(ref, prev, sec.Name); err != nil {
+		if err := checkRef(ref, prev, a, sec.Name); err != nil {
 			errs = append(errs, invalid("secrets."+sec.Name, "%s", err.Error()))
 			continue
 		}
@@ -292,17 +292,24 @@ func (s *Service) normalize(in Input, prev *model.RegistrarAccount) (model.Regis
 	return a, errors.Join(errs...)
 }
 
-// checkRef lässt nur Namen von Umgebungsvariablen zu, die mit DOMAINHAVEN_
-// beginnen und nicht der Instanz selbst gehören. So nennt die Oberfläche
-// keine fremden Variablen des Containers.
-func checkRef(ref string, prev *model.RegistrarAccount, name string) error {
-	if prev != nil && prev.Secrets[name] == ref {
+// checkRef lässt nur Namen von Umgebungsvariablen zu, die mit dem Präfix
+// des Adapters beginnen (DOMAINHAVEN_<ADAPTER>_) und nicht der Instanz
+// selbst gehören. So nennt die Oberfläche keine fremden Variablen des
+// Containers, und ein Konto bekommt kein Secret eines anderen Registrars,
+// das beim Sync an dessen API ginge. Unverändert gespeicherte Namen eines
+// Kontos mit demselben Adapter bleiben erlaubt.
+func checkRef(ref string, prev *model.RegistrarAccount, a model.RegistrarAccount, name string) error {
+	if prev != nil && prev.Adapter == a.Adapter && prev.Secrets[name] == ref {
 		return nil
 	}
 	upper := strings.ToUpper(ref)
+	example := registrar.DefaultRef(a.Adapter, a.ID, name)
+	prefix := strings.ToUpper(config.EnvPrefix + a.Adapter + "_")
 	switch {
 	case !strings.HasPrefix(ref, config.EnvPrefix) || !secret.ValidRef(ref):
-		return fmt.Errorf("enter the name of an environment variable such as %sINWX_MAIN_USER, not the secret itself; use capital letters, digits and underscores", config.EnvPrefix)
+		return fmt.Errorf("enter the name of an environment variable such as %s, not the secret itself; use capital letters, digits and underscores", example)
+	case !strings.HasPrefix(ref, prefix):
+		return fmt.Errorf("the variable of a %s account starts with %s, such as %s", a.Adapter, prefix, example)
 	case slices.Contains(config.ReservedEnv, strings.TrimSuffix(upper, "_FILE")):
 		return fmt.Errorf("%s belongs to DomainHaven itself; choose another name", ref)
 	}

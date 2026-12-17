@@ -306,8 +306,9 @@ func TestServeSyncsAtStartServesPagesAndAcceptsTrigger(t *testing.T) {
 			break
 		}
 	}
-	req, _ := http.NewRequest(http.MethodPost, base+"/api/sync", nil)
+	req, _ := http.NewRequest(http.MethodPost, base+"/api/sync", strings.NewReader("{}"))
 	req.SetBasicAuth("admin", "test-only-password")
+	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

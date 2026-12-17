@@ -48,8 +48,9 @@ func (s *Service) Summary(ctx context.Context) (render.Summary, error) {
 	return render.Summarize(ds, s.now()), nil
 }
 
-// Key liefert den Schlüssel und erzeugt ihn beim ersten Aufruf.
-func (s *Service) Key(context.Context) (string, error) { return s.Keys.Token() }
+// Key liefert den Schlüssel, "" wenn es noch keinen gibt; erst ResetKey
+// legt einen an.
+func (s *Service) Key(context.Context) (string, error) { return s.Keys.Current() }
 
 // ResetKey ersetzt den Schlüssel und hält das im Audit-Log fest, ohne
 // Schlüssel.

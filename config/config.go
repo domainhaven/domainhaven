@@ -412,6 +412,49 @@ func (c Config) HostNames() []string {
 	return names
 }
 
+// HTTPS meldet, ob die Oberfläche laut BaseURL über HTTPS aufgerufen wird.
+// Dann sendet der Server Strict-Transport-Security.
+func (c Config) HTTPS() bool {
+	return strings.HasPrefix(c.BaseURL, "https://")
+}
+
+// PlainHTTPHost ist der Host der BaseURL, wenn sie mit http:// beginnt und
+// der Host nicht lokal ist (siehe isLocalHost), sonst "". Dann gehen
+// Passwort und Bestand unverschlüsselt über das Netz.
+func (c Config) PlainHTTPHost() string {
+	u, err := url.Parse(c.BaseURL)
+	if err != nil || u.Scheme != "http" || isLocalHost(u.Hostname()) {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// localSuffixes sind Namensräume, die nur im eigenen Netz gelten.
+var localSuffixes = []string{".localhost", ".local", ".lan", ".home.arpa", ".internal"}
+
+// isLocalHost erkennt Hosts im eigenen Rechner oder Netz: localhost,
+// Loopback-, private und Link-Local-Adressen, Namen ohne Punkt und Namen
+// unter localSuffixes.
+func isLocalHost(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(host), ".")
+	if h == "" {
+		return false
+	}
+	if ip, err := netip.ParseAddr(h); err == nil {
+		ip = ip.Unmap()
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
+	if h == "localhost" || !strings.Contains(h, ".") {
+		return true
+	}
+	for _, s := range localSuffixes {
+		if strings.HasSuffix(h, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // ErrFile meldet eine config.json, die sich nicht lesen oder nicht parsen
 // lässt. Sie wird dann nicht überschrieben.
 var ErrFile = errors.New("config file")

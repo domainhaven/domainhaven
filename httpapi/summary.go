@@ -17,15 +17,16 @@ const SummaryPath = "/api/summary"
 // Dashboard sie abfragt; summary.Service erfüllt das.
 type Summary interface {
 	Summary(ctx context.Context) (render.Summary, error)
+	// Key liefert den Schlüssel, "" wenn es noch keinen gibt
 	Key(ctx context.Context) (string, error)
 	ResetKey(ctx context.Context) (string, error)
 	CheckKey(ctx context.Context, key string) (bool, error)
 }
 
 // summaryKeyBody ist die Antwort von GET /api/summary/key und
-// POST /api/summary/key/reset.
+// POST /api/summary/key/reset. Gibt es noch keinen Schlüssel, ist sie {}.
 type summaryKeyBody struct {
-	Key string `json:"key"`
+	Key string `json:"key,omitempty"`
 }
 
 // bearerKey liefert den Schlüssel aus "Authorization: Bearer <key>"
@@ -80,8 +81,9 @@ func summaryHandler(s Summary, auth Authenticator, guard *signInGuard, log *slog
 	})
 }
 
-// getSummaryKey beantwortet GET /api/summary/key und erzeugt den Schlüssel
-// beim ersten Aufruf.
+// getSummaryKey beantwortet GET /api/summary/key. Ein GET legt nichts an:
+// ohne Schlüssel ist die Antwort {}, und erst POST /api/summary/key/reset
+// erzeugt einen.
 func getSummaryKey(s Summary, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key, err := s.Key(r.Context())
@@ -95,9 +97,13 @@ func getSummaryKey(s Summary, log *slog.Logger) http.Handler {
 }
 
 // resetSummaryKey beantwortet POST /api/summary/key/reset: ein neuer
-// Schlüssel, der alte gilt nicht mehr.
+// Schlüssel, der alte gilt nicht mehr. Der Body ist ein leeres JSON-Objekt.
 func resetSummaryKey(s Summary, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var empty struct{}
+		if !decodeJSON(w, r, &empty) {
+			return
+		}
 		key, err := s.ResetKey(r.Context())
 		if err != nil {
 			log.Error("renew summary key", "err", logsafe.Err(err))

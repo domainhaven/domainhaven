@@ -76,3 +76,11 @@ describe('summaryKey', () => {
 		assert.deepEqual(bad.map(core.summary.summaryKey), bad.map(() => null));
 	});
 });
+
+describe('noKeyYet', () => {
+	test('is true only for the empty object of a GET without a key', () => {
+		assert.equal(calendar.noKeyYet({}), true);
+		const others = [null, undefined, [], 'x', 0, { path: 'calendar.ics?token=' + token }, { key: 'abc' }, { error: 'x' }];
+		assert.deepEqual(others.map(calendar.noKeyYet), others.map(() => false));
+	});
+});

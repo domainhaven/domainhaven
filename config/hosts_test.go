@@ -165,3 +165,44 @@ func TestHostNamesFollowBaseURLFromEnvironmentAndConfigFile(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPSAndPlainHTTPHost(t *testing.T) {
+	cases := map[string]struct {
+		baseURL string
+		https   bool
+		plain   string
+	}{
+		"not set":            {"", false, ""},
+		"https":              {"https://domains.example.org", true, ""},
+		"http public name":   {"http://domains.example.org:8080", false, "domains.example.org"},
+		"http public ip":     {"http://203.0.113.10", false, "203.0.113.10"},
+		"http public ipv6":   {"http://[2001:db8::1]:8080", false, "2001:db8::1"},
+		"http localhost":     {"http://localhost:8080", false, ""},
+		"http dev localhost": {"http://dh.localhost", false, ""},
+		"http loopback":      {"http://127.0.0.1:8080", false, ""},
+		"http loopback ipv6": {"http://[::1]:8080", false, ""},
+		"http private ip":    {"http://192.168.1.20:8080", false, ""},
+		"http private ipv6":  {"http://[fd00::20]", false, ""},
+		"http link-local":    {"http://169.254.10.1", false, ""},
+		"http single label":  {"http://nas:8080", false, ""},
+		"http mdns":          {"http://nas.local", false, ""},
+		"http home.arpa":     {"http://dh.home.arpa", false, ""},
+		"http internal":      {"http://dh.internal:8080", false, ""},
+		"http lan final dot": {"http://dh.lan.", false, ""},
+		"http lookalike":     {"http://local.example.org", false, "local.example.org"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			cfg := Config{BaseURL: c.baseURL}
+
+			// Act
+			https, plain := cfg.HTTPS(), cfg.PlainHTTPHost()
+
+			// Assert
+			if https != c.https || plain != c.plain {
+				t.Errorf("HTTPS() = %v, PlainHTTPHost() = %q, want %v, %q", https, plain, c.https, c.plain)
+			}
+		})
+	}
+}

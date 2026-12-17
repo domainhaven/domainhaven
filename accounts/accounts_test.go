@@ -167,3 +167,33 @@ func TestDetectedAccountsSurviveASaveAndCanBeAdopted(t *testing.T) {
 		}
 	}
 }
+
+func TestSecretsMustBelongToTheAdapter(t *testing.T) {
+	// Arrange
+	s, _ := newService(t, nil)
+	legacy := model.RegistrarAccount{ID: "ionos-main", Adapter: "ionos",
+		Secrets: map[string]string{"api_key": "DOMAINHAVEN_LEGACY_KEY"}}
+	s.Accounts.Set([]model.RegistrarAccount{legacy})
+	if err := os.WriteFile(s.DataDir+"/config.json", []byte(`{"accounts":[{"id":"ionos-main","adapter":"ionos","secrets":{"api_key":"DOMAINHAVEN_LEGACY_KEY"}}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, errForeign := s.Create(context.Background(), Input{ID: "ionos-work", Adapter: "ionos",
+		Secrets: map[string]string{"api_key": "DOMAINHAVEN_INWX_MAIN_PASSWORD"}})
+	_, errOwn := s.Create(context.Background(), Input{ID: "ionos-work", Adapter: "ionos",
+		Secrets: map[string]string{"api_key": "DOMAINHAVEN_IONOS_SHARED_API_KEY"}})
+	_, errKept := s.Update(context.Background(), "ionos-main", Input{Adapter: "ionos", Label: "IONOS",
+		Secrets: map[string]string{"api_key": "DOMAINHAVEN_LEGACY_KEY"}})
+
+	// Assert
+	if fields := ValidationErrors(errForeign); len(fields) != 1 || fields[0].Field != "secrets.api_key" {
+		t.Errorf("foreign variable: err = %v", errForeign)
+	}
+	if errOwn != nil {
+		t.Errorf("own variable: err = %v", errOwn)
+	}
+	if errKept != nil {
+		t.Errorf("unchanged variable from config.json: err = %v", errKept)
+	}
+}

@@ -78,3 +78,43 @@ func TestServeRefusesInvalidTrustedProxies(t *testing.T) {
 		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
 	}
 }
+
+func TestServeFollowsTheSchemeOfTheBaseURL(t *testing.T) {
+	cases := map[string]struct {
+		baseURL string
+		hsts    bool
+		warn    bool
+	}{
+		"https":              {"https://domains.example.org", true, false},
+		"http outside":       {"http://domains.example.org:8080", false, true},
+		"http local network": {"http://192.168.1.20:8080", false, false},
+		"not set":            {"", false, false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Arrange: die Warnung steht auch auf dem Default warn im Log
+			vars := map[string]string{
+				"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_AUTH": "none", "DOMAINHAVEN_LOG_LEVEL": "",
+				"DOMAINHAVEN_BASE_URL": c.baseURL,
+			}
+
+			// Act
+			base, stop, stderr := startServeWithEnv(t, vars, newOfflineInternet(t), "-no-sync")
+			resp, err := http.Get(base + "/healthz")
+			stop()
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if got := resp.Header.Get("Strict-Transport-Security") != ""; got != c.hsts {
+				t.Errorf("Strict-Transport-Security = %q", resp.Header.Get("Strict-Transport-Security"))
+			}
+			logs := stderr.String()
+			if got := strings.Contains(logs, `level=WARN msg="the base URL uses http://`); got != c.warn {
+				t.Errorf("warning = %v, want %v:\n%s", got, c.warn, logs)
+			}
+		})
+	}
+}

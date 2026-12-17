@@ -65,7 +65,7 @@ func staticFiles(ui, pages fs.FS) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", contentType(name))
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", cacheControl(name))
 		http.ServeContent(w, r, name, info.ModTime(), content)
 	})
 }
@@ -81,6 +81,16 @@ func openFirst(name string, ui, pages fs.FS) (fs.File, error) {
 		}
 	}
 	return ui.Open(name)
+}
+
+// cacheControl: Seiten unter pages/ enthalten den Bestand, Notizen und
+// Kontaktdaten aus RDAP und sollen nicht im Cache des Browsers auf der
+// Platte liegen. Skripte, Stile und Schriften fragt der Browser nur nach.
+func cacheControl(name string) string {
+	if isGeneratedPage(name) {
+		return "no-store"
+	}
+	return "no-cache"
 }
 
 // isGeneratedPage begrenzt das Datenverzeichnis auf Markdown direkt unter

@@ -19,9 +19,14 @@ type SyncTrigger interface {
 // triggerSync startet einen Sync und wartet nicht auf sein Ende: 202, wenn
 // er angenommen ist, 409, wenn schon einer läuft, 429 mit Retry-After, wenn
 // der letzte Sync von Hand weniger als MinSyncInterval zurückliegt. Das
-// Ergebnis steht danach in GET /api/domains unter "accounts".
+// Ergebnis steht danach in GET /api/domains unter "accounts". Der Body ist
+// ein leeres JSON-Objekt, wie bei jedem POST (decodeJSON).
 func triggerSync(t SyncTrigger, c *costGuards, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var empty struct{}
+		if !decodeJSON(w, r, &empty) {
+			return
+		}
 		status, body := http.StatusAccepted, map[string]any{"status": "started"}
 		wait, err := c.sync.try(t.Trigger)
 		switch {

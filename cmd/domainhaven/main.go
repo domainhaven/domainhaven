@@ -515,6 +515,11 @@ func logStartup(w io.Writer, log *slog.Logger, cfg config.Config, build update.B
 			"use this only for local development or behind a reverse proxy that handles authentication",
 			"addr", addr, "env", config.EnvAuth+"="+string(config.AuthNone))
 	}
+	if host := cfg.PlainHTTPHost(); host != "" {
+		log.Warn("the base URL uses http:// for a host outside the local network: the password and the portfolio would cross the network unencrypted; "+
+			"put a reverse proxy with TLS in front of DomainHaven",
+			"host", host, "env", config.EnvBaseURL, "fix", "serve DomainHaven through a reverse proxy with TLS and set "+config.EnvBaseURL+" to its https:// address")
+	}
 	if all := cfg.TrustedProxiesForEveryAddress(); len(all) > 0 {
 		log.Warn("trusted proxies include every address: any client can choose the address the log shows for it with X-Forwarded-For",
 			"entries", prefixList(all), "env", config.EnvTrustedProxies,
@@ -738,6 +743,8 @@ func serve(ctx context.Context, args []string, e env) error {
 		// Nur von diesen Gegenstellen nimmt das Log den Client aus
 		// X-Forwarded-For
 		TrustedProxies: a.cfg.TrustedProxies,
+		// Mit einer Basis-URL über HTTPS soll der Browser nur noch HTTPS nehmen
+		HSTS: a.cfg.HTTPS(),
 		// In dev nennen Antworten mit 500 den Grund, in prod nur das Log
 		DetailedErrors: a.cfg.Mode.DetailedErrors(),
 	}
