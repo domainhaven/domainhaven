@@ -63,7 +63,7 @@ func summaryHandlerForTest(t *testing.T, auth Authenticator, s Summary) (http.Ha
 // summaryRequest schickt eine Anfrage mit dem Header Authorization, wenn
 // authorization nicht leer ist, oder mit den richtigen Basic-Auth-Daten.
 func summaryRequest(h http.Handler, method, target, authorization string, basic bool) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, "http://domainhaven.test"+target, nil)
+	req := newTestRequest(method, "http://domainhaven.test"+target)
 	if basic {
 		req.SetBasicAuth(testUser, testPassword)
 	}
@@ -283,5 +283,19 @@ func TestWithoutSummaryThereAreNoRoutes(t *testing.T) {
 		if rec := summaryRequest(h, http.MethodGet, target, "", false); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status = %d", target, rec.Code)
 		}
+	}
+}
+
+func TestSummaryKeyWithoutKeyIsEmptyUntilReset(t *testing.T) {
+	// Arrange
+	s := &fakeSummary{}
+	h, _ := summaryHandlerForTest(t, calendarBasicAuth(t), s)
+
+	// Act
+	rec := summaryRequest(h, http.MethodGet, SummaryPath+"/key", "", true)
+
+	// Assert
+	if rec.Code != http.StatusOK || rec.Body.String() != "{}\n" || s.resets != 0 {
+		t.Fatalf("status = %d, body = %q, resets = %d", rec.Code, rec.Body.String(), s.resets)
 	}
 }

@@ -69,7 +69,7 @@ func calendarBasicAuth(t *testing.T) Authenticator {
 }
 
 func calendarDo(h http.Handler, method, target string, withAuth bool) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, "http://domainhaven.test"+target, nil)
+	req := newTestRequest(method, "http://domainhaven.test"+target)
 	if withAuth {
 		req.SetBasicAuth(testUser, testPassword)
 	}
@@ -264,5 +264,19 @@ func TestWithoutCalendarThereIsNoFeed(t *testing.T) {
 	h, _ := calendarHandler(t, NoAuth{}, nil)
 	if rec := calendarDo(h, http.MethodGet, "/calendar.ics?token=x", false); rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d", rec.Code)
+	}
+}
+
+func TestCalendarLinkWithoutTokenIsEmptyUntilReset(t *testing.T) {
+	// Arrange
+	c := &fakeCalendar{}
+	h, _ := calendarHandler(t, calendarBasicAuth(t), c)
+
+	// Act
+	rec := calendarDo(h, http.MethodGet, "/api/calendar", true)
+
+	// Assert
+	if rec.Code != http.StatusOK || rec.Body.String() != "{}\n" || c.resets != 0 {
+		t.Fatalf("status = %d, body = %q, resets = %d", rec.Code, rec.Body.String(), c.resets)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,8 +33,14 @@ func TestServeOffersTheCalendarFeedWithASecretLink(t *testing.T) {
 		"DOMAINHAVEN_NOTIFY_DAYS": "14,2",
 	}, newOfflineInternet(t), "-no-sync")
 
-	// Act
-	status, body := call(t, http.MethodGet, base+"/api/calendar", "")
+	// Act: ein GET legt keinen Link an, erst POST /api/calendar/reset
+	emptyStatus, empty := call(t, http.MethodGet, base+"/api/calendar", "")
+	_, statErr := os.Stat(filepath.Join(dir, calendar.TokenFile))
+	if emptyStatus != http.StatusOK || empty != "{}\n" || !errors.Is(statErr, os.ErrNotExist) {
+		stop()
+		t.Fatalf("GET /api/calendar before a link exists = %d %q, stat = %v", emptyStatus, empty, statErr)
+	}
+	status, body := call(t, http.MethodPost, base+"/api/calendar/reset", "{}")
 	var link struct {
 		Path string `json:"path"`
 	}

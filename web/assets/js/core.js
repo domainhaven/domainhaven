@@ -407,6 +407,12 @@
 		return apiUrl(data.path, loc);
 	}
 
+	// true für die Antwort {} von GET /api/calendar oder GET /api/summary/key:
+	// es gibt noch keinen Schlüssel, und erst ein POST legt einen an
+	function noKeyYet(data) {
+		return !!data && typeof data === 'object' && !Array.isArray(data) && Object.keys(data).length === 0;
+	}
+
 	// webcal:// öffnet die Kalender-App mit dem Abo statt der Datei im Browser
 	function webcalUrl(url) {
 		return url.replace(/^https?:/, 'webcal:');
@@ -782,6 +788,7 @@
 		calendar: {
 			parseCalendarTexts: parseCalendarTexts,
 			calendarUrl: calendarUrl,
+			noKeyYet: noKeyYet,
 			webcalUrl: webcalUrl,
 		},
 		summary: {

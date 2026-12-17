@@ -643,3 +643,52 @@ func TestBasicAuthKeyDiffersPerInstance(t *testing.T) {
 		t.Error("both instances must accept the right credentials")
 	}
 }
+
+func TestPagesAreNotStoredByTheBrowser(t *testing.T) {
+	// Arrange
+	f := newFixture(t, stubStore{}, fstest.MapFS{"overview.md": {Data: []byte("# Generated overview")}})
+	cases := map[string]string{
+		"/pages/overview.md":     "no-store",
+		"/pages/about.md":        "no-store",
+		"/":                      "no-cache",
+		"/assets/js/config.js":   "no-cache",
+		"/assets/css/tokens.css": "no-cache",
+	}
+	for path, want := range cases {
+		// Act
+		rec := f.get(path, true)
+
+		// Assert
+		if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != want {
+			t.Errorf("%s: status = %d, Cache-Control = %q, want %q", path, rec.Code, rec.Header().Get("Cache-Control"), want)
+		}
+	}
+}
+
+func TestStrictTransportSecurityOnlyWithHTTPS(t *testing.T) {
+	for _, hsts := range []bool{false, true} {
+		// Arrange
+		h, err := NewHandler(Options{AllowedHosts: testHosts,
+			Store: stubStore{ds: model.NewDataset()}, Auth: NoAuth{}, UI: testUI(), HSTS: hsts,
+			Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/", "/api/domains", HealthPath, "/nope.md"} {
+			rec := httptest.NewRecorder()
+
+			// Act
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://domainhaven.test"+path, nil))
+
+			// Assert
+			want := ""
+			if hsts {
+				want = StrictTransportSecurity
+			}
+			if got := rec.Header().Get("Strict-Transport-Security"); got != want {
+				t.Errorf("hsts = %v, %s: Strict-Transport-Security = %q, want %q", hsts, path, got, want)
+			}
+		}
+	}
+}

@@ -791,13 +791,15 @@ not ask for a password where the link itself is outdated.
 **The link in the UI.** The key never goes into the generated pages in
 `/data/pages`. `deadlines.md` has an empty `data-dh-calendar` element with
 the texts from `render/strings.go`; `keys.js` fetches
-`GET /api/calendar` (behind the sign-in; it creates the key on first use),
-checks the answer with `core.calendar.calendarUrl` (only
-`calendar.ics?token=` and base64url characters), resolves it against the
-address of the page, so it also works under a path behind a reverse proxy,
-and shows it in a text field with *Copy link*, *Open in calendar app*
-(`webcal://`) and *Create new link* (`POST /api/calendar/reset` after a
-confirmation; refused from foreign origins like every `POST`).
+`GET /api/calendar` (behind the sign-in), checks the answer with
+`core.calendar.calendarUrl` (only `calendar.ics?token=` and base64url
+characters), resolves it against the address of the page, so it also works
+under a path behind a reverse proxy, and shows it in a text field with
+*Copy link*, *Open in calendar app* (`webcal://`) and *Create new link*
+(`POST /api/calendar/reset` with the body `{}` after a confirmation; refused
+from foreign origins like every `POST`). A `GET` creates nothing: before the
+first link exists it answers `{}` (`core.calendar.noKeyYet`), and the field
+shows only *Create link*, which creates the key without a confirmation.
 
 **New key.** `POST /api/calendar/reset` and `domainhaven calendar-reset`
 both call `calendar.Service.ResetToken`, which writes a new key and emits
@@ -868,11 +870,13 @@ except `/healthz`.
 `stats.md` ends with `// dashboard widget`: a lead text and an empty
 `data-dh-summary-key` element with the texts from `render/strings.go`.
 `keys.js`, which also fills the calendar link, fetches
-`GET /api/summary/key` (behind the sign-in; it creates the key on first
-use), checks the answer with `core.summary.summaryKey` (base64url
-characters only) and shows it in a text field with *Copy key* and *Create
-new key* (`POST /api/summary/key/reset` after a confirmation; refused from
-foreign origins like every `POST`).
+`GET /api/summary/key` (behind the sign-in), checks the answer with
+`core.summary.summaryKey` (base64url characters only) and shows it in a
+text field with *Copy key* and *Create new key*
+(`POST /api/summary/key/reset` with the body `{}` after a confirmation;
+refused from foreign origins like every `POST`). As with the calendar
+link, a `GET` creates nothing: before the first key exists it answers `{}`,
+and the field shows only *Create key*.
 
 **New key.** `POST /api/summary/key/reset` and
 `domainhaven summary-key-reset` both call `summary.Service.ResetKey`, which
@@ -1032,7 +1036,7 @@ their own.
 | `notice/` | Notices of the UI: the same events as ntfy and the age of a build without a version number, worked out per request, filtered by `Visibility`, and the dismissed ids |
 | `calendar/` | Calendar feed (RFC 5545 writer with line folding and escaping), the key of the subscription link in `calendar.json`, and the `Service` behind the HTTP routes |
 | `summary/` | Key figures for dashboards (`GET /api/summary`, computed by `render.Summarize`), the dashboard key in `summary.json`, and the `Service` behind the HTTP routes |
-| `accesskey/` | A key in its own file in the data directory that opens one route without the sign-in (`calendar.json`, `summary.json`): created on first use, compared in constant time, renewed with an audit event |
+| `accesskey/` | A key in its own file in the data directory that opens one route without the sign-in (`calendar.json`, `summary.json`): created with the first *Create* in the UI or the reset command, compared in constant time, renewed with an audit event |
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
 | `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
@@ -1213,8 +1217,8 @@ Everything lives in the `/data` volume:
 | `/data/contacts.json` | Cache of contacts and name servers from RDAP per domain, refreshed weekly; can be deleted at any time (see [Detail pages and contacts](#detail-pages-and-contacts)) |
 | `/data/notifications.json` | Which notifications were sent: reminder days per domain and expiry date, accounts whose sync failure was reported; written only with notifications on, can be deleted (reminders that are due then come once more) |
 | `/data/notices.json` | Which notices of the UI were dismissed: id and time (`schema_version`, `dismissed`); can be deleted, then every current notice shows again (see [Notices in the UI](#notices-in-the-ui)) |
-| `/data/calendar.json` | Key of the calendar subscription link (`schema_version`, `token`, `created_at`), created on first use with mode `0600`; deleting it creates a new key, and the old link stops working (see [Calendar feed](#calendar-feed)) |
-| `/data/summary.json` | Key for dashboards (`schema_version`, `token`, `created_at`), created on first use with mode `0600`; deleting it creates a new key, and the old one stops working (see [Summary for dashboards](#summary-for-dashboards)) |
+| `/data/calendar.json` | Key of the calendar subscription link (`schema_version`, `token`, `created_at`), created by *Create link* or `domainhaven calendar-reset` with mode `0600`; deleting it makes the old link stop working until a new one is created (see [Calendar feed](#calendar-feed)) |
+| `/data/summary.json` | Key for dashboards (`schema_version`, `token`, `created_at`), created by *Create key* or `domainhaven summary-key-reset` with mode `0600`; deleting it makes the old key stop working until a new one is created (see [Summary for dashboards](#summary-for-dashboards)) |
 | `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
 | `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; `update-check.json`, the result of the last update and security check (release images only); can be deleted at any time |
 
@@ -1296,18 +1300,18 @@ numbers under *Show as table*.
 | `POST /api/domains` | Add a manual domain |
 | `POST /api/domains/{name}/archive` | Archive a domain (Punycode name) in DomainHaven; see [Archived domains](#archived-domains) |
 | `POST /api/domains/{name}/restore` | Restore an archived domain |
-| `POST /api/sync` | Start a sync now |
+| `POST /api/sync` | Start a sync now; body `{}` with `Content-Type: application/json` |
 | `GET /api/accounts` | Registrar accounts from `config.json` with the names of their variables and whether each is set, plus the adapters of the form |
 | `POST /api/accounts` | Add a registrar account to `config.json` |
 | `POST /api/accounts/{id}` | Change a registrar account in `config.json` |
 | `POST /api/accounts/{id}/delete` | Remove a registrar account from `config.json` |
-| `GET /api/calendar` | The calendar subscription link relative to the UI, `{"path": "calendar.ics?token=…"}`; creates the key on first use |
+| `GET /api/calendar` | The calendar subscription link relative to the UI, `{"path": "calendar.ics?token=…"}`; `{}` while there is no link yet (a `GET` creates nothing) |
 | `POST /api/calendar/reset` | Replace the key of the calendar link; answers with the new link |
 | `GET /api/notices` | The notices this instance shows, not dismissed, with the UI texts: `{"notices": [...], "texts": {...}}`; see [Notices in the UI](#notices-in-the-ui) |
 | `POST /api/notices/dismiss` | Dismiss notices, `{"ids": [...]}`; answers with the remaining list |
 | `GET /calendar.ics` | Calendar feed (`text/calendar`); the key in `?token=` or the normal sign-in; see [Calendar feed](#calendar-feed) |
 | `GET /api/summary` | Key figures for dashboards as JSON; the dashboard key as `Authorization: Bearer` or the normal sign-in; see [Summary for dashboards](#summary-for-dashboards) |
-| `GET /api/summary/key` | The dashboard key, `{"key": "…"}`; creates it on first use |
+| `GET /api/summary/key` | The dashboard key, `{"key": "…"}`; `{}` while there is no key yet (a `GET` creates nothing) |
 | `POST /api/summary/key/reset` | Replace the dashboard key; answers with the new one |
 | `GET /healthz` | Health check for the container runtime |
 
@@ -1459,8 +1463,10 @@ account are not affected. The result appears in `GET /api/domains` under
 other sites too, `POST` requests from a foreign origin are refused with `403`
 (`http.CrossOriginProtection`).
 
-`POST /api/domains/lookup` and `POST /api/domains` take a JSON body with
-`Content-Type: application/json`; anything else is refused with `415`. An
+Every `POST` takes a JSON body with `Content-Type: application/json`; anything
+else is refused with `415`. Routes without input, such as `POST /api/sync`,
+`POST /api/calendar/reset`, `POST /api/summary/key/reset` and the archive
+and delete routes, take the empty object `{}`. An
 HTML form of another site cannot send this type, and a script of another site
 would need a CORS preflight, which DomainHaven never allows. The body may be
 at most 8 KiB (`413`), unknown fields and trailing data are refused (`400`).
@@ -1803,7 +1809,17 @@ interface keeps the door open for it.
   therefore not create links, images, tables, emphasis or HTML. The browser
   sanitises the rendered HTML a second time with DOMPurify.
 - **HTTP headers.** A strict Content Security Policy and the usual security
-  headers on every response.
+  headers on every response. With a `DOMAINHAVEN_BASE_URL` that starts with
+  `https://`, also `Strict-Transport-Security: max-age=31536000` (without
+  subdomains, which the instance cannot speak for); with an `http://` base
+  URL whose host is outside the local network, `serve` warns at start
+  (`config.Config.PlainHTTPHost`). The API and the pages under `pages/`,
+  which hold the portfolio, notes and RDAP contacts, are sent with
+  `Cache-Control: no-store`, so the browser keeps no copy on disk; scripts,
+  styles and fonts with `no-cache`.
+- **Registrar responses.** Every client limits the size of a response;
+  INWX also limits all pages of `domain.list` together (8 MiB each), well
+  below the memory limit of the container in `compose.yaml`.
 - **Logging.** Structured logging with `log/slog`; secrets are redacted,
   and the access log leaves out query strings, headers and bodies (see
   [Logging](#logging)).

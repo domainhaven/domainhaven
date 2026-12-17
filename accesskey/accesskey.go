@@ -62,6 +62,14 @@ func New(path, resetCommand string, now func() time.Time) *File {
 	return &File{path: path, resetCommand: resetCommand, now: now}
 }
 
+// Current liefert den Schlüssel, ohne einen anzulegen; gibt es keinen, ist
+// er "". So legt eine lesende Anfrage keinen Zustand an.
+func (f *File) Current() (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.load()
+}
+
 // Token liefert den Schlüssel und erzeugt ihn beim ersten Aufruf.
 func (f *File) Token() (string, error) {
 	f.mu.Lock()
@@ -96,7 +104,7 @@ func (f *File) ResetAudited(ctx context.Context, em audit.Emitter, action string
 }
 
 // Check vergleicht candidate in konstanter Zeit mit dem Schlüssel. Ohne
-// Schlüssel, etwa bevor ihn jemand angezeigt hat, gilt keiner.
+// Schlüssel, etwa bevor jemand einen erzeugt hat, gilt keiner.
 func (f *File) Check(candidate string) (bool, error) {
 	f.mu.Lock()
 	tok, err := f.load()

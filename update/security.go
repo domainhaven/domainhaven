@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/domainhaven/domainhaven/logsafe"
 )
 
 // Adressen der Sicherheitsabfrage, alle ohne Token lesbar. Die Repository-
@@ -307,7 +309,7 @@ func (c *Checker) checkSecurity(ctx context.Context, latestAsset *int64) {
 	c.save()
 	c.mu.Unlock()
 	for _, err := range errs {
-		c.logger().Warn("security check incomplete; trying again at the next check", "err", err)
+		c.logger().Warn("security check incomplete; trying again at the next check", "err", logsafe.Err(err))
 	}
 }
 
@@ -338,7 +340,7 @@ func (c *Checker) notifySecurity(ctx context.Context) {
 		return
 	}
 	if err := c.OnSecurity(ctx, pending); err != nil {
-		c.logger().Warn("security notification not sent; trying again at the next check", "err", err)
+		c.logger().Warn("security notification not sent; trying again at the next check", "err", logsafe.Err(err))
 		return
 	}
 	c.logger().Info("security notification sent", "notices", len(pending))

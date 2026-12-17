@@ -33,8 +33,9 @@ func (s *Service) Feed(ctx context.Context) ([]byte, error) {
 	return Build(ds.Domains, Options{Days: s.Days, BaseURL: s.BaseURL, Now: s.now()}), nil
 }
 
-// Token liefert das Token des Links und erzeugt es beim ersten Aufruf.
-func (s *Service) Token(context.Context) (string, error) { return s.Tokens.Token() }
+// Token liefert das Token des Links, "" wenn es noch keines gibt; erst
+// ResetToken legt eines an.
+func (s *Service) Token(context.Context) (string, error) { return s.Tokens.Current() }
 
 // ResetToken ersetzt das Token und hält das im Audit-Log fest, ohne Token.
 func (s *Service) ResetToken(ctx context.Context) (string, error) {

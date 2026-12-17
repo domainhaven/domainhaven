@@ -19,8 +19,13 @@ func TestServeOffersTheSummaryWithAKeyForDashboards(t *testing.T) {
 		"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_AUTH_USER": "admin", "DOMAINHAVEN_AUTH_PASSWORD": "test-only-password",
 	}, newOfflineInternet(t), "-no-sync")
 
-	// Act
-	status, body := call(t, http.MethodGet, base+"/api/summary/key", "")
+	// Act: ein GET legt keinen Schlüssel an, erst POST /api/summary/key/reset
+	emptyStatus, empty := call(t, http.MethodGet, base+"/api/summary/key", "")
+	if emptyStatus != http.StatusOK || empty != "{}\n" {
+		stop()
+		t.Fatalf("GET /api/summary/key before a key exists = %d %q", emptyStatus, empty)
+	}
+	status, body := call(t, http.MethodPost, base+"/api/summary/key/reset", "{}")
 	var key struct {
 		Key string `json:"key"`
 	}

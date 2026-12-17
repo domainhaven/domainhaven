@@ -166,6 +166,9 @@ func TestAccountFormValidatesOnTheServer(t *testing.T) {
 		"ui password":      {`{"id": "x", "adapter": "inwx", "secrets": {"password": "DOMAINHAVEN_AUTH_PASSWORD"}}`, "secrets.password"},
 		"ui password file": {`{"id": "x", "adapter": "inwx", "secrets": {"password": "DOMAINHAVEN_AUTH_PASSWORD_FILE"}}`, "secrets.password"},
 		"unknown secret":   {`{"id": "x", "adapter": "inwx", "secrets": {"api_key": "DOMAINHAVEN_X_API_KEY"}}`, "secrets.api_key"},
+		"other registrar":  {`{"id": "x", "adapter": "inwx", "secrets": {"password": "DOMAINHAVEN_IONOS_MAIN_API_KEY"}}`, "secrets.password"},
+		"other prefix":     {`{"id": "x", "adapter": "inwx", "secrets": {"password": "DOMAINHAVEN_INWXX_PASSWORD"}}`, "secrets.password"},
+		"no adapter":       {`{"id": "x", "adapter": "inwx", "secrets": {"password": "DOMAINHAVEN_PASSWORD"}}`, "secrets.password"},
 		"control in label": {`{"id": "x", "adapter": "inwx", "label": "a\u0007b"}`, "label"},
 	}
 	for name, c := range cases {

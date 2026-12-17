@@ -52,6 +52,9 @@ type Options struct {
 	// leer heißt immer die direkte Gegenstelle. Die Adresse steht nur im
 	// Log; Anmeldung und Obergrenzen zählen für die ganze Instanz.
 	TrustedProxies []netip.Prefix
+	// HSTS sendet Strict-Transport-Security auf jeder Antwort; gesetzt, wenn
+	// DOMAINHAVEN_BASE_URL mit https:// beginnt.
+	HSTS bool
 	// DetailedErrors lässt Antworten mit Status 500 den Grund nennen
 	// (DOMAINHAVEN_ENV=dev); sonst steht er nur im Log.
 	DetailedErrors bool
@@ -141,7 +144,7 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 	mux.Handle("/", limit.handler(hosts.handler(requireAuth(o.Auth, guard, http.NewCrossOriginProtection().Handler(protected)))))
 	// Die Adresse des Clients steht vor dem Log fest, damit jede Zeile zu
 	// einer Anfrage dieselbe nennt
-	return clientAddress(o.TrustedProxies, accessLog(o.Logger, securityHeaders(errorDetails(o.DetailedErrors, mux)))), nil
+	return clientAddress(o.TrustedProxies, accessLog(o.Logger, securityHeaders(o.HSTS, errorDetails(o.DetailedErrors, mux)))), nil
 }
 
 // MaxConcurrentRequests ist die Zahl der Anfragen, die der Server

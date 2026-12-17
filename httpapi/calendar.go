@@ -21,6 +21,7 @@ const calendarTokenParam = "token"
 // calendar.Service erfüllt das.
 type Calendar interface {
 	Feed(ctx context.Context) ([]byte, error)
+	// Token liefert das Token des Links, "" wenn es noch keines gibt
 	Token(ctx context.Context) (string, error)
 	ResetToken(ctx context.Context) (string, error)
 	CheckToken(ctx context.Context, token string) (bool, error)
@@ -28,11 +29,15 @@ type Calendar interface {
 
 // calendarLink ist die Antwort von GET /api/calendar: der Link relativ zur
 // Oberfläche, damit er auch hinter einem Reverse Proxy mit Pfad stimmt.
+// Ohne Token ist sie {}.
 type calendarLink struct {
-	Path string `json:"path"`
+	Path string `json:"path,omitempty"`
 }
 
 func linkFor(token string) calendarLink {
+	if token == "" {
+		return calendarLink{}
+	}
 	return calendarLink{Path: CalendarPath[1:] + "?" + url.Values{calendarTokenParam: {token}}.Encode()}
 }
 
@@ -89,8 +94,9 @@ func calendarFeed(c Calendar, auth Authenticator, guard *signInGuard, log *slog.
 	})
 }
 
-// getCalendarLink beantwortet GET /api/calendar und erzeugt das Token beim
-// ersten Aufruf.
+// getCalendarLink beantwortet GET /api/calendar. Ein GET legt nichts an:
+// ohne Token ist die Antwort {}, und erst POST /api/calendar/reset erzeugt
+// eines.
 func getCalendarLink(c Calendar, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, err := c.Token(r.Context())
@@ -104,9 +110,13 @@ func getCalendarLink(c Calendar, log *slog.Logger) http.Handler {
 }
 
 // resetCalendarLink beantwortet POST /api/calendar/reset: ein neues Token,
-// der alte Link gilt nicht mehr.
+// der alte Link gilt nicht mehr. Der Body ist ein leeres JSON-Objekt.
 func resetCalendarLink(c Calendar, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var empty struct{}
+		if !decodeJSON(w, r, &empty) {
+			return
+		}
 		token, err := c.ResetToken(r.Context())
 		if err != nil {
 			log.Error("renew calendar link", "err", logsafe.Err(err))

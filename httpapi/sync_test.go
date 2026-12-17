@@ -41,7 +41,7 @@ func syncHandler(t *testing.T, trigger SyncTrigger) http.Handler {
 }
 
 func postSync(h http.Handler, withAuth bool, headers map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "http://domainhaven.test/api/sync", nil)
+	req := newTestRequest(http.MethodPost, "http://domainhaven.test/api/sync")
 	if withAuth {
 		req.SetBasicAuth(testUser, testPassword)
 	}
@@ -139,5 +139,57 @@ func TestSyncRouteIsAbsentWithoutScheduler(t *testing.T) {
 	// Assert
 	if rec.Code == http.StatusAccepted {
 		t.Fatalf("status = %d", rec.Code)
+	}
+}
+
+// newTestRequest gibt einem POST den Body {} mit application/json, wie ihn
+// die Oberfläche sendet; andere Methoden bleiben ohne Body.
+func newTestRequest(method, target string) *http.Request {
+	if method != http.MethodPost {
+		return httptest.NewRequest(method, target, nil)
+	}
+	req := httptest.NewRequest(method, target, strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	return req
+}
+
+func TestPostRoutesWithoutStateRequireAnEmptyJSONBody(t *testing.T) {
+	// Arrange
+	h, err := NewHandler(Options{AllowedHosts: testHosts,
+		Store: stubStore{ds: model.NewDataset()}, Auth: NoAuth{}, UI: testUI(), Sync: &stubTrigger{},
+		Calendar: &fakeCalendar{token: calendarTestToken}, Summary: &fakeSummary{key: summaryTestKey},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies := []struct {
+		name, contentType, body string
+		want                    int
+	}{
+		{"no content type", "", "{}", http.StatusUnsupportedMediaType},
+		{"text", "text/plain", "{}", http.StatusUnsupportedMediaType},
+		{"form", "application/x-www-form-urlencoded", "a=b", http.StatusUnsupportedMediaType},
+		{"unknown field", "application/json", `{"a":1}`, http.StatusBadRequest},
+		{"too large", "application/json", `{"a":"` + strings.Repeat("x", MaxBodyBytes) + `"}`, http.StatusRequestEntityTooLarge},
+	}
+	for _, path := range []string{"/api/sync", "/api/calendar/reset", SummaryPath + "/key/reset"} {
+		for _, b := range bodies {
+			t.Run(path+" "+b.name, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodPost, "http://domainhaven.test"+path, strings.NewReader(b.body))
+				if b.contentType != "" {
+					req.Header.Set("Content-Type", b.contentType)
+				}
+				rec := httptest.NewRecorder()
+
+				// Act
+				h.ServeHTTP(rec, req)
+
+				// Assert
+				if rec.Code != b.want {
+					t.Errorf("status = %d, want %d", rec.Code, b.want)
+				}
+			})
+		}
 	}
 }

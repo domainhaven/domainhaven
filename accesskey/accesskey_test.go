@@ -280,3 +280,29 @@ func TestResetAuditedWithoutEmitter(t *testing.T) {
 		t.Errorf("ResetAudited = %q, %v", token, err)
 	}
 }
+
+func TestCurrentCreatesNothing(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	keys := newFile(dir)
+
+	// Act
+	before, err := keys.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, statErr := os.Stat(filepath.Join(dir, testFile))
+	created, err := keys.Reset()
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := keys.Current()
+
+	// Assert
+	if before != "" || !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("before = %q, stat = %v", before, statErr)
+	}
+	if err != nil || after != created {
+		t.Errorf("after = %q, %v; want %q", after, err, created)
+	}
+}

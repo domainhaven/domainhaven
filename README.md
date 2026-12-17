@@ -110,7 +110,13 @@ machines. Publishing the port directly, on the internet or on a network you
 do not control, is not a supported setup. Tell DomainHaven the address your
 browser opens, for example
 `-e DOMAINHAVEN_BASE_URL=https://domains.example.org`: it answers only under
-its own host names (see [Host names](#host-names)). To log the address of
+its own host names (see [Host names](#host-names)). With an `https://`
+address, every response carries `Strict-Transport-Security`, so the browser
+keeps to HTTPS for this name. With an `http://` address whose host is
+outside your own network (not `localhost`, not a private or loopback
+address, not a name without a dot or under `.local`, `.lan`, `.home.arpa`
+or `.internal`), `serve` warns at start that the password and the portfolio
+would cross the network unencrypted. To log the address of
 the client rather than the proxy's, see
 [Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy).
 
@@ -707,8 +713,10 @@ registrar.
 
 The form accepts only variable names, never passwords or keys: a value
 would end up as plain text in the data volume and its backups. Names must
-start with `DOMAINHAVEN_` and must not be one of DomainHaven's own variables
-such as `DOMAINHAVEN_AUTH_PASSWORD`. For registrars without an API, such as
+start with `DOMAINHAVEN_` and the registrar of the account, for example
+`DOMAINHAVEN_IONOS_` for an IONOS account, so an account only ever gets the
+credentials of its own registrar. Names already in `config.json` stay valid
+as long as the account keeps its registrar. For registrars without an API, such as
 Hetzner, choose **No API (manual)**: the account needs no credentials and is
 not synced; use its id or label as the account when you
 [add its domains by hand](#add-domains-without-an-api).
@@ -865,9 +873,17 @@ DomainHaven fills the gap from RDAP (see [Sync](#sync)).
 
 `serve` syncs all accounts when it starts and then every `sync_interval`
 (default `6h`, at least `1m`). To sync now, send an authenticated
-`POST /api/sync`; it answers `202` when the sync starts, `409` while one
-is running and `429` with `Retry-After` within a minute of the last manual
-sync (see [Look-ups and manual syncs](#look-ups-and-manual-syncs)). To sync once without the web server:
+`POST /api/sync` with the body `{}` and `Content-Type: application/json`,
+like every `POST` of the API; it answers `202` when the sync starts, `409`
+while one is running and `429` with `Retry-After` within a minute of the
+last manual sync (see [Look-ups and manual syncs](#look-ups-and-manual-syncs)):
+
+```sh
+curl -u admin -X POST -H 'Content-Type: application/json' -d '{}' \
+  https://domains.example.org/api/sync
+```
+
+To sync once without the web server:
 
 ```sh
 docker run --rm -v "$PWD:/src" -w /src -v domainhaven-data:/data \
@@ -1165,7 +1181,7 @@ with `DOMAINHAVEN_BASE_URL` set, a link to the domain's page. Archived
 domains are left out.
 
 **Subscribe.** Open **Deadlines** (on the domains page, *by expiry*) and
-scroll to **// calendar**. *Copy link* copies the subscription link, and
+scroll to **// calendar**. The first time, choose *Create link*. *Copy link* copies the subscription link, and
 *Open in calendar app* hands it to the calendar app of your system
 (`webcal://`). In Google Calendar, add it under *Other calendars → From
 URL*. Calendar apps fetch the feed again every few hours; DomainHaven
@@ -1180,8 +1196,9 @@ subscribed calendars and use their own.
 
 **Access.** Calendar apps handle Basic Auth poorly, so the link carries a
 secret key: `https://domains.example.com/calendar.ics?token=…`. The key is
-256 bits from the system's random source, created when the link is shown
-for the first time and kept in `calendar.json` in the data directory. It
+256 bits from the system's random source, created when you choose
+*Create link* for the first time and kept in `calendar.json` in the data
+directory. It
 is compared in constant time and never logged; the access log leaves out
 query strings. The link works without signing in, so keep it secret, like
 a password: anyone who has it sees your domains and their expiry dates. The
@@ -1220,9 +1237,9 @@ fetches them on its own server, not in the browser.
 **Access.** There are two ways for the dashboard to sign in:
 
 - **With the dashboard key (recommended).** Open **Stats** and scroll to
-  **// dashboard widget**; *Copy key* copies it. The dashboard sends it in
+  **// dashboard widget**; the first time, choose *Create key*. *Copy key* copies it. The dashboard sends it in
   the header `Authorization: Bearer <key>`. The key is 256 bits from the
-  system's random source, created when it is shown for the first time and
+  system's random source, created with *Create key* and
   kept in `summary.json` in the data directory. It is compared in constant
   time and never logged. It opens `/api/summary` and nothing else, without
   signing in: keep it secret, like a password.

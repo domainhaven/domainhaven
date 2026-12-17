@@ -103,6 +103,26 @@
 		status.setAttribute('role', 'status');
 		status.setAttribute('aria-live', 'polite');
 
+		// empty: es gibt noch keinen Schlüssel. Dann steht nur der Knopf zum
+		// Erzeugen da; GET legt keinen an.
+		var empty = false;
+
+		function setEmpty(value) {
+			empty = value;
+			input.hidden = value;
+			copyButton.hidden = value;
+			if (open) {
+				open.hidden = value;
+			}
+			resetButton.textContent = t(value ? 'create' : 'reset');
+			row.hidden = false;
+		}
+
+		function showEmpty() {
+			setEmpty(true);
+			status.textContent = t('none');
+		}
+
 		function show(res) {
 			var value = res.ok ? kind.value(res.data) : null;
 			if (!value) {
@@ -113,7 +133,7 @@
 			if (open) {
 				open.href = kind.openUrl(value);
 			}
-			row.hidden = false;
+			setEmpty(false);
 			return true;
 		}
 
@@ -128,14 +148,16 @@
 			input.select();
 		});
 		resetButton.addEventListener('click', function () {
-			if (!window.confirm(t('resetConfirm'))) {
+			// Beim ersten Schlüssel verliert niemand etwas; dann ohne Rückfrage
+			var first = empty;
+			if (!first && !window.confirm(t('resetConfirm'))) {
 				return;
 			}
 			resetButton.disabled = true;
 			status.textContent = t('resetting');
 			request(kind, 'POST').then(function (res) {
 				if (show(res)) {
-					status.textContent = t('resetDone');
+					status.textContent = t(first ? 'created' : 'resetDone');
 				}
 				resetButton.disabled = false;
 			}, function () {
@@ -157,7 +179,9 @@
 
 		status.textContent = t('loading');
 		request(kind, 'GET').then(function (res) {
-			if (show(res)) {
+			if (res.ok && core.calendar.noKeyYet(res.data)) {
+				showEmpty();
+			} else if (show(res)) {
 				status.textContent = '';
 			}
 		}, function () {

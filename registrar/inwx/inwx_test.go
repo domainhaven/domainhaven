@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -620,5 +621,85 @@ func TestListDomainsAsksForPricesWithVATWhenSwitchedOn(t *testing.T) {
 		if p, _ := byName(domains)["example.org"].RenewalPrice(); p.VAT != want {
 			t.Errorf("withVAT %v: price = %+v, want vat %q", withVAT, p, want)
 		}
+	}
+}
+
+// paddedList antwortet auf domain.list mit vollen Seiten aus Einträgen von
+// je itemBytes Bytes und nennt mehr Domains, als je kommen.
+func paddedList(itemBytes int) http.HandlerFunc {
+	pad := strings.Repeat("x", itemBytes)
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params struct {
+				Page      int `json:"page"`
+				PageLimit int `json:"pagelimit"`
+			} `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		items := make([]map[string]string, req.Params.PageLimit)
+		for i := range items {
+			items[i] = map[string]string{"domain": "example.com", "pad": pad}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": 1000, "resData": map[string]any{"count": 100000, "domain": items}})
+	}
+}
+
+func newLimitClient(t *testing.T, h http.Handler) *client {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	c, err := newClient(srv.URL, srv.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return fixedNow })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestResponseLargerThanTheLimitIsRefused(t *testing.T) {
+	// Arrange: eine Seite mit einem Eintrag über der Grenze
+	c := newLimitClient(t, paddedList(maxResponseBytes))
+
+	// Act
+	_, err := c.listDomains(context.Background(), 1)
+
+	// Assert
+	if !errors.Is(err, errTooLarge) {
+		t.Fatalf("err = %v, want errTooLarge", err)
+	}
+}
+
+func TestAllPagesTogetherAreLimited(t *testing.T) {
+	// Arrange: jede Seite liegt unter der Grenze einer Antwort, alle
+	// zusammen darüber
+	c := newLimitClient(t, paddedList(maxListBytes/5))
+
+	// Act
+	_, err := c.listDomains(context.Background(), 1)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "all pages together") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestResponseWithinTheLimitIsRead(t *testing.T) {
+	// Arrange: zwei volle Seiten, dann eine halbe
+	var page int
+	full := paddedList(1 << 20)
+	c := newLimitClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page++
+		if page == 3 {
+			_, _ = io.WriteString(w, `{"code":1000,"resData":{"domain":[]}}`)
+			return
+		}
+		full(w, r)
+	}))
+
+	// Act
+	domains, err := c.listDomains(context.Background(), 2)
+
+	// Assert
+	if err != nil || len(domains) != 4 {
+		t.Fatalf("domains = %d, err = %v", len(domains), err)
 	}
 }

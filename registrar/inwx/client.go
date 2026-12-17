@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,8 +18,30 @@ import (
 // maxPages beendet die Schleife, falls die API immer volle Seiten liefert.
 const maxPages = 100
 
-// maxResponseBytes begrenzt eine Antwort; 40 Domains brauchen weit weniger.
-const maxResponseBytes = 32 << 20
+// maxResponseBytes begrenzt eine Antwort, wie bei IONOS und OVHcloud. 53
+// Domains brauchten im Test weniger als 1 MiB; die Grenze liegt mit dem
+// dekodierten Ergebnis deutlich unter dem Speicherlimit von 128 MiB aus
+// compose.yaml.
+const maxResponseBytes = 8 << 20
+
+// maxListBytes begrenzt alle Seiten von domain.list zusammen, damit nicht
+// erst viele volle Seiten den Speicher füllen.
+const maxListBytes = 8 << 20
+
+// errTooLarge meldet eine Antwort über der Grenze.
+var errTooLarge = errors.New("response too large")
+
+// countingReader zählt die gelesenen Bytes.
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
 
 // readMethods sind die einzigen DomRobot-Methoden, die der Client aufruft.
 // Sie sind die vollständige Allowlist; call prüft sie vor jeder Anfrage.
@@ -103,16 +126,23 @@ func newClient(url string, hc *http.Client, log *slog.Logger, now func() time.Ti
 }
 
 func (c *client) call(ctx context.Context, method string, params map[string]any) (map[string]any, error) {
+	res, _, err := c.callLimit(ctx, method, params, maxResponseBytes)
+	return res, err
+}
+
+// callLimit ist call mit einer Grenze für die Antwort in Bytes; read sind
+// die gelesenen Bytes. Eine größere Antwort ergibt errTooLarge.
+func (c *client) callLimit(ctx context.Context, method string, params map[string]any, limit int64) (res map[string]any, read int64, err error) {
 	if !readMethods[method] {
-		return nil, fmt.Errorf("inwx %s: method is not on the allowlist", method)
+		return nil, 0, fmt.Errorf("inwx %s: method is not on the allowlist", method)
 	}
 	body, err := json.Marshal(map[string]any{"method": method, "params": params})
 	if err != nil {
-		return nil, fmt.Errorf("inwx %s: encode request: %w", method, err)
+		return nil, 0, fmt.Errorf("inwx %s: encode request: %w", method, err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("inwx %s: %w", method, err)
+		return nil, 0, fmt.Errorf("inwx %s: %w", method, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -122,25 +152,31 @@ func (c *client) call(ctx context.Context, method string, params map[string]any)
 	start := time.Now()
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("inwx %s: %w", method, err)
+		return nil, 0, fmt.Errorf("inwx %s: %w", method, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("inwx %s: HTTP %d", method, resp.StatusCode)
+		return nil, 0, fmt.Errorf("inwx %s: HTTP %d", method, resp.StatusCode)
 	}
 
 	var raw map[string]any
-	dec := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes))
+	// Ein Byte mehr als erlaubt: so ist eine zu große Antwort von einer
+	// abgeschnittenen zu unterscheiden
+	counted := &countingReader{r: io.LimitReader(resp.Body, limit+1)}
+	dec := json.NewDecoder(counted)
 	dec.UseNumber()
 	if err := dec.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("inwx %s: decode response: %w", method, err)
+		if counted.n > limit {
+			return nil, counted.n, fmt.Errorf("inwx %s: %w (more than %d bytes)", method, errTooLarge, limit)
+		}
+		return nil, counted.n, fmt.Errorf("inwx %s: decode response: %w", method, err)
 	}
 	// Mit der rohen Antwort lassen sich Feldnamen beim ersten echten Aufruf prüfen
 	c.log.Debug("raw response", "method", method, "duration_ms", time.Since(start).Milliseconds(), "body", redactedJSON(raw))
 
 	code, _ := toInt(raw["code"])
 	if !successCodes[code] {
-		return nil, &APIError{
+		return nil, counted.n, &APIError{
 			Method: method,
 			Code:   code,
 			Msg:    toString(raw["msg"]),
@@ -148,11 +184,11 @@ func (c *client) call(ctx context.Context, method string, params map[string]any)
 			Hint:   hint(method, code, c.url),
 		}
 	}
-	res, _ := raw["resData"].(map[string]any)
+	res, _ = raw["resData"].(map[string]any)
 	if res == nil {
 		res = map[string]any{}
 	}
-	return res, nil
+	return res, counted.n, nil
 }
 
 // login entsperrt ein Konto mit 2FA per TOTP, wenn ein Secret gesetzt ist.
@@ -195,11 +231,17 @@ func (c *client) logout() {
 
 func (c *client) listDomains(ctx context.Context, pageSize int) ([]map[string]any, error) {
 	var all []map[string]any
+	budget := int64(maxListBytes)
 	for page := 1; page <= maxPages; page++ {
-		res, err := c.call(ctx, "domain.list", map[string]any{"wide": 2, "page": page, "pagelimit": pageSize})
+		limit := min(budget, maxResponseBytes)
+		res, read, err := c.callLimit(ctx, "domain.list", map[string]any{"wide": 2, "page": page, "pagelimit": pageSize}, limit)
+		if errors.Is(err, errTooLarge) && limit < maxResponseBytes {
+			return nil, fmt.Errorf("inwx domain.list: all pages together are larger than %d bytes, stopped", maxListBytes)
+		}
 		if err != nil {
 			return nil, err
 		}
+		budget -= read
 		list, _ := res["domain"].([]any)
 		for _, v := range list {
 			if m, ok := v.(map[string]any); ok {

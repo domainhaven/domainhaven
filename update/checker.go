@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/domainhaven/domainhaven/logsafe"
 	"github.com/domainhaven/domainhaven/store"
 )
 
@@ -171,7 +172,7 @@ func (c *Checker) Check(ctx context.Context) {
 		if c.failures == 1 {
 			level = slog.LevelWarn
 		}
-		c.logger().Log(ctx, level, "update check failed; trying again later", "err", err,
+		c.logger().Log(ctx, level, "update check failed; trying again later", "err", logsafe.Err(err),
 			"retry_in", RetryInterval.String())
 		c.mu.Unlock()
 		return
@@ -203,7 +204,7 @@ func (c *Checker) Check(ctx context.Context) {
 		return
 	}
 	if err := c.OnNew(ctx, r); err != nil {
-		c.logger().Warn("update notification not sent; trying again at the next check", "version", r.Version, "err", err)
+		c.logger().Warn("update notification not sent; trying again at the next check", "version", logsafe.String(r.Version), "err", logsafe.Err(err))
 		return
 	}
 	c.mu.Lock()
