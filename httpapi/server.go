@@ -37,6 +37,9 @@ type Options struct {
 	Calendar Calendar
 	// Notices ist optional: ohne ihn gibt es die Routen für Hinweise nicht
 	Notices Notices
+	// Summary ist optional: ohne ihn gibt es weder /api/summary noch die
+	// Routen für den Schlüssel
+	Summary Summary
 	Logger  *slog.Logger
 	// AllowedHosts sind die Hostnamen (ohne Port), unter denen die Instanz
 	// außer über IP-Adressen und localhost erreichbar ist: der Host der
@@ -54,8 +57,8 @@ type Options struct {
 	DetailedErrors bool
 }
 
-// NewHandler baut alle Routen. Bis auf /healthz und /calendar.ics (Token
-// oder o.Auth) prüft o.Auth jede Route; mit
+// NewHandler baut alle Routen. Bis auf /healthz, /calendar.ics und
+// /api/summary (Schlüssel oder o.Auth) prüft o.Auth jede Route; mit
 // NoAuth bleiben Sicherheits-Header und der Schutz vor fremden Ursprüngen.
 // Vor der Anmeldung steht bei jeder Route außer /healthz die Prüfung des
 // Host-Headers (o.AllowedHosts), mit und ohne Anmeldung gleich. Anmeldungen
@@ -106,6 +109,10 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 		protected.Handle("GET /api/notices", listNotices(o.Notices, o.Logger))
 		protected.Handle("POST /api/notices/dismiss", dismissNotices(o.Notices, o.Logger))
 	}
+	if o.Summary != nil {
+		protected.Handle("GET "+SummaryPath+"/key", getSummaryKey(o.Summary, o.Logger))
+		protected.Handle("POST "+SummaryPath+"/key/reset", resetSummaryKey(o.Summary, o.Logger))
+	}
 
 	// Die Instanz antwortet nur unter ihren eigenen Namen. /healthz bleibt
 	// frei: die Laufzeit des Containers prüft unter beliebigem Namen. Es
@@ -118,6 +125,11 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 		// Der Feed prüft selbst: Token aus dem Link oder dieselbe Anmeldung
 		// wie die Oberfläche
 		mux.Handle("GET "+CalendarPath, limit.handler(hosts.handler(calendarFeed(o.Calendar, o.Auth, guard, o.Logger))))
+	}
+	if o.Summary != nil {
+		// Die Kennzahlen prüfen selbst: Schlüssel als Bearer-Token oder
+		// dieselbe Anmeldung wie die Oberfläche
+		mux.Handle("GET "+SummaryPath, limit.handler(hosts.handler(summaryHandler(o.Summary, o.Auth, guard, o.Logger))))
 	}
 	// Basic Auth schickt der Browser auch bei Anfragen fremder Seiten mit; deshalb
 	// lehnt CrossOriginProtection POST von fremden Ursprüngen ab (CSRF)

@@ -56,7 +56,7 @@ configured ntfy server only.
 
 ## Components
 
-DomainHaven is one Go binary, `domainhaven`, with six subcommands:
+DomainHaven is one Go binary, `domainhaven`, with seven subcommands:
 
 | Subcommand | Purpose |
 |------------|---------|
@@ -65,6 +65,7 @@ DomainHaven is one Go binary, `domainhaven`, with six subcommands:
 | `healthcheck` | Calls `/healthz` of the local server and exits with `0` or `1`. The container health check uses it, since the image has no shell or `curl`. |
 | `notify-test` | Sends a test message to the configured ntfy topic and exits with `0` or `1` (see [Notifications](#notifications)). |
 | `calendar-reset` | Replaces the key of the calendar subscription link; the old link stops working at once (see [Calendar feed](#calendar-feed)). It does not print the new link. |
+| `summary-key-reset` | Replaces the key for dashboards; the old key stops working at once (see [Summary for dashboards](#summary-for-dashboards)). It does not print the new key. |
 | `version` | Prints version, commit and build date. |
 
 `serve` contains:
@@ -494,7 +495,8 @@ address state of the domain list (`domain-list.js`; the chosen view is also
 kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a
 browser without storage keeps it for the page only), the rules of the account form
 (`registrars.js`), the texts of the lookup (`add-domain.js`) and the archive
-button (`archive.js`) and the check of the calendar link (`calendar.js`). The page
+button (`archive.js`) and the checks of the calendar link and the dashboard
+key (`keys.js`). The page
 scripts read and change the page and call these functions. `core.js` is a
 classic script, loaded before the page scripts, that sets
 `window.DomainHavenCore`; under Node.js the same file exports the functions.
@@ -767,7 +769,8 @@ request.
 carries a key in the query string: 32 bytes from `crypto/rand`, base64url
 encoded, stored in `calendar.json` (mode `0600`, atomic write). The key sits
 in the query and not in the path because the access log writes the path but
-never the query. `calendar.Tokens` compares SHA-256 values of the stored and
+never the query. `calendar.Tokens` (an `accesskey.File`, shared with the
+[dashboard key](#summary-for-dashboards)) compares SHA-256 values of the stored and
 the given key with `subtle.ConstantTimeCompare`, so neither the content nor
 the length leaks through timing. The file is read at every check, so a new
 key from `domainhaven calendar-reset` applies at once in a running server.
@@ -783,7 +786,7 @@ not ask for a password where the link itself is outdated.
 
 **The link in the UI.** The key never goes into the generated pages in
 `/data/pages`. `deadlines.md` has an empty `data-dh-calendar` element with
-the texts from `render/strings.go`; `calendar.js` fetches
+the texts from `render/strings.go`; `keys.js` fetches
 `GET /api/calendar` (behind the sign-in; it creates the key on first use),
 checks the answer with `core.calendar.calendarUrl` (only
 `calendar.ics?token=` and base64url characters), resolves it against the
@@ -798,6 +801,79 @@ the audit event `calendar.link_renewed` without it, written at every log
 level: by the server into its log, by the subcommand into its own output.
 The subcommand prints
 no link, because its output can end up in a log.
+
+### Summary for dashboards
+
+`GET /api/summary` answers with the key figures of the portfolio as JSON,
+for dashboards such as [Homepage](https://gethomepage.dev) and its generic
+Custom API widget (`customapi`); the README has a ready configuration under
+[Homepage dashboard](../README.md#homepage-dashboard). `render.Summarize`
+computes the figures from `domains.json` at every request, with the same
+rules as the overview and the stats page (`classify`, `SoonDays`,
+`renewalMoney`) and without archived domains (`ActiveDataset`), so the
+numbers match the UI:
+
+| Field | Source |
+|-------|--------|
+| `domains`, `expiring_soon`, `expired`, `no_expiry`, `unlocked` | Active domains; `expiring_soon` is `0 ≤ days_left ≤ SoonDays` (30) |
+| `needs_attention` | Domains with a finding under `// needs attention` (expired, due soon, unlocked, unknown expiry); failed accounts are counted under `sync` |
+| `next_expiry` | The domain that expires next and is not expired, earliest first, then by name; `domain` in Unicode, `expires`, `days_left`; `null` if there is none |
+| `sync` | From `accounts` in `domains.json`: `state` (`ok`, `failed`, `none` without accounts), `last_attempt` (the latest attempt of any account, `null` without accounts), `accounts`, `failed`, and `failed_accounts` with `id`, `name` and `last_success`, sorted by name. The error text stays on the account page: a dashboard may be seen by more people than the UI |
+| `renewal_cost`, `renewal_cost_known` | Current renewal prices summed per currency in 1/10,000 like the stats page, written as decimal strings without rounding (`"123.40"`), and the number of domains with a price |
+
+Every field is always present: objects and lists are empty rather than
+missing, and values without data are `null`, so a dashboard that maps a
+path such as `sync.failed` never meets a missing key. The answer carries
+`Cache-Control: no-store`.
+
+```
+dashboard --GET /api/summary, Authorization: Bearer …--> httpapi.summaryHandler --CheckKey--> accesskey.File (summary.json)
+                                                              |
+                                                              +--Summary--> summary.Service --Load--> store.Store (domains.json)
+                                                                                    +--> render.Summarize
+```
+
+Figure 5: The summary checks the key from the header, or falls back to the
+sign-in of the UI, and computes the figures from `domains.json` at every
+request.
+
+**Access.** Homepage fetches the figures on its own server and can send any
+header, so the key travels as a bearer token (RFC 6750) and not in the
+query: it then appears in no log of a proxy and in no error message of the
+dashboard that shows the address. The key is made and kept like the
+calendar key: 32 bytes from `crypto/rand`, base64url, `summary.json` (mode
+`0600`, atomic write), compared as SHA-256 values in constant time, the
+file read at every check. `accesskey.File` holds this logic for both keys;
+each has its own file, so a calendar link that got out does not open the
+summary, and the other way round. The key opens `GET /api/summary` only;
+the other routes do not look at bearer tokens.
+
+| Request | `basic` | `none` |
+|---------|---------|--------|
+| `Authorization: Bearer` with the valid key | summary | summary |
+| no bearer token | Basic Auth as for the UI (`401` with Basic challenge) | summary |
+| `Authorization: Bearer` with a wrong key | `401` with `WWW-Authenticate: Bearer realm="DomainHaven", error="invalid_token"` and `summary key rejected` at `WARN`, summarised per minute | summary |
+
+A request has one `Authorization` header, so a wrong bearer token cannot
+fall back to Basic Auth, and it never waits in the sign-in guard: the key
+has 256 bits, guessing it is hopeless. The route passes the limit of
+concurrent requests and the check of the `Host` header like every route
+except `/healthz`.
+
+**The key in the UI.** The key never goes into the generated pages.
+`stats.md` ends with `// dashboard widget`: a lead text and an empty
+`data-dh-summary-key` element with the texts from `render/strings.go`.
+`keys.js`, which also fills the calendar link, fetches
+`GET /api/summary/key` (behind the sign-in; it creates the key on first
+use), checks the answer with `core.summary.summaryKey` (base64url
+characters only) and shows it in a text field with *Copy key* and *Create
+new key* (`POST /api/summary/key/reset` after a confirmation; refused from
+foreign origins like every `POST`).
+
+**New key.** `POST /api/summary/key/reset` and
+`domainhaven summary-key-reset` both call `summary.Service.ResetKey`, which
+writes a new key and emits the audit event `summary.key_renewed` without
+it, at every log level. The subcommand prints no key.
 
 ### Version and update check
 
@@ -951,6 +1027,8 @@ their own.
 | `notify/` | `Notifier` interface, the ntfy implementation and the `Service` that turns a synced dataset into expiry reminders and sync failure messages |
 | `notice/` | Notices of the UI: the same events as ntfy and the age of a build without a version number, worked out per request, filtered by `Visibility`, and the dismissed ids |
 | `calendar/` | Calendar feed (RFC 5545 writer with line folding and escaping), the key of the subscription link in `calendar.json`, and the `Service` behind the HTTP routes |
+| `summary/` | Key figures for dashboards (`GET /api/summary`, computed by `render.Summarize`), the dashboard key in `summary.json`, and the `Service` behind the HTTP routes |
+| `accesskey/` | A key in its own file in the data directory that opens one route without the sign-in (`calendar.json`, `summary.json`): created on first use, compared in constant time, renewed with an audit event |
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
 | `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
@@ -1124,6 +1202,7 @@ Everything lives in the `/data` volume:
 | `/data/notifications.json` | Which notifications were sent: reminder days per domain and expiry date, accounts whose sync failure was reported; written only with notifications on, can be deleted (reminders that are due then come once more) |
 | `/data/notices.json` | Which notices of the UI were dismissed: id and time (`schema_version`, `dismissed`); can be deleted, then every current notice shows again (see [Notices in the UI](#notices-in-the-ui)) |
 | `/data/calendar.json` | Key of the calendar subscription link (`schema_version`, `token`, `created_at`), created on first use with mode `0600`; deleting it creates a new key, and the old link stops working (see [Calendar feed](#calendar-feed)) |
+| `/data/summary.json` | Key for dashboards (`schema_version`, `token`, `created_at`), created on first use with mode `0600`; deleting it creates a new key, and the old one stops working (see [Summary for dashboards](#summary-for-dashboards)) |
 | `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
 | `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; `update-check.json`, the result of the last update and security check (release images only); can be deleted at any time |
 
@@ -1138,9 +1217,9 @@ The renderer writes these pages after every sync:
 |------|---------------|---------|
 | `overview.md` | home page (`.`) | One-sentence summary, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline, `// next to expire` with the next five domains; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), sync state per registrar, `// needs attention` (expired, due soon, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed, `// recent changes` (up to eight changes of the last 30 days, left out when there are none) |
 | `domains.md` | `?page=domains` | Table of all domains |
-| `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last. Below the list, `// calendar` with the subscription link (filled in by `calendar.js`) |
+| `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last. Below the list, `// calendar` with the subscription link (filled in by `keys.js`) |
 | `manual.md` | `?page=manual` | Every manual domain with its input, its RDAP data and the source of its expiry date |
-| `stats.md` | `?page=stats` | Summary, expiries per month, domains per registrar and top-level domain, renewal cost, lock and auto-renew, registration dates, per-domain table; see [Statistics](#statistics) |
+| `stats.md` | `?page=stats` | Summary, expiries per month, domains per registrar and top-level domain, renewal cost, lock and auto-renew, registration dates, per-domain table; see [Statistics](#statistics). At the end, `// dashboard widget` with the key for dashboards (filled in by `keys.js`, see [Summary for dashboards](#summary-for-dashboards)) |
 | `registrars.md` | `?page=registrars` | Registrar accounts and their sync state |
 | `account-<id>.md` | `?page=account-<id>` | Status, last error and domains of one account |
 | `domain-<name>.md` | `?page=domain-<name>` | Detail page of one domain (Punycode name); see [Detail pages and contacts](#detail-pages-and-contacts) |
@@ -1187,6 +1266,7 @@ what is known and states how many values are missing; nothing is estimated.
 | Lock and auto-renew | `locked`, `auto_renew` | Locked, unlocked (alarm colour) and unknown; auto-renew off is not a finding on its own |
 | Registered, by decade | `created` from the registrar (INWX), filled from RDAP where the registrar has none, or `registered` from RDAP for manual domains | IONOS and OVHcloud return no registration date; `.de` and `.eu` have no RDAP |
 | Per domain | all of the above | Registration date, age in full years, expiry, days left, renewal price now, when added and at the last renewal, oldest first, collapsed |
+| Dashboard widget | `summary.json` | The key for `GET /api/summary`, filled in by `keys.js`; also on a page without domains (see [Summary for dashboards](#summary-for-dashboards)) |
 
 The charts are HTML lists with inline SVG bars. Sizes are SVG attributes
 inside a `viewBox`; colours come from classes in `app.css`, so no chart
@@ -1214,9 +1294,12 @@ numbers under *Show as table*.
 | `GET /api/notices` | The notices this instance shows, not dismissed, with the UI texts: `{"notices": [...], "texts": {...}}`; see [Notices in the UI](#notices-in-the-ui) |
 | `POST /api/notices/dismiss` | Dismiss notices, `{"ids": [...]}`; answers with the remaining list |
 | `GET /calendar.ics` | Calendar feed (`text/calendar`); the key in `?token=` or the normal sign-in; see [Calendar feed](#calendar-feed) |
+| `GET /api/summary` | Key figures for dashboards as JSON; the dashboard key as `Authorization: Bearer` or the normal sign-in; see [Summary for dashboards](#summary-for-dashboards) |
+| `GET /api/summary/key` | The dashboard key, `{"key": "…"}`; creates it on first use |
+| `POST /api/summary/key/reset` | Replace the dashboard key; answers with the new one |
 | `GET /healthz` | Health check for the container runtime |
 
-Every route except `GET /healthz` and `GET /calendar.ics` (key or sign-in) requires authentication (HTTP Basic Auth
+Every route except `GET /healthz`, `GET /calendar.ics` and `GET /api/summary` (key or sign-in) requires authentication (HTTP Basic Auth
 over TLS terminated in front of the container). User name and password are
 compared in constant time as HMAC-SHA-256 values under a key that each
 process draws at start with `crypto/rand`; the values stay in memory and are
@@ -1237,8 +1320,8 @@ from, needs no state per address and does not depend on the list of
 proxies being right. Nothing is locked and
 there is no state beyond the waiting requests: the right credentials work at
 any time. Requests without credentials get their `401` at once and take no
-place; `/healthz` and the calendar feed with a valid key do not pass the
-guard at all. `serve` refuses a sign-in password shorter than
+place; `/healthz`, the calendar feed with a valid key and
+`/api/summary` with a bearer token do not pass the guard at all. `serve` refuses a sign-in password shorter than
 `config.Mode.MinPasswordLength` characters at start: twelve in `prod`, one
 in `dev`.
 
@@ -1629,13 +1712,14 @@ interface keeps the door open for it.
   methods on its allowlist (`account.login`, `account.unlock`,
   `account.logout`, `domain.list`, `domain.info`, `domain.getPrices`).
 - **Calendar link.** The calendar feed accepts a 256-bit key from the link instead of the sign-in, compared in constant time and never logged; it can be replaced at any time (see [Calendar feed](#calendar-feed)).
+- **Dashboard key.** `/api/summary` accepts a separate 256-bit key as a bearer token instead of the sign-in; it opens that route only, is compared in constant time, never logged and can be replaced at any time (see [Summary for dashboards](#summary-for-dashboards)).
 - **Sign-in.** A sign-in with wrong credentials gets its answer after a
   fixed 300 ms, at most eight wait at the same time for the whole instance,
   and above that a failed sign-in gets `429` at once; the right credentials
   always pass and nothing is locked (see [HTTP API](#http-api)). In `prod`
   the password has at least twelve characters, or `serve` does not start.
-  Failed sign-ins and rejected calendar keys are logged as one line per
-  minute. The app speaks plain HTTP and expects a reverse proxy with TLS in
+  Failed sign-ins and rejected calendar and dashboard keys are logged as
+  one line per minute. The app speaks plain HTTP and expects a reverse proxy with TLS in
   front; facing the internet directly is not a supported setup.
 - **Concurrent requests.** The server handles at most 32 requests at the
   same time; a further one gets `503` with `Retry-After` at once, and
@@ -1729,8 +1813,9 @@ and therefore in the log at the `prod` default too.
 | Busy | `WARN` | `request refused: too many requests at the same time`: `remote`, `limit`, `status`, `hint`; for a request above the limit of 32 at the same time, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
 | Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a failed sign-in that got `429` instead of waiting. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
+| Dashboard key | `WARN`, `ERROR` | `summary key rejected` (`remote`, `hint`) for a wrong bearer token on `/api/summary`, never the key, summarised per minute like failed sign-ins; `check summary key`, `summary key`, `renew summary key` and `build summary` at `ERROR` with `err`. A new key is an audit line `summary.key_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
-| Audit, changes | `INFO`, `WARN`, always written | `audit` with `audit=true`, `action`, `outcome`, `at`, `account` and the details: `account.add`, `account.update`, `account.remove`, `domain.add`, `domain.archive`, `domain.restore`, `calendar.link_renewed`. Success as `INFO`, failure as `WARN`, both past the level check like `starting` |
+| Audit, changes | `INFO`, `WARN`, always written | `audit` with `audit=true`, `action`, `outcome`, `at`, `account` and the details: `account.add`, `account.update`, `account.remove`, `domain.add`, `domain.archive`, `domain.restore`, `calendar.link_renewed`, `summary.key_renewed`. Success as `INFO`, failure as `WARN`, both past the level check like `starting` |
 | Audit, operation | `INFO`, `WARN` | The same line for `sync.run`, `sync.account`, `sync.manual` and `domain.lookup` (`audit.Event.Routine`); it follows the log level |
 | Registrar requests | `DEBUG` | Method or path, status and duration; INWX request parameters with secrets replaced |
 | Effective configuration | `DEBUG` | `effective config` and `effective account config` per account; each secret only as `set via <VAR>`, `set via <VAR>_FILE` or `not set (...)` (same order as `secret.Env`, the file is not read) |

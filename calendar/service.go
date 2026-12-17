@@ -38,16 +38,7 @@ func (s *Service) Token(context.Context) (string, error) { return s.Tokens.Token
 
 // ResetToken ersetzt das Token und hält das im Audit-Log fest, ohne Token.
 func (s *Service) ResetToken(ctx context.Context) (string, error) {
-	token, err := s.Tokens.Reset()
-	if s.Audit != nil {
-		ev := audit.Event{Time: s.now(), Action: AuditReset, Outcome: audit.OutcomeSuccess}
-		if err != nil {
-			ev.Outcome = audit.OutcomeFailure
-			ev.Detail = map[string]any{"error": err}
-		}
-		s.Audit.Emit(ctx, ev)
-	}
-	return token, err
+	return s.Tokens.ResetAudited(ctx, s.Audit, AuditReset)
 }
 
 // CheckToken prüft ein Token in konstanter Zeit.

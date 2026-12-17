@@ -1734,15 +1734,16 @@ td:has(br) {
   display: none;
 }
 
-/* Kalender-Abo auf der Fristen-Seite; Feld und Knöpfe setzt calendar.js ein */
-.dh-calendar-row {
+/* Felder mit Schlüssel: Kalender-Abo auf der Fristen-Seite, Schlüssel für
+   Dashboards auf der Statistik-Seite; Feld und Knöpfe setzt keys.js ein */
+.dh-keylink-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
 }
 
-.dh-calendar-url {
+.dh-keylink-value {
   flex: 1 1 20rem;
   min-width: 0;
   padding: 0.45rem 0.6rem;
@@ -1754,7 +1755,7 @@ td:has(br) {
   border-radius: var(--dh-radius-small);
 }
 
-.dh-calendar-button {
+.dh-keylink-button {
   padding: 0.45rem 1rem;
   font: inherit;
   font-weight: 600;
@@ -1766,22 +1767,22 @@ td:has(br) {
   text-decoration: none;
 }
 
-.dh-calendar-button:hover {
+.dh-keylink-button:hover {
   background: var(--dh-surface);
 }
 
-.dh-calendar-button:disabled {
+.dh-keylink-button:disabled {
   opacity: 0.6;
   cursor: progress;
 }
 
-.dh-calendar-status {
+.dh-keylink-status {
   margin: 0.5rem 0 0;
   color: var(--dh-text-muted);
   font-size: 0.9rem;
 }
 
-.dh-calendar-status:empty {
+.dh-keylink-status:empty {
   display: none;
 }
 

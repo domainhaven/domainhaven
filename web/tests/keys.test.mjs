@@ -1,4 +1,5 @@
-// Tests für den Link zum Kalender-Abo auf der Fristen-Seite (core.js)
+// Tests für die Felder mit Schlüssel (core.js): Link zum Kalender-Abo auf
+// der Fristen-Seite und Schlüssel für Dashboards auf der Statistik-Seite
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import core from '../assets/js/core.js';
@@ -53,5 +54,25 @@ describe('webcalUrl', () => {
 			[calendar.webcalUrl('https://dh.example.net/calendar.ics?token=x'), calendar.webcalUrl('http://localhost:8080/calendar.ics?token=x')],
 			['webcal://dh.example.net/calendar.ics?token=x', 'webcal://localhost:8080/calendar.ics?token=x'],
 		);
+	});
+});
+
+describe('summaryKey', () => {
+	test('returns the key from GET /api/summary/key', () => {
+		assert.equal(core.summary.summaryKey({ key: token }), token);
+	});
+
+	test('rejects anything but a base64url key', () => {
+		const bad = [
+			null,
+			{},
+			{ key: 1 },
+			{ key: '' },
+			{ key: 'a b' },
+			{ key: token + '=' },
+			{ key: '<img src=x>' },
+			{ key: 'x'.repeat(129) },
+		];
+		assert.deepEqual(bad.map(core.summary.summaryKey), bad.map(() => null));
 	});
 });

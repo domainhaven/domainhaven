@@ -61,6 +61,7 @@ type signInGuard struct {
 	failed  *eventLog
 	refused *eventLog
 	tokens  *eventLog
+	keys    *eventLog
 }
 
 func newSignInGuard(log *slog.Logger) *signInGuard {
@@ -71,6 +72,7 @@ func newSignInGuard(log *slog.Logger) *signInGuard {
 		failed:  newEventLog(log, "authentication failed"),
 		refused: newEventLog(log, "sign-in refused"),
 		tokens:  newEventLog(log, "calendar token rejected"),
+		keys:    newEventLog(log, "summary key rejected"),
 	}
 }
 

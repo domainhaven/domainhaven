@@ -1,24 +1,45 @@
-// Fristen-Seite: Link zum Kalender-Abo mit Knöpfen zum Kopieren, zum
-// Öffnen in der Kalender-App und für einen neuen Link. Die generierte Seite
-// enthält ein leeres Element mit data-dh-calendar (Texte aus
-// render/strings.go als JSON). Den Link holt das Skript über GET
-// /api/calendar, damit das Token nicht in den erzeugten Seiten steht; POST
-// /api/calendar/reset erzeugt einen neuen. Adressen prüft core.js; Texte
-// kommen nur über textContent und value in die Seite.
+// Felder mit Schlüssel und Knöpfen zum Kopieren und für einen neuen
+// Schlüssel: der Link zum Kalender-Abo auf der Fristen-Seite
+// (data-dh-calendar, mit Knopf zum Öffnen in der Kalender-App) und der
+// Schlüssel für Dashboards auf der Statistik-Seite (data-dh-summary-key).
+// Die generierten Seiten enthalten nur ein leeres Element mit den Texten aus
+// render/strings.go als JSON im Attribut. Den Wert holt das Skript über die
+// API, damit der Schlüssel nicht in den erzeugten Seiten steht; ein POST
+// erzeugt einen neuen. Antworten prüft core.js; Texte kommen nur über
+// textContent und value in die Seite.
 (function () {
 	'use strict';
 
 	var core = window.DomainHavenCore;
-	var calendarCore = core.calendar;
 
-	function request(method) {
-		var path = method === 'POST' ? 'api/calendar/reset' : 'api/calendar';
+	// Die Arten von Feldern: Attribut, API-Pfade, Wert aus der Antwort (null,
+	// wenn sie nicht die erwartete Form hat) und optional die Adresse für den
+	// Knopf zum Öffnen.
+	var KINDS = [
+		{
+			attr: 'data-dh-calendar',
+			get: 'api/calendar',
+			reset: 'api/calendar/reset',
+			value: function (data) {
+				return core.calendar.calendarUrl(data, location);
+			},
+			openUrl: core.calendar.webcalUrl,
+		},
+		{
+			attr: 'data-dh-summary-key',
+			get: 'api/summary/key',
+			reset: 'api/summary/key/reset',
+			value: core.summary.summaryKey,
+		},
+	];
+
+	function request(kind, method) {
 		var init = { method: method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
 		if (method === 'POST') {
 			init.headers['Content-Type'] = 'application/json';
 			init.body = '{}';
 		}
-		return fetch(core.apiUrl(path, location), init).then(function (response) {
+		return fetch(core.apiUrl(method === 'POST' ? kind.reset : kind.get, location), init).then(function (response) {
 			return response.json().catch(function () {
 				return {};
 			}).then(function (data) {
@@ -30,7 +51,7 @@
 	function button(label) {
 		var b = document.createElement('button');
 		b.type = 'button';
-		b.className = 'dh-calendar-button';
+		b.className = 'dh-keylink-button';
 		b.textContent = label;
 		return b;
 	}
@@ -54,38 +75,44 @@
 		return copySelection(input);
 	}
 
-	function setup(root) {
-		var texts = calendarCore.parseCalendarTexts(root.getAttribute('data-dh-calendar'));
+	function setup(root, kind) {
+		var texts = core.calendar.parseCalendarTexts(root.getAttribute(kind.attr));
 		var t = function (key, vars) {
 			return core.translate(texts, key, vars);
 		};
 
 		var row = document.createElement('div');
-		row.className = 'dh-calendar-row';
+		row.className = 'dh-keylink-row';
 		var input = document.createElement('input');
 		input.type = 'text';
 		input.readOnly = true;
-		input.className = 'dh-calendar-url';
+		input.className = 'dh-keylink-value';
 		input.setAttribute('aria-label', t('label'));
 		input.spellcheck = false;
+		input.autocomplete = 'off';
 		var copyButton = button(t('copy'));
-		var open = document.createElement('a');
-		open.className = 'dh-calendar-button';
-		open.textContent = t('open');
+		var open = null;
+		if (kind.openUrl) {
+			open = document.createElement('a');
+			open.className = 'dh-keylink-button';
+			open.textContent = t('open');
+		}
 		var resetButton = button(t('reset'));
 		var status = document.createElement('p');
-		status.className = 'dh-calendar-status';
+		status.className = 'dh-keylink-status';
 		status.setAttribute('role', 'status');
 		status.setAttribute('aria-live', 'polite');
 
 		function show(res) {
-			var url = res.ok ? calendarCore.calendarUrl(res.data, location) : null;
-			if (!url) {
+			var value = res.ok ? kind.value(res.data) : null;
+			if (!value) {
 				status.textContent = core.archive.archiveError(texts, res);
 				return false;
 			}
-			input.value = url;
-			open.href = calendarCore.webcalUrl(url);
+			input.value = value;
+			if (open) {
+				open.href = kind.openUrl(value);
+			}
 			row.hidden = false;
 			return true;
 		}
@@ -106,7 +133,7 @@
 			}
 			resetButton.disabled = true;
 			status.textContent = t('resetting');
-			request('POST').then(function (res) {
+			request(kind, 'POST').then(function (res) {
 				if (show(res)) {
 					status.textContent = t('resetDone');
 				}
@@ -119,7 +146,9 @@
 
 		row.appendChild(input);
 		row.appendChild(copyButton);
-		row.appendChild(open);
+		if (open) {
+			row.appendChild(open);
+		}
 		row.appendChild(resetButton);
 		row.hidden = true;
 		root.textContent = '';
@@ -127,7 +156,7 @@
 		root.appendChild(status);
 
 		status.textContent = t('loading');
-		request('GET').then(function (res) {
+		request(kind, 'GET').then(function (res) {
 			if (show(res)) {
 				status.textContent = '';
 			}
@@ -140,9 +169,11 @@
 		if (!event.detail || event.detail.region !== 'main') {
 			return;
 		}
-		var root = document.querySelector('main [data-dh-calendar]');
-		if (root) {
-			setup(root);
-		}
+		KINDS.forEach(function (kind) {
+			var root = document.querySelector('main [' + kind.attr + ']');
+			if (root) {
+				setup(root, kind);
+			}
+		});
 	});
 })();

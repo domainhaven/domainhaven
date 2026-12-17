@@ -45,6 +45,7 @@ import (
 	"github.com/domainhaven/domainhaven/render"
 	"github.com/domainhaven/domainhaven/secret"
 	"github.com/domainhaven/domainhaven/store"
+	"github.com/domainhaven/domainhaven/summary"
 	dhsync "github.com/domainhaven/domainhaven/sync"
 	"github.com/domainhaven/domainhaven/update"
 	"github.com/domainhaven/domainhaven/web"
@@ -86,6 +87,8 @@ Commands:
   notify-test  send a test notification to the configured ntfy topic and exit
   calendar-reset
                create a new calendar subscription link; the old link stops working
+  summary-key-reset
+               create a new key for dashboards (/api/summary); the old key stops working
   version      print version information
 `
 
@@ -166,6 +169,12 @@ func run(ctx context.Context, args []string, e env) int {
 			return 1
 		}
 		return 0
+	case summary.ResetCommand:
+		if err := summaryKeyReset(ctx, args[1:], e); err != nil {
+			fmt.Fprintln(e.stderr, "domainhaven "+summary.ResetCommand+":", err)
+			return 1
+		}
+		return 0
 	case "version":
 		b := e.buildInfo()
 		fmt.Fprintf(e.stdout, "domainhaven %s (commit %s, built %s)\n", b.Version, b.Commit, b.Date)
@@ -200,6 +209,7 @@ type app struct {
 	// notifier ist nil, solange Benachrichtigungen aus sind
 	notifier notify.Notifier
 	calendar *calendar.Service
+	summary  *summary.Service
 	http     *registrar.HTTP
 	now      func() time.Time
 }
@@ -305,6 +315,7 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 	return app{
 		calendar: &calendar.Service{Store: st, Tokens: calendar.NewTokens(dataDir, now), Days: reminderDays(cfg),
 			BaseURL: cfg.BaseURL, Audit: auditLog, Now: now},
+		summary:    &summary.Service{Store: st, Keys: summary.NewKeys(dataDir, now), Audit: auditLog, Now: now},
 		notifier:   notifier,
 		http:       httpClient,
 		now:        now,
@@ -398,6 +409,23 @@ func calendarReset(ctx context.Context, args []string, e env) error {
 	}
 	fmt.Fprintln(e.stdout, "new calendar link created; the old link stops working. "+
 		"Copy the new link from the calendar section of the by-expiry list (Deadlines) and subscribe again in your calendar apps.")
+	return nil
+}
+
+// summaryKeyReset erzeugt einen neuen Schlüssel für Dashboards, etwa wenn
+// der alte in falsche Hände geraten ist. Der Schlüssel steht nicht in der
+// Ausgabe: sie kann in Logs landen. Den neuen zeigt die Statistik-Seite;
+// ein laufender Server liest ihn beim nächsten Abruf.
+func summaryKeyReset(ctx context.Context, args []string, e env) error {
+	a, err := setup(summary.ResetCommand, args, e, nil)
+	if err != nil {
+		return err
+	}
+	if _, err := a.summary.ResetKey(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintln(e.stdout, "new summary key created; the old key stops working. "+
+		"Copy the new key from // dashboard widget on the stats page and put it into your dashboard.")
 	return nil
 }
 
@@ -703,6 +731,7 @@ func serve(ctx context.Context, args []string, e env) error {
 		Domains:  a.domains,
 		Archive:  a.archiver,
 		Calendar: a.calendar,
+		Summary:  a.summary,
 		Notices:  newNotices(a, build, checker),
 		Logger:   a.log,
 		// Unter anderen Namen als diesen, einer IP-Adresse oder localhost
