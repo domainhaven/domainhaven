@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/domainhaven/domainhaven/secret"
@@ -184,21 +185,47 @@ func TestNtfyDoesNotRetryAuthErrorsAndKeepsSecretsOutOfTheError(t *testing.T) {
 	}
 }
 
+// roundTripFunc macht aus einer Funktion einen http.RoundTripper.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func TestNtfyStopsWaitingWhenTheContextEnds(t *testing.T) {
-	// Arrange
-	stub := newNtfyStub(t, 503, 503)
-	n := stub.ntfy()
-	n.Backoff = time.Hour
-	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(20*time.Millisecond, cancel)
+	// In der synctest-Bubble läuft eine künstliche Uhr: der Abbruch kommt
+	// sicher, während Notify nach der ersten 503 wartet, und nicht schon
+	// während der Anfrage. Echtes Netz blockiert in der Bubble nicht
+	// dauerhaft, deshalb antwortet ein Transport ohne Server.
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange
+		requests := 0
+		n := &Ntfy{URL: "https://ntfy.example", Topic: "dh-test", Backoff: time.Hour,
+			Client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				requests++
+				return &http.Response{StatusCode: http.StatusServiceUnavailable, Status: "503 Service Unavailable",
+					Body: http.NoBody, Request: r}, nil
+			})}}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		errc := make(chan error, 1)
+		start := time.Now()
 
-	// Act
-	err := n.Notify(ctx, Message{Body: "b"})
+		// Act: Wait kehrt erst zurück, wenn Notify im Back-off blockiert
+		go func() { errc <- n.Notify(ctx, Message{Body: "b"}) }()
+		synctest.Wait()
+		cancel()
+		err := <-errc
 
-	// Assert
-	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrStatus) {
-		t.Fatalf("err = %v", err)
-	}
+		// Assert
+		if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrStatus) {
+			t.Fatalf("err = %v", err)
+		}
+		if waited := time.Since(start); waited != 0 {
+			t.Errorf("Notify returned after %v, want at once", waited)
+		}
+		if requests != 1 {
+			t.Errorf("requests = %d, want 1", requests)
+		}
+	})
 }
 
 func TestNtfyRetriesNetworkErrors(t *testing.T) {
