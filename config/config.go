@@ -401,6 +401,34 @@ func (c Config) TrustedProxiesForEveryAddress() []netip.Prefix {
 	return all
 }
 
+// Kürzeste Präfixlänge, die TrustedProxiesTooWide noch als Netz von Proxys
+// gelten lässt. Ein Docker-Netz ist meist /16 bis /24 (IPv6 /64 und länger);
+// kürzere Netze umfassen Teile des Internets.
+const (
+	minTrustedProxyBits4 = 8
+	minTrustedProxyBits6 = 32
+)
+
+// TrustedProxiesTooWide sind die Einträge von TrustedProxies, die sehr
+// große Netze umfassen: IPv4 kürzer als /8, IPv6 kürzer als /32, ohne die
+// Einträge für alle Adressen (TrustedProxiesForEveryAddress). Jedes Gerät
+// darin kann die Adresse, die das Log für es nennt, selbst wählen. Auch
+// eine Liste, die alle Adressen in Teilen abdeckt (0.0.0.0/1,128.0.0.0/1),
+// fällt so auf.
+func (c Config) TrustedProxiesTooWide() []netip.Prefix {
+	var wide []netip.Prefix
+	for _, p := range c.TrustedProxies {
+		limit := minTrustedProxyBits6
+		if p.Addr().Is4() {
+			limit = minTrustedProxyBits4
+		}
+		if p.Bits() > 0 && p.Bits() < limit {
+			wide = append(wide, p)
+		}
+	}
+	return wide
+}
+
 // HostNames sind die Hostnamen, unter denen der Server Anfragen annimmt,
 // zusätzlich zu IP-Adressen und localhost: der Host der BaseURL und die
 // Namen aus DOMAINHAVEN_ALLOWED_HOSTS.

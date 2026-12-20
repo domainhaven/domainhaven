@@ -233,9 +233,10 @@ a request under a [host name](#host-names) that is not allowed, a request
 refused because [too many came at the same time](#concurrent-requests),
 `DOMAINHAVEN_AUTH=none`, incomplete credentials, a variable whose name
 DomainHaven does not know, [trusted proxies](#client-address-behind-a-reverse-proxy)
-that include every address and a build without a version number that has
-grown old. With notifications on, the line `notifications on` with the
-ntfy server is written at every log level as well.
+that include every address or very large networks, and a build without a
+version number that has grown old. With notifications on, the line
+`notifications on` with the ntfy server is written at every log level as
+well.
 
 **Changes are always logged.** Every change made through the UI or the API
 writes one line with `audit=true`, at every log level, also `warn` and
@@ -542,11 +543,18 @@ is read, not `Forwarded`.
 To find the address to list, leave the variable empty, set
 `DOMAINHAVEN_LOG_LEVEL=info`, open the UI through the proxy and look at
 `remote` in the `http request` lines: that is your proxy as DomainHaven
-sees it. A proxy that reaches the container through a port published on the
-host usually appears with the gateway address of the Docker network. In a
-Docker network, list the network rather than a single container address,
-which can change when a container is recreated;
-`docker network inspect <network>` shows the subnet.
+sees it. List that address, or a network that holds only your proxies and
+DomainHaven. A container address can change when the container is
+recreated, so in Docker give the proxy and DomainHaven a network of their
+own and list it; `docker network inspect <network>` shows the subnet.
+
+Every address in the list can choose the client the log shows. That covers
+every container in a listed network, not only the proxy. A proxy that
+reaches the container through a port published on the host usually appears
+with the gateway address of the Docker network; with the gateway in the
+list, every program on the host that uses the published port counts as a
+proxy as well. So keep other containers out of the listed network, and list
+the gateway only when the proxy runs on the host.
 
 With two proxies in a row, for example TLS on the host in front of a proxy
 in the Docker network, list both, or a network that holds both. DomainHaven
@@ -561,8 +569,10 @@ those in `trusted_proxies`, and nginx with
 
 List only your own proxies. `0.0.0.0/0` or `::/0` trusts every address, so
 any client could choose the address the log shows for it; `serve` warns
-about that at every start. The address appears in the log only: the delay
-for wrong credentials and the limit of
+about that at every start. It also warns about very large networks, IPv4
+wider than `/8` and IPv6 wider than `/32`, which covers a list that holds
+every address in parts, such as `0.0.0.0/1,128.0.0.0/1`. The address
+appears in the log only: the delay for wrong credentials and the limit of
 [concurrent requests](#concurrent-requests) count for the whole instance
 either way (see [Authentication](#authentication)).
 `DOMAINHAVEN_TRUSTED_PROXIES` is read from the environment only. An entry

@@ -1451,7 +1451,15 @@ error at start that names the entry; all invalid entries are reported
 together. An entry that covers every address of a family (`0.0.0.0/0`,
 `::/0`, also `::ffff:0:0/96`) lets any client choose its address in the
 log; `serve` accepts it and logs a warning at every start
-(`config.Config.TrustedProxiesForEveryAddress`).
+(`config.Config.TrustedProxiesForEveryAddress`). A second warning names
+very large networks, IPv4 shorter than `/8` and IPv6 shorter than `/32`
+(`config.Config.TrustedProxiesTooWide`): every device in them can choose
+its address in the log, and a list that covers every address in parts
+(`0.0.0.0/1,128.0.0.0/1`) shows up there. Every listed address counts as a
+proxy, including other containers in a listed Docker network and, through
+the gateway, programs on the host that use a published port; the README
+therefore recommends the proxy's address or a network of its own for the
+proxy and DomainHaven.
 
 `DOMAINHAVEN_AUTH=none` replaces Basic Auth with `httpapi.NoAuth`, which lets
 every request through. It is meant for local development with the port on
@@ -1558,7 +1566,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
 | `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications. Its host is one of the names the server answers under (see [HTTP API](#http-api)) |
 | – | `DOMAINHAVEN_ALLOWED_HOSTS` | none; more host names the server answers under, comma-separated, without scheme, port or path. Environment only; an invalid entry is an error at start |
-| – | `DOMAINHAVEN_TRUSTED_PROXIES` | none; IP addresses and CIDR networks of the reverse proxies whose `X-Forwarded-For` names the client in the log, comma-separated (see [HTTP API](#http-api)). Environment only; an invalid entry is an error at start, an entry for every address a warning |
+| – | `DOMAINHAVEN_TRUSTED_PROXIES` | none; IP addresses and CIDR networks of the reverse proxies whose `X-Forwarded-For` names the client in the log, comma-separated (see [HTTP API](#http-api)). Environment only; an invalid entry is an error at start, an entry for every address or a very large network a warning |
 | `ntfy_topic` | `DOMAINHAVEN_NTFY_TOPIC` | none; notifications are off without it |
 | `ntfy_url` | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh`; HTTPS only, `http://` also with `DOMAINHAVEN_ENV=dev` |
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
@@ -1866,7 +1874,7 @@ format the banner is left out, so every line stays one JSON object. `sync`,
 `notifications on` is written the same way, so the log names the ntfy
 server at every level. The warnings of the start (an unknown variable, a
 short topic on the public server, an old build, sign-in off, trusted
-proxies for every address) are `WARN`
+proxies for every address or very large networks) are `WARN`
 and therefore in the log at the `prod` default too.
 
 | Event | Level | Message and fields |
@@ -1876,6 +1884,7 @@ and therefore in the log at the `prod` default too.
 | Unknown variables | `WARN` | `unknown variable; it has no effect, check the name`: `variable`, `similar` (the nearest known setting), `known`; one line per set variable with the prefix `DOMAINHAVEN_` that nothing reads, names only, never the value (see [Detected accounts](#detected-accounts)) |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
 | Trusted proxies | `WARN` | `trusted proxies include every address: any client can choose the address the log shows for it with X-Forwarded-For`: `entries`, `env`, `fix`; at every start while `DOMAINHAVEN_TRUSTED_PROXIES` holds `0.0.0.0/0` or `::/0` |
+| Trusted proxies | `WARN` | `trusted proxies include very large networks: every device in them can choose the address the log shows for it with X-Forwarded-For`: `entries`, `env`, `fix`; at every start while `DOMAINHAVEN_TRUSTED_PROXIES` holds an IPv4 network wider than `/8` or an IPv6 network wider than `/32` (other than `/0`) |
 | Update check | `INFO` | `update check on; asks api.github.com once a day`: `mode`, `version`, `urls` (every address the check contacts), `env`; or `update check off; no connection to api.github.com` (default), or `update check skipped` for edge and dev builds; once at start (see [Version and update check](#version-and-update-check)) |
 | Old build | `WARN` | `this build has no version number and is old; it does not check for updates or security notices`: `version`, `commit_date`, `age_days`, `fix`; once, at start or when a running `edge` or `dev` build gets older than 30 days (see [Version and update check](#version-and-update-check)) |
 | Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |

@@ -31,8 +31,31 @@ func TestServeLogsTheClientBehindATrustedProxy(t *testing.T) {
 	if !strings.Contains(logs, "trusted_proxies=127.0.0.1/32,2001:db8::/32") {
 		t.Errorf("effective config lacks the trusted proxies:\n%s", logs)
 	}
-	if strings.Contains(logs, "trusted proxies include every address") {
-		t.Errorf("warning without an entry for every address:\n%s", logs)
+	if strings.Contains(logs, "trusted proxies include") {
+		t.Errorf("warning for a list of proxies only:\n%s", logs)
+	}
+}
+
+func TestServeWarnsWhenTrustedProxiesIncludeVeryLargeNetworks(t *testing.T) {
+	// Arrange: zwei Hälften decken alle IPv4-Adressen ab, ohne /0 zu sein;
+	// die Warnung steht auch auf dem Default warn im Log
+	vars := map[string]string{
+		"DOMAINHAVEN_DATA_DIR": previewDir(t), "DOMAINHAVEN_AUTH": "none", "DOMAINHAVEN_LOG_LEVEL": "",
+		"DOMAINHAVEN_TRUSTED_PROXIES": "172.18.0.0/16, 0.0.0.0/1, 128.0.0.0/1",
+	}
+
+	// Act
+	_, stop, stderr := startServeWithEnv(t, vars, newOfflineInternet(t), "-no-sync")
+	stop()
+
+	// Assert
+	logs := stderr.String()
+	if !strings.Contains(logs, "level=WARN msg=\"trusted proxies include very large networks") ||
+		!strings.Contains(logs, "entries=0.0.0.0/1,128.0.0.0/1 ") {
+		t.Fatalf("no warning naming the large networks:\n%s", logs)
+	}
+	if strings.Contains(logs, "172.18.0.0/16 env=") || strings.Contains(logs, "include every address") {
+		t.Errorf("warning names the wrong entries:\n%s", logs)
 	}
 }
 
