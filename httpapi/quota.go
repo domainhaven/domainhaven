@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/domainhaven/domainhaven/logsafe"
 )
 
 const (
@@ -116,7 +118,7 @@ func (c *costGuards) limitLookups(next http.Handler) http.Handler {
 		wait, ok := c.lookups.take()
 		if !ok {
 			secs := retrySeconds(wait)
-			c.lookupLog.add(clientArgs(r, "path", r.URL.Path, "status", http.StatusTooManyRequests, "retry_after_s", secs,
+			c.lookupLog.add(clientArgs(r, "path", logsafe.String(r.URL.Path), "status", http.StatusTooManyRequests, "retry_after_s", secs,
 				"hint", fmt.Sprintf("look-ups and new manual domains ask RDAP; %d go through at once, then one every %s", LookupBurst, LookupRefill))...)
 			w.Header().Set("Retry-After", strconv.Itoa(secs))
 			writeJSON(w, http.StatusTooManyRequests, errorBody{Error: fmt.Sprintf("Too many look-ups in a short time. Try again in %d seconds.", secs)})
