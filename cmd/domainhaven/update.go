@@ -33,7 +33,7 @@ func newUpdateChecker(a app, build update.Build, apiURL string) *update.Checker 
 		Current: current,
 		// Nur Name und Version des Programms, nichts über die Instanz
 		UserAgent: "domainhaven/" + current.String() + " (+" + update.Repository + ")",
-		Client:    a.http.Client(append([]string{update.APIHost}, update.AssetHosts...)...),
+		Client:    a.http.Client(update.APIHost),
 		URL:       apiURL,
 		// Derselbe Schalter: Advisories und Fund-Datei kommen vom selben Host
 		SecurityCheck: true,

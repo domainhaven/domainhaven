@@ -958,20 +958,22 @@ behind the same `DOMAINHAVEN_UPDATE_CHECK` switch), each check also runs
   from the ID, never taken from the answer.
 - `vulnerabilities.json` (schema in
   [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)) of the
-  running version: its asset ID comes from `releases/latest` when the running
-  version is the latest, otherwise from `GET /releases/tags/v<version>` with
-  its own `ETag`. The file is downloaded through
-  `GET /releases/assets/<id>` with `Accept: application/octet-stream`; GitHub
-  redirects to `release-assets.githubusercontent.com`, so the HTTP client
-  of the check allows that host and `objects.githubusercontent.com` besides
-  `api.github.com`. It is downloaded again only when the asset ID changes
-  (the weekly re-scan uploads a new asset only when findings changed).
+  running version, from the branch `vulnerability-reports`
+  (`update.ReportBranch`) and not from the release, because releases are
+  immutable and the file is renewed weekly. It comes through
+  `GET /contents/v<version>/vulnerabilities.json?ref=vulnerability-reports`
+  with `Accept: application/vnd.github.raw+json`: `api.github.com` answers
+  with the file itself, without a redirect, so `api.github.com` is the only
+  host the HTTP client of the check allows. The request repeats the `ETag`
+  of the last answer and costs nothing while the file is unchanged (the
+  weekly re-scan commits a new file only when findings changed); `404`
+  means no file and no findings.
 - the file of the newest release, when it is newer: a finding of the running
   version that is missing there counts as fixed in that release.
 - the state lives in the `security` object of `update-check.json`, tagged
-  with the version it belongs to. After an upgrade it starts afresh, and the
-  `ETag` of `releases/latest` is dropped once so that the asset IDs come
-  again.
+  with the version it belongs to. After an upgrade it starts afresh. The
+  `ETag` of the newest release's file is used only for the version it
+  belongs to.
 - `Checker.Security()` returns the advisories and a summary (count, critical,
   high, fixed in); `LOW` findings are not counted. The UI does not use it.
 - a failed request keeps the last known state and is logged at `WARN`; the
@@ -2041,14 +2043,18 @@ labels work is described in [Releases](releases.md). The workflow:
    the milestone named like the tag, GitHub's generated notes grouped by the
    labels in [`.github/release.yml`](../.github/release.yml), and the
    collapsed commit list since the previous tag. A job with read access
-   writes the notes; a second job takes them as an artifact, creates the
-   release and then closes the milestone, except for pre-releases. If the
-   release exists already, that second job does nothing;
-8. scans the published image and attaches `vulnerabilities.json` to the
-   release (see
+   writes the notes; a second job takes them as an artifact and creates the
+   release as a draft. If the release exists already, that second job does
+   nothing;
+8. scans the published image and commits `vulnerabilities.json` to the
+   branch `vulnerability-reports` as `v<version>/vulnerabilities.json` (see
    [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)), again
    in two jobs: one with read access scans and writes the file, the other
-   only uploads it.
+   only stores it through the contents API;
+9. publishes the draft and closes the milestone, except for pre-releases.
+   Releases are immutable, so everything that belongs to a release is in
+   place before it is published, and instances see it only once its
+   `vulnerabilities.json` exists.
 
 A run that fails after the image was pushed is continued with *Re-run
 failed jobs*, which does not repeat the check of step 1.
@@ -2117,11 +2123,12 @@ binary it works out its own age and reports it from 30 days on (see
   cosign identity stays the workflow file and ref (the certificate's
   subject alternative name); the environment name is only recorded in the
   certificate's *Deployment Environment* extension.
-- Only three jobs may change releases, and they are kept small: the release
-  job of the release workflow (`contents: write`, and `issues: write` to
-  close the milestone) and the two jobs that upload `vulnerabilities.json`,
-  in the release workflow and in the weekly security workflow
-  (`contents: write`). They run no checkout and no tool; what they publish
+- Only four jobs may change releases or repository contents, and they are
+  kept small: the jobs of the release workflow that create the draft and
+  publish it (`contents: write`, and `issues: write` to close the
+  milestone) and the two jobs that store `vulnerabilities.json` in the
+  branch `vulnerability-reports`, in the release workflow and in the weekly
+  security workflow (`contents: write`). They run no checkout and no tool; what they publish
   reaches them as an artifact from a job with read access only.
 - The scanners run in jobs with read access. Trivy gets the image as a file
   (`docker save`, then `trivy image --input`) and never the Docker socket.

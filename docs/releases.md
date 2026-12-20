@@ -7,8 +7,9 @@ number.
 ```
 merged pull requests ──► milestone v0.1.0 ──► git tag v0.1.0 ──► release.yml:
                                                                   image 0.1.0, 0.1, latest
-                                                                  GitHub release, milestone closed
-                                                                  vulnerabilities.json at the release
+                                                                  draft release
+                                                                  v0.1.0/vulnerabilities.json in the branch vulnerability-reports
+                                                                  release published, milestone closed
 
 push to main with code changes ──► ci.yml: image edge
 ```
@@ -110,8 +111,10 @@ The *Release* workflow assembles the notes from four parts:
    ```
 
 5. The [*Release* workflow](../.github/workflows/release.yml) runs the
-   checks, publishes and signs the image, creates the GitHub release,
-   closes the milestone and attaches `vulnerabilities.json`.
+   checks, publishes and signs the image, creates the GitHub release as a
+   draft, stores `vulnerabilities.json` in the branch
+   [`vulnerability-reports`](#known-vulnerabilities-vulnerabilitiesjson),
+   then publishes the release and closes the milestone.
 
 A tag without a matching milestone still gets a release, with a warning and
 without milestone items. A lightweight tag (without `-a` or `-s`) gives a
@@ -124,6 +127,24 @@ time therefore publishes nothing. If a run fails after the image was
 pushed, continue it with *Re-run failed jobs*: that repeats only what
 failed and what depends on it. *Re-run all jobs* would stop at the first
 check, because the image exists by then.
+
+Releases are immutable (GitHub's *immutable releases*): once a release is
+published, its tag and assets stay as they are, and GitHub records a
+release attestation; title and notes can still be edited. The workflow
+therefore keeps the release a draft until everything that belongs to it is
+in place, and keeps `vulnerabilities.json`, which changes after the
+release, in a branch of its own. Instances see a new release only once its
+`vulnerabilities.json` is there. Check a release and a downloaded asset
+with the GitHub CLI:
+
+```sh
+gh release verify v0.1.0 -R domainhaven/domainhaven
+gh release verify-asset v0.1.0 ./file -R domainhaven/domainhaven
+```
+
+A published release that is deleted takes its version number with it: the
+tag can then be deleted, but not set again. A failed pre-release
+(`v0.1.0-rc.1`) is followed by the next one (`v0.1.0-rc.2`).
 
 ## Image tags
 
@@ -181,25 +202,38 @@ cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
 
 ## Known vulnerabilities (vulnerabilities.json)
 
-Every release carries an asset `vulnerabilities.json`: the known
-vulnerabilities in its image, so that a running instance can report them
-through ntfy (see [Version and updates](../README.md#version-and-updates)).
-It is for transparency; the Trivy gate above still decides whether an image
-is published.
+Every release has a file `vulnerabilities.json`: the known vulnerabilities
+in its image, so that a running instance can report them through ntfy (see
+[Version and updates](../README.md#version-and-updates)). It is for
+transparency; the Trivy gate above still decides whether an image is
+published.
+
+The files live in the branch
+[`vulnerability-reports`](https://github.com/domainhaven/domainhaven/tree/vulnerability-reports),
+one per release at `vX.Y.Z/vulnerabilities.json`, not at the release: the
+file is renewed every week, and a published release stays unchanged. The
+branch shares no history with `main` and holds nothing else; every change
+is a commit, signed by GitHub, so its history shows when the findings of a
+version changed.
 
 - **Release:** the job *Scan the released image* of
   [`release.yml`](../.github/workflows/release.yml) pulls the published image
-  by digest, scans it and writes the file. Once the GitHub release exists,
-  the job *Attach vulnerabilities.json* uploads it.
+  by digest, scans it and writes the file. The job *Store
+  vulnerabilities.json* commits it to the branch; only then does *Publish
+  release* publish the draft.
 - **Weekly:** the job *Re-scan released images* of
   [`security.yml`](../.github/workflows/security.yml) scans the images of the
   last three releases (pre-releases excluded) again with a fresh vulnerability
-  database. Only when the findings changed does the job *Replace
-  vulnerabilities.json at the releases* upload the new file, so new CVEs
-  reach instances without a new release or a code change.
+  database. Only when the findings changed does the job *Store the new
+  vulnerabilities.json* commit the new file, so new CVEs reach instances
+  without a new release or a code change.
 - **Two jobs each:** the scanning job can only read and hands the file over
-  as an artifact; the uploading job may write to releases and does nothing
-  else.
+  as an artifact; the storing job may write to the repository contents,
+  has no checkout and does nothing but the commit through the GitHub API.
+- **Instances** read the file of their own version, and that of the newest
+  release, through the GitHub API (`/contents/vX.Y.Z/vulnerabilities.json`
+  of the branch), with the `ETag` of the last answer. A version without a
+  file shows no notice.
 - **Scanners:** Trivy on the whole image (base image packages and the Go
   binary, every severity, with or without a fix) and govulncheck on the
   binary taken from the image (only code that the binary calls). A

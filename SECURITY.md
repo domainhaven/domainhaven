@@ -35,7 +35,11 @@ image and the `Dockerfile`, and an audit of the workflows (actionlint,
 zizmor). The scans repeat weekly, and no image is published with a fixable
 critical or high vulnerability. Details: [Checks](docs/checks.md).
 
-Every release carries `vulnerabilities.json`, the list of known
-vulnerabilities in its image, renewed weekly. A running release checks
+Every release has a `vulnerabilities.json`, the list of known
+vulnerabilities in its image, renewed weekly and kept in the branch
+[`vulnerability-reports`](https://github.com/domainhaven/domainhaven/tree/vulnerability-reports).
+Releases are immutable: once published, their tag and assets do not change,
+and `gh release verify` checks them (see
+[Releases](docs/releases.md#releasing-a-version)). A running release checks
 published advisories and that list daily and reports what affects it
 through ntfy (see [Version and updates](README.md#version-and-updates)).

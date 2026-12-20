@@ -8,18 +8,24 @@ name: Release
 #      Image und Dockerfile (scripts/check.sh image);
 #   3. Image X.Y.Z, X.Y und latest (latest und X.Y nicht für Vorabversionen
 #      wie v0.1.0-rc.1), mit SBOM, Provenance und cosign-Signatur;
-#   4. GitHub-Release mit Notizen aus Tag-Nachricht, Meilenstein, generierten
-#      Notizen (.github/release.yml) und Commit-Liste; danach wird der
-#      Meilenstein geschlossen (nicht bei Vorabversionen);
-#   5. vulnerabilities.json am Release: Funde von Trivy (Image samt Basis und
+#   4. GitHub-Release als Entwurf mit Notizen aus Tag-Nachricht, Meilenstein,
+#      generierten Notizen (.github/release.yml) und Commit-Liste;
+#   5. vulnerabilities.json im Branch vulnerability-reports unter
+#      vX.Y.Z/vulnerabilities.json: Funde von Trivy (Image samt Basis und
 #      Go-Binary) und govulncheck im veröffentlichten Image; security.yml
-#      erneuert die Datei wöchentlich (docs/releases.md).
+#      erneuert die Datei wöchentlich (docs/releases.md);
+#   6. erst dann wird der Entwurf veröffentlicht und der Meilenstein
+#      geschlossen (nicht bei Vorabversionen). Releases sind unveränderlich
+#      ("Immutable releases"): nach dem Veröffentlichen bleiben Tag und
+#      Assets, wie sie sind; deshalb liegt die Fund-Datei nicht am Release.
+#      Instanzen sehen das Release erst, wenn ihre Fund-Datei schon da ist.
 #
 # Rechte: Jobs, die Prüfwerkzeuge starten oder Dateien zusammenstellen (scan,
-# notes, report), dürfen nur lesen. Schreiben dürfen nur drei Jobs: image
-# (Registry, Signatur), release (Release, Meilenstein) und vulnerabilities
-# (Anhang am Release). Die beiden letzten sind klein und bekommen, was sie
-# veröffentlichen, als Artefakt aus einem lesenden Job.
+# notes, report), dürfen nur lesen. Schreiben dürfen nur vier Jobs: image
+# (Registry, Signatur), release (Entwurf), vulnerabilities (Datei im Branch)
+# und publish (Veröffentlichen, Meilenstein). Die drei letzten sind klein,
+# haben keinen Checkout und bekommen, was sie veröffentlichen, als Artefakt
+# aus einem lesenden Job.
 on:
   push:
     tags: ["v*"]
@@ -324,20 +330,19 @@ jobs:
           retention-days: 7
 
   # Klein gehalten, weil der Job schreiben darf: kein Checkout, nur gh mit den
-  # Notizen aus dem Job notes
+  # Notizen aus dem Job notes. Das Release bleibt ein Entwurf, bis der Job
+  # publish es veröffentlicht.
   release:
-    name: GitHub release
+    name: GitHub release (draft)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [image, notes]
     permissions:
-      contents: write # Release anlegen
-      issues: write # Meilenstein schließen
+      contents: write # Release als Entwurf anlegen
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
-      MILESTONE: ${{ needs.notes.outputs.milestone }}
     steps:
       - name: Skip if the release exists
         id: exists
@@ -352,7 +357,7 @@ jobs:
         with:
           name: release-notes
 
-      - name: Create release
+      - name: Create draft
         if: steps.exists.outputs.skip != 'true'
         run: |
           pre=""
@@ -360,7 +365,7 @@ jobs:
 
           # --generate-notes hängt die Pull Requests nach Labels und den
           # Full-Changelog-Link an
-          gh release create "$TAG" --verify-tag --title "DomainHaven $TAG" \
+          gh release create "$TAG" --draft --verify-tag --title "DomainHaven $TAG" \
             --notes-file notes.md --generate-notes $pre
 
           # Commit-Liste hinter den generierten Teil
@@ -368,16 +373,6 @@ jobs:
           cat commits.md >> body.md
           gh release edit "$TAG" --notes-file body.md
           cat body.md
-
-      - name: Close milestone
-        if: steps.exists.outputs.skip != 'true' && needs.notes.outputs.milestone != '' && !contains(github.ref_name, '-')
-        run: |
-          open=$(gh api "repos/$GH_REPO/milestones/$MILESTONE" --jq .open_issues)
-          if [ "$open" -gt 0 ]; then
-            echo "::warning::Milestone $TAG still has $open open item(s); move them to the next milestone."
-          fi
-          gh api -X PATCH "repos/$GH_REPO/milestones/$MILESTONE" -f state=closed >/dev/null
-          echo "Closed milestone $TAG."
 
   # Scannt das veröffentlichte Image und schreibt vulnerabilities.json. Der
   # Job darf nur lesen und meldet sich nicht an: das Image ist öffentlich.
@@ -404,23 +399,71 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Klein gehalten, weil der Job schreiben darf: lädt nur die Datei aus dem
-  # Job report hoch
+  # Klein gehalten, weil der Job schreiben darf: kein Checkout, schreibt nur
+  # die Datei aus dem Job report über die contents-API in den Branch
+  # vulnerability-reports (ein Commit, von GitHub signiert)
   vulnerabilities:
-    name: Attach vulnerabilities.json
+    name: Store vulnerabilities.json
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Erst wenn das Release existiert, gibt es etwas zum Anhängen
-    needs: [report, release]
+    needs: report
     permissions:
-      contents: write # Asset am Release hochladen
+      contents: write # Datei im Branch vulnerability-reports
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
+      BRANCH: vulnerability-reports
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: vulnerabilities
-      - name: Upload
-        run: gh release upload "$TAG" vulnerabilities.json --clobber
+      - name: Commit to the report branch
+        run: |
+          path="$TAG/vulnerabilities.json"
+          args=(-X PUT "repos/$GH_REPO/contents/$path" -f branch="$BRANCH"
+            -f message="chore(reports): vulnerabilities.json for $TAG"
+            -f content="$(base64 -w0 vulnerabilities.json)")
+          # Bei einem wiederholten Lauf gibt es die Datei schon
+          if sha=$(gh api "repos/$GH_REPO/contents/$path?ref=$BRANCH" --jq .sha 2>/dev/null); then
+            args+=(-f sha="$sha")
+          fi
+          commit=$(gh api "${args[@]}" --jq .commit.sha)
+          echo "$path stored in $BRANCH ($commit)."
+
+  # Veröffentlicht den Entwurf erst, wenn die Fund-Datei im Branch liegt.
+  # Danach sind Tag und Assets unveränderlich; Titel und Notizen nicht.
+  publish:
+    name: Publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [release, vulnerabilities, notes]
+    permissions:
+      contents: write # Entwurf veröffentlichen
+      issues: write # Meilenstein schließen
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      MILESTONE: ${{ needs.notes.outputs.milestone }}
+    steps:
+      - name: Publish
+        run: |
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          if [ "$draft" != true ]; then
+            echo "Release $TAG is published already."
+            exit 0
+          fi
+          gh release edit "$TAG" --draft=false
+          echo "Published release $TAG."
+
+      - name: Close milestone
+        # Auch bei einem wiederholten Lauf; ein geschlossener bleibt geschlossen
+        if: needs.notes.outputs.milestone != '' && !contains(github.ref_name, '-')
+        run: |
+          open=$(gh api "repos/$GH_REPO/milestones/$MILESTONE" --jq .open_issues)
+          if [ "$open" -gt 0 ]; then
+            echo "::warning::Milestone $TAG still has $open open item(s); move them to the next milestone."
+          fi
+          gh api -X PATCH "repos/$GH_REPO/milestones/$MILESTONE" -f state=closed >/dev/null
+          echo "Closed milestone $TAG."

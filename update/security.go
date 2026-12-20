@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/domainhaven/domainhaven/logsafe"
@@ -25,10 +24,27 @@ const (
 	advisoriesPath = repoAPI + "/security-advisories?state=published&per_page=100"
 )
 
-// AssetHosts sind die Hosts, auf die GitHub den Download eines Release-
-// Assets weiterleitet. Der HTTP-Client der Abfrage erlaubt nur sie und
-// APIHost.
-var AssetHosts = []string{"release-assets.githubusercontent.com", "objects.githubusercontent.com"}
+// ReportBranch ist der Branch des Repositorys mit den Fund-Dateien, je
+// Version eine unter vX.Y.Z/vulnerabilities.json. Die Releases selbst
+// bleiben nach dem Veröffentlichen unverändert; die Datei wird wöchentlich
+// erneuert und liegt deshalb hier (docs/releases.md).
+const ReportBranch = "vulnerability-reports"
+
+// reportPath ist der Pfad von ReportAsset einer geprüften Version ohne "v"
+// im ReportBranch.
+func reportPath(version string) string {
+	return "v" + version + "/" + ReportAsset
+}
+
+// reportAPIPath ist die Abfrage von ReportAsset über die contents-API.
+func reportAPIPath(version string) string {
+	return repoAPI + "/contents/" + reportPath(version) + "?ref=" + ReportBranch
+}
+
+// ReportURL zeigt auf ReportAsset einer Version auf GitHub.
+func ReportURL(version string) string {
+	return Repository + "/blob/" + ReportBranch + "/" + reportPath(version)
+}
 
 // Advisories sind groß (mit Beschreibung); ihre Antwort darf größer sein.
 const maxAdvisoriesBody = 8 << 20
@@ -64,7 +80,7 @@ type AdvisoryNotice struct {
 // VulnSummary fasst die Funde aus ReportAsset der laufenden Version zusammen.
 type VulnSummary struct {
 	Count, Critical, High int
-	// ReportURL ist das Release der laufenden Version mit der Datei
+	// ReportURL zeigt auf ReportAsset der laufenden Version
 	ReportURL string
 	// Fixed ist die Zahl der Funde, die im neuesten Release nicht mehr
 	// vorkommen; FixedIn ist dann dessen Version
@@ -89,37 +105,20 @@ type securityState struct {
 	For            string     `json:"for"`
 	AdvisoriesETag string     `json:"advisories_etag,omitempty"`
 	Advisories     []Advisory `json:"advisories,omitempty"`
-	// ReleaseETag gilt für das Release der laufenden Version
-	ReleaseETag string `json:"release_etag,omitempty"`
-	// CurrentAsset und LatestAsset sind die IDs der zuletzt gelesenen
-	// ReportAsset; null heißt keine
-	CurrentAsset int64 `json:"current_asset,omitempty"`
-	// Current sind die Funde der laufenden Version
-	Current     []Finding `json:"current,omitempty"`
-	LatestAsset int64     `json:"latest_asset,omitempty"`
+	// CurrentETag gilt für ReportAsset der laufenden Version
+	CurrentETag string `json:"current_etag,omitempty"`
+	// Current sind die Funde der laufenden Version; nil ohne Datei
+	Current []Finding `json:"current,omitempty"`
+	// LatestETag gilt für ReportAsset der Version LatestFor
+	LatestETag string `json:"latest_etag,omitempty"`
+	// LatestFound meldet, ob es für LatestFor eine Datei gibt
+	LatestFound bool `json:"latest_found,omitempty"`
 	// LatestKeys sind die Funde des neuesten Releases (Kennung und Paket)
 	LatestKeys []string `json:"latest_keys,omitempty"`
 	// LatestFor ist die Version, zu der LatestKeys gehören
 	LatestFor string `json:"latest_for,omitempty"`
 	// Notified sind die Kennungen, zu denen schon eine Benachrichtigung ging
 	Notified []string `json:"notified,omitempty"`
-}
-
-// assets sind die IDs der ReportAsset aus einer Release-Antwort.
-type releaseAssets struct {
-	Assets []struct {
-		ID   int64  `json:"id"`
-		Name string `json:"name"`
-	} `json:"assets"`
-}
-
-func (r releaseAssets) report() int64 {
-	for _, a := range r.Assets {
-		if a.Name == ReportAsset {
-			return a.ID
-		}
-	}
-	return 0
 }
 
 // Security liefert, was zur Sicherheit der laufenden Version bekannt ist.
@@ -149,7 +148,7 @@ func (c *Checker) securityStatus() SecurityStatus {
 	}
 	var v VulnSummary
 	fixedKeys := map[string]bool{}
-	newer := hasLatest && latest.Compare(c.Current) > 0 && s.LatestFor == latest.String() && s.LatestAsset != 0
+	newer := hasLatest && latest.Compare(c.Current) > 0 && s.LatestFor == latest.String() && s.LatestFound
 	if newer {
 		for _, k := range s.LatestKeys {
 			fixedKeys[k] = true
@@ -173,7 +172,7 @@ func (c *Checker) securityStatus() SecurityStatus {
 	if v.Count == 0 {
 		return out
 	}
-	v.ReportURL = ReleaseURL(c.Current.String())
+	v.ReportURL = ReportURL(c.Current.String())
 	if v.Fixed > 0 {
 		v.FixedIn = latest.String()
 		v.FixURL = ReleaseURL(v.FixedIn)
@@ -227,18 +226,17 @@ func (c *Checker) notices(skip func(id string) bool) []Notice {
 		if slices.ContainsFunc(out, func(n Notice) bool { return n.ID == f.ID }) {
 			continue
 		}
-		out = append(out, Notice{ID: f.ID, Severity: f.Severity, Summary: f.Package, URL: ReleaseURL(c.Current.String()), FixedIn: fixedIn})
+		out = append(out, Notice{ID: f.ID, Severity: f.Severity, Summary: f.Package, URL: ReportURL(c.Current.String()), FixedIn: fixedIn})
 	}
 	return out
 }
 
-// checkSecurity fragt Advisories und die Fund-Dateien ab. latestAsset ist
-// die ReportAsset des neuesten Releases aus der Antwort davor (null: keine
-// oder unverändert). Fehler stehen im Log; der Rest des Caches bleibt.
-func (c *Checker) checkSecurity(ctx context.Context, latestAsset *int64) {
+// checkSecurity fragt Advisories und die Fund-Dateien ab. Fehler stehen im
+// Log; der Rest des Caches bleibt.
+func (c *Checker) checkSecurity(ctx context.Context) {
 	c.mu.Lock()
 	s := c.sec()
-	advETag, relETag, curAsset, oldLatest, oldLatestFor := s.AdvisoriesETag, s.ReleaseETag, s.CurrentAsset, s.LatestAsset, s.LatestFor
+	advETag, curETag, latestETag, latestFor := s.AdvisoriesETag, s.CurrentETag, s.LatestETag, s.LatestFor
 	latestVersion := c.st.Latest
 	c.mu.Unlock()
 	current := c.Current.String()
@@ -253,54 +251,30 @@ func (c *Checker) checkSecurity(ctx context.Context, latestAsset *int64) {
 		c.mu.Unlock()
 	}
 
-	// Die Fund-Datei der laufenden Version; ist sie das neueste Release,
-	// steht ihr Asset schon in der Antwort auf releases/latest
-	var curID *int64
-	if latestVersion == current && latestAsset != nil {
-		curID = latestAsset
-	} else if latestVersion != current {
-		var newRelETag string
-		curID, newRelETag, err = c.fetchReleaseAsset(ctx, relETag)
-		if err != nil {
-			errs = append(errs, err)
-		} else {
-			c.mu.Lock()
-			s.ReleaseETag = newRelETag
-			c.mu.Unlock()
-		}
-	}
-	if curID != nil && *curID == 0 && curAsset != 0 {
+	// Die Fund-Datei der laufenden Version
+	if r, err := c.fetchReport(ctx, current, curETag); err != nil {
+		errs = append(errs, err)
+	} else if r.changed {
 		c.mu.Lock()
-		s.CurrentAsset, s.Current = 0, nil
+		s.Current, s.CurrentETag = r.findings, r.etag
 		c.mu.Unlock()
-	} else if curID != nil && *curID != curAsset {
-		findings, err := c.fetchReport(ctx, *curID, current)
-		if err != nil {
-			errs = append(errs, err)
-		} else {
-			c.mu.Lock()
-			s.CurrentAsset, s.Current = *curID, findings
-			c.mu.Unlock()
-		}
 	}
 
 	// Die Fund-Datei des neuesten Releases, wenn es neuer ist: was dort
-	// fehlt, behebt das Update
-	if v, ok := ParseVersion(latestVersion); ok && v.Compare(c.Current) > 0 && latestAsset != nil &&
-		(*latestAsset != oldLatest || oldLatestFor != latestVersion) {
-		if *latestAsset == 0 {
-			c.mu.Lock()
-			s.LatestAsset, s.LatestKeys, s.LatestFor = 0, nil, latestVersion
-			c.mu.Unlock()
-		} else if findings, err := c.fetchReport(ctx, *latestAsset, latestVersion); err != nil {
+	// fehlt, behebt das Update. Ihr ETag gilt nur für dieselbe Version.
+	if v, ok := ParseVersion(latestVersion); ok && v.Compare(c.Current) > 0 {
+		if latestFor != latestVersion {
+			latestETag = ""
+		}
+		if r, err := c.fetchReport(ctx, latestVersion, latestETag); err != nil {
 			errs = append(errs, err)
-		} else {
-			keys := make([]string, 0, len(findings))
-			for _, f := range findings {
+		} else if r.changed {
+			keys := make([]string, 0, len(r.findings))
+			for _, f := range r.findings {
 				keys = append(keys, f.key())
 			}
 			c.mu.Lock()
-			s.LatestAsset, s.LatestKeys, s.LatestFor = *latestAsset, keys, latestVersion
+			s.LatestKeys, s.LatestFound, s.LatestFor, s.LatestETag = keys, r.found, latestVersion, r.etag
 			c.mu.Unlock()
 		}
 	}
@@ -309,7 +283,7 @@ func (c *Checker) checkSecurity(ctx context.Context, latestAsset *int64) {
 	c.save()
 	c.mu.Unlock()
 	for _, err := range errs {
-		c.logger().Warn("security check incomplete; trying again at the next check", "err", logsafe.Err(err))
+		c.logger().Warn("security check incomplete; trying again at the next check", "err", err)
 	}
 }
 
@@ -417,52 +391,42 @@ func (c *Checker) fetchAdvisories(ctx context.Context, etag string) (*[]Advisory
 	return &out, newETag, nil
 }
 
-// fetchReleaseAsset holt das Release der laufenden Version und darin die ID
-// von ReportAsset (null: keine). nil heißt unverändert (304).
-func (c *Checker) fetchReleaseAsset(ctx context.Context, etag string) (*int64, string, error) {
-	url := c.apiBase() + repoAPI + "/releases/tags/v" + c.Current.String()
-	status, body, newETag, err := c.get(ctx, url, "application/vnd.github+json", etag, maxResponseBody)
-	if err != nil {
-		return nil, "", fmt.Errorf("release v%s: %w", c.Current, err)
-	}
-	var id int64
-	switch status {
-	case http.StatusNotModified:
-		return nil, etag, nil
-	case http.StatusNotFound:
-		return &id, newETag, nil
-	case http.StatusOK:
-	default:
-		return nil, "", fmt.Errorf("release v%s: GitHub answered %d", c.Current, status)
-	}
-	var rel releaseAssets
-	if err := json.Unmarshal(body, &rel); err != nil {
-		return nil, "", fmt.Errorf("parse release v%s: %w", c.Current, err)
-	}
-	id = rel.report()
-	return &id, newETag, nil
+// reportAnswer ist das Ergebnis einer Abfrage von ReportAsset.
+type reportAnswer struct {
+	// changed ist false bei 304: der Cache gilt weiter
+	changed bool
+	// found ist false, wenn es für die Version keine Datei gibt
+	found    bool
+	findings []Finding // nil ohne Datei
+	etag     string
 }
 
-// fetchReport lädt ReportAsset über die API (GitHub leitet auf einen der
-// AssetHosts weiter) und liefert die Funde.
-func (c *Checker) fetchReport(ctx context.Context, id int64, version string) ([]Finding, error) {
-	url := c.apiBase() + repoAPI + "/releases/assets/" + strconv.FormatInt(id, 10)
-	status, body, _, err := c.get(ctx, url, "application/octet-stream", "", maxResponseBody)
+// fetchReport lädt ReportAsset einer Version vom ReportBranch, über die
+// contents-API direkt als Datei (ohne Weiterleitung auf einen anderen
+// Host). Fehlt die Datei, ist das kein Fehler: dann gibt es keine Funde.
+func (c *Checker) fetchReport(ctx context.Context, version, etag string) (reportAnswer, error) {
+	status, body, newETag, err := c.get(ctx, c.apiBase()+reportAPIPath(version), "application/vnd.github.raw+json", etag, maxResponseBody)
 	if err != nil {
-		return nil, fmt.Errorf("%s of v%s: %w", ReportAsset, version, err)
+		return reportAnswer{}, fmt.Errorf("%s of v%s: %w", ReportAsset, version, err)
 	}
-	if status != http.StatusOK {
-		return nil, fmt.Errorf("%s of v%s: GitHub answered %d", ReportAsset, version, status)
+	switch status {
+	case http.StatusNotModified:
+		return reportAnswer{}, nil
+	case http.StatusNotFound:
+		return reportAnswer{changed: true}, nil
+	case http.StatusOK:
+	default:
+		return reportAnswer{}, fmt.Errorf("%s of v%s: GitHub answered %d", ReportAsset, version, status)
 	}
 	r, err := ParseReport(body, version)
 	if err != nil {
-		return nil, err
+		return reportAnswer{}, err
 	}
 	findings := r.Findings
 	if findings == nil {
 		findings = []Finding{}
 	}
-	return findings, nil
+	return reportAnswer{changed: true, found: true, findings: findings, etag: newETag}, nil
 }
 
 func (c *Checker) apiBase() string {

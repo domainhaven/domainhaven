@@ -196,10 +196,9 @@ func withSecurityFixtures(t *testing.T, internet *offlineInternet) {
 	dir := t.TempDir()
 	const api = "https://api.github.com/repos/domainhaven/domainhaven"
 	files := map[string]string{
-		update.LatestURL:              `{"tag_name": "v0.1.1", "assets": [{"id": 8, "name": "vulnerabilities.json"}]}`,
-		api + "/releases/tags/v0.1.0": `{"tag_name": "v0.1.0", "assets": [{"id": 7, "name": "vulnerabilities.json"}]}`,
-		api + "/releases/assets/7":    `{"schema_version": 1, "version": "0.1.0", "findings": [{"id": "CVE-2026-2222", "severity": "HIGH", "package": "stdlib"}, {"id": "CVE-2026-3333", "severity": "MEDIUM", "package": "stdlib"}]}`,
-		api + "/releases/assets/8":    `{"schema_version": 1, "version": "0.1.1", "findings": []}`,
+		update.LatestURL: `{"tag_name": "v0.1.1"}`,
+		api + "/contents/v0.1.0/vulnerabilities.json?ref=vulnerability-reports": `{"schema_version": 1, "version": "0.1.0", "findings": [{"id": "CVE-2026-2222", "severity": "HIGH", "package": "stdlib"}, {"id": "CVE-2026-3333", "severity": "MEDIUM", "package": "stdlib"}]}`,
+		api + "/contents/v0.1.1/vulnerabilities.json?ref=vulnerability-reports": `{"schema_version": 1, "version": "0.1.1", "findings": []}`,
 		api + "/security-advisories?state=published&per_page=100": `[{"ghsa_id": "GHSA-aaaa-bbbb-cccc", "summary": "Session cookie leaks", "severity": "high",
 			"vulnerabilities": [{"vulnerable_version_range": "< 0.1.1", "patched_versions": "0.1.1"}]}]`,
 	}

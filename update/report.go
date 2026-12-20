@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// ReportAsset ist der Name der Datei, die an jedem Release hängt. Ihr
-// Aufbau ist in docs/releases.md beschrieben.
+// ReportAsset ist der Name der Fund-Datei, die es je Release im
+// ReportBranch gibt. Ihr Aufbau ist in docs/releases.md beschrieben.
 const ReportAsset = "vulnerabilities.json"
 
 // ReportSchema ist die Version des Aufbaus von ReportAsset. Eine Instanz

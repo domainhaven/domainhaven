@@ -1529,7 +1529,7 @@ with sign-in, or with [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev)
 - **Security advisories** published in the DomainHaven repository that cover
   the running version, with the version that fixes them, or "no fix released
   yet".
-- **`vulnerabilities.json`** attached to the running version's release: the
+- **`vulnerabilities.json`** of the running version: the
   known vulnerabilities in its image (base image and Go binary), found by
   Trivy and govulncheck and renewed weekly (see
   [Releases](docs/releases.md#known-vulnerabilities-vulnerabilitiesjson)).
@@ -1555,13 +1555,12 @@ For this, DomainHaven contacts `api.github.com` once a day:
 - It sends HTTPS `GET` requests, without sign-in and without cookies, to
   - `https://api.github.com/repos/domainhaven/domainhaven/releases/latest`,
   - `https://api.github.com/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100`,
-  - `https://api.github.com/repos/domainhaven/domainhaven/releases/tags/v0.1.0`
-    (its own version; skipped when it is the newest release), and
-  - `https://api.github.com/repos/domainhaven/domainhaven/releases/assets/<id>`
-    for `vulnerabilities.json` of its own and of the newest release, only
-    when that file changed. GitHub serves the file from
-    `release-assets.githubusercontent.com` (formerly
-    `objects.githubusercontent.com`); these are the only other hosts allowed.
+    and
+  - `https://api.github.com/repos/domainhaven/domainhaven/contents/v0.1.0/vulnerabilities.json?ref=vulnerability-reports`
+    for `vulnerabilities.json` of its own version, and the same for the
+    newest release when that is newer.
+
+  No other host is allowed.
 
   The headers name the program and its version
   (`User-Agent: domainhaven/0.1.0 (+https://github.com/domainhaven/domainhaven)`)
