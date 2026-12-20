@@ -1560,13 +1560,17 @@ with sign-in, or with [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev)
 - **Security advisories** (`security`, `all`) published in the DomainHaven repository that cover
   the running version, with the version that fixes them, or "no fix released
   yet".
-- **`vulnerabilities.json`** of the running version (`security`, `all`): the
-  known vulnerabilities in its image (base image and Go binary), found by
-  Trivy and govulncheck and renewed weekly (see
-  [Releases](docs/releases.md#known-vulnerabilities-vulnerabilitiesjson)).
+- **Known vulnerabilities in the image** of the running version (`security`,
+  `all`): the image carries its SBOM, the findings of a Trivy scan (SARIF) and
+  the maintainers' VEX decisions under `/usr/share/sbom/`, so the instance
+  reads them without a connection (see
+  [Releases](docs/releases.md#known-vulnerabilities-sbom-findings-and-vex)).
   Every `HIGH` or `CRITICAL` vulnerability is reported, with the release that
-  no longer has it, if there is one. Findings rated `MEDIUM` and `LOW` stay
-  in the file.
+  no longer lists it, if there is one. Findings rated `MEDIUM` and `LOW` stay
+  in the file. The list is the state **when the image was built**: a
+  vulnerability that is published later reaches you through a newer image or
+  a published security advisory, so keep the image up to date. The log names
+  the date of the build (`known_up_to`).
 
 Advisories and vulnerabilities come in one message, "Security notice for
 DomainHaven 0.1.0", at high priority. Each version, advisory and
@@ -1588,13 +1592,11 @@ For this, DomainHaven contacts `api.github.com` once a day:
     (every mode except `off`; with `security` only to know which release
     fixes a finding, without a notice about the new version),
   - with `security` or `all` also
-    `https://api.github.com/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100`
-    and
-  - `https://api.github.com/repos/domainhaven/domainhaven/contents/v0.1.0/vulnerabilities.json?ref=vulnerability-reports`
-    for `vulnerabilities.json` of its own version, and the same for the
-    newest release when that is newer.
+    `https://api.github.com/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100`,
 
-  No other host is allowed.
+  The vulnerabilities of the running version are read from the image, and
+  those of a newer release from its release notes in the answer of
+  `releases/latest`; neither needs another request. No other host is allowed.
 
   The headers name the program and its version
   (`User-Agent: domainhaven/0.1.0 (+https://github.com/domainhaven/domainhaven)`)

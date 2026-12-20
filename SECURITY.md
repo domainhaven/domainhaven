@@ -35,11 +35,13 @@ image and the `Dockerfile`, and an audit of the workflows (actionlint,
 zizmor). The scans repeat weekly, and no image is published with a fixable
 critical or high vulnerability. Details: [Checks](docs/checks.md).
 
-Every release has a `vulnerabilities.json`, the list of known
-vulnerabilities in its image, renewed weekly and kept in the branch
-[`vulnerability-reports`](https://github.com/domainhaven/domainhaven/tree/vulnerability-reports).
+Every release image carries its SBOM, the findings of a scan from the time of
+the build and the maintainers' VEX decisions (`/usr/share/sbom/`), and the SBOM
+is attested in the registry; the SBOMs of the latest releases are scanned
+again weekly (see
+[Releases](docs/releases.md#known-vulnerabilities-sbom-findings-and-vex)).
 Releases are immutable: once published, their tag and assets do not change,
 and `gh release verify` checks them (see
 [Releases](docs/releases.md#releasing-a-version)). A running release checks
-published advisories and that list daily and reports what affects it
+published advisories daily, reads the findings from its image and reports what affects it
 through ntfy (see [Version and updates](README.md#version-and-updates)).

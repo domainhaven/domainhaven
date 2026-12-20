@@ -8,13 +8,16 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/domainhaven/domainhaven/logsafe"
 )
 
-// Adressen der Sicherheitsabfrage, alle ohne Token lesbar. Die Repository-
+// Adressen der Sicherheitsabfrage, ohne Token lesbar. Die Repository-
 // Advisories enthalten nur veröffentlichte Meldungen; Code-Scanning-
-// Ergebnisse sind nicht öffentlich und werden nicht abgefragt.
+// Ergebnisse sind nicht öffentlich und werden nicht abgefragt. Die Funde der
+// laufenden Version liegen im Image (ScanFile), die des neuesten Releases in
+// seinen Notizen (FindingsMarker); beides kommt ohne weiteren Host aus.
 const (
 	// APIBase ist die Wurzel der GitHub-API.
 	APIBase = "https://" + APIHost
@@ -23,28 +26,6 @@ const (
 	// advisoriesPath listet die veröffentlichten Advisories des Repositorys.
 	advisoriesPath = repoAPI + "/security-advisories?state=published&per_page=100"
 )
-
-// ReportBranch ist der Branch des Repositorys mit den Fund-Dateien, je
-// Version eine unter vX.Y.Z/vulnerabilities.json. Die Releases selbst
-// bleiben nach dem Veröffentlichen unverändert; die Datei wird wöchentlich
-// erneuert und liegt deshalb hier (docs/releases.md).
-const ReportBranch = "vulnerability-reports"
-
-// reportPath ist der Pfad von ReportAsset einer geprüften Version ohne "v"
-// im ReportBranch.
-func reportPath(version string) string {
-	return "v" + version + "/" + ReportAsset
-}
-
-// reportAPIPath ist die Abfrage von ReportAsset über die contents-API.
-func reportAPIPath(version string) string {
-	return repoAPI + "/contents/" + reportPath(version) + "?ref=" + ReportBranch
-}
-
-// ReportURL zeigt auf ReportAsset einer Version auf GitHub.
-func ReportURL(version string) string {
-	return Repository + "/blob/" + ReportBranch + "/" + reportPath(version)
-}
 
 // Advisories sind groß (mit Beschreibung); ihre Antwort darf größer sein.
 const maxAdvisoriesBody = 8 << 20
@@ -77,11 +58,15 @@ type AdvisoryNotice struct {
 	FixedIn string
 }
 
-// VulnSummary fasst die Funde aus ReportAsset der laufenden Version zusammen.
+// VulnSummary fasst die Funde im Image der laufenden Version zusammen.
 type VulnSummary struct {
 	Count, Critical, High int
-	// ReportURL zeigt auf ReportAsset der laufenden Version
-	ReportURL string
+	// ReleaseURL ist die Seite der laufenden Version auf GitHub; dort hängt
+	// scan.sarif mit allen Funden
+	ReleaseURL string
+	// Built ist der Zeitpunkt der SBOM im Image: neuere Schwachstellen kennt
+	// die Liste nicht; null, wenn unbekannt
+	Built time.Time
 	// Fixed ist die Zahl der Funde, die im neuesten Release nicht mehr
 	// vorkommen; FixedIn ist dann dessen Version
 	Fixed   int
@@ -105,13 +90,11 @@ type securityState struct {
 	For            string     `json:"for"`
 	AdvisoriesETag string     `json:"advisories_etag,omitempty"`
 	Advisories     []Advisory `json:"advisories,omitempty"`
-	// CurrentETag gilt für ReportAsset der laufenden Version
-	CurrentETag string `json:"current_etag,omitempty"`
-	// Current sind die Funde der laufenden Version; nil ohne Datei
+	// Current sind die Funde im Image der laufenden Version; nil ohne Datei
 	Current []Finding `json:"current,omitempty"`
-	// LatestETag gilt für ReportAsset der Version LatestFor
-	LatestETag string `json:"latest_etag,omitempty"`
-	// LatestFound meldet, ob es für LatestFor eine Datei gibt
+	// Built ist der Zeitpunkt der SBOM im Image
+	Built time.Time `json:"built,omitzero"`
+	// LatestFound meldet, ob die Notizen von LatestFor eine Liste der Funde haben
 	LatestFound bool `json:"latest_found,omitempty"`
 	// LatestKeys sind die Funde des neuesten Releases (Kennung und Paket)
 	LatestKeys []string `json:"latest_keys,omitempty"`
@@ -172,7 +155,8 @@ func (c *Checker) securityStatus() SecurityStatus {
 	if v.Count == 0 {
 		return out
 	}
-	v.ReportURL = ReportURL(c.Current.String())
+	v.ReleaseURL = ReleaseURL(c.Current.String())
+	v.Built = s.Built
 	if v.Fixed > 0 {
 		v.FixedIn = latest.String()
 		v.FixURL = ReleaseURL(v.FixedIn)
@@ -226,20 +210,18 @@ func (c *Checker) notices(skip func(id string) bool) []Notice {
 		if slices.ContainsFunc(out, func(n Notice) bool { return n.ID == f.ID }) {
 			continue
 		}
-		out = append(out, Notice{ID: f.ID, Severity: f.Severity, Summary: f.Package, URL: ReportURL(c.Current.String()), FixedIn: fixedIn})
+		out = append(out, Notice{ID: f.ID, Severity: f.Severity, Summary: f.Package, URL: ReleaseURL(c.Current.String()), FixedIn: fixedIn})
 	}
 	return out
 }
 
-// checkSecurity fragt Advisories und die Fund-Dateien ab. Fehler stehen im
-// Log; der Rest des Caches bleibt.
+// checkSecurity fragt die Advisories ab und liest die Funde aus dem Image.
+// Fehler stehen im Log; der Rest des Caches bleibt. Die Funde des neuesten
+// Releases hat schon Check aus dessen Notizen geholt.
 func (c *Checker) checkSecurity(ctx context.Context) {
 	c.mu.Lock()
-	s := c.sec()
-	advETag, curETag, latestETag, latestFor := s.AdvisoriesETag, s.CurrentETag, s.LatestETag, s.LatestFor
-	latestVersion := c.st.Latest
+	advETag := c.sec().AdvisoriesETag
 	c.mu.Unlock()
-	current := c.Current.String()
 
 	var errs []error
 	advisories, newAdvETag, err := c.fetchAdvisories(ctx, advETag)
@@ -247,36 +229,19 @@ func (c *Checker) checkSecurity(ctx context.Context) {
 		errs = append(errs, err)
 	} else if advisories != nil {
 		c.mu.Lock()
+		s := c.sec()
 		s.Advisories, s.AdvisoriesETag = *advisories, newAdvETag
 		c.mu.Unlock()
 	}
 
-	// Die Fund-Datei der laufenden Version
-	if r, err := c.fetchReport(ctx, current, curETag); err != nil {
+	// Das Image bringt seine Funde mit; kein Netz
+	if scan, err := ReadImageScan(c.SBOMDir); err != nil {
 		errs = append(errs, err)
-	} else if r.changed {
+	} else {
 		c.mu.Lock()
-		s.Current, s.CurrentETag = r.findings, r.etag
+		s := c.sec()
+		s.Current, s.Built = scan.Findings, scan.Built
 		c.mu.Unlock()
-	}
-
-	// Die Fund-Datei des neuesten Releases, wenn es neuer ist: was dort
-	// fehlt, behebt das Update. Ihr ETag gilt nur für dieselbe Version.
-	if v, ok := ParseVersion(latestVersion); ok && v.Compare(c.Current) > 0 {
-		if latestFor != latestVersion {
-			latestETag = ""
-		}
-		if r, err := c.fetchReport(ctx, latestVersion, latestETag); err != nil {
-			errs = append(errs, err)
-		} else if r.changed {
-			keys := make([]string, 0, len(r.findings))
-			for _, f := range r.findings {
-				keys = append(keys, f.key())
-			}
-			c.mu.Lock()
-			s.LatestKeys, s.LatestFound, s.LatestFor, s.LatestETag = keys, r.found, latestVersion, r.etag
-			c.mu.Unlock()
-		}
 	}
 
 	c.mu.Lock()
@@ -391,44 +356,6 @@ func (c *Checker) fetchAdvisories(ctx context.Context, etag string) (*[]Advisory
 	return &out, newETag, nil
 }
 
-// reportAnswer ist das Ergebnis einer Abfrage von ReportAsset.
-type reportAnswer struct {
-	// changed ist false bei 304: der Cache gilt weiter
-	changed bool
-	// found ist false, wenn es für die Version keine Datei gibt
-	found    bool
-	findings []Finding // nil ohne Datei
-	etag     string
-}
-
-// fetchReport lädt ReportAsset einer Version vom ReportBranch, über die
-// contents-API direkt als Datei (ohne Weiterleitung auf einen anderen
-// Host). Fehlt die Datei, ist das kein Fehler: dann gibt es keine Funde.
-func (c *Checker) fetchReport(ctx context.Context, version, etag string) (reportAnswer, error) {
-	status, body, newETag, err := c.get(ctx, c.apiBase()+reportAPIPath(version), "application/vnd.github.raw+json", etag, maxResponseBody)
-	if err != nil {
-		return reportAnswer{}, fmt.Errorf("%s of v%s: %w", ReportAsset, version, err)
-	}
-	switch status {
-	case http.StatusNotModified:
-		return reportAnswer{}, nil
-	case http.StatusNotFound:
-		return reportAnswer{changed: true}, nil
-	case http.StatusOK:
-	default:
-		return reportAnswer{}, fmt.Errorf("%s of v%s: GitHub answered %d", ReportAsset, version, status)
-	}
-	r, err := ParseReport(body, version)
-	if err != nil {
-		return reportAnswer{}, err
-	}
-	findings := r.Findings
-	if findings == nil {
-		findings = []Finding{}
-	}
-	return reportAnswer{changed: true, found: true, findings: findings, etag: newETag}, nil
-}
-
 func (c *Checker) apiBase() string {
 	if c.APIBase != "" {
 		return c.APIBase
@@ -533,9 +460,12 @@ func truncate(s string, n int) string {
 // logSecuritySummary schreibt eine Zeile, wenn die laufende Version
 // betroffen ist. Die Einzelheiten gehen nur über OnSecurity hinaus.
 func (c *Checker) logSecuritySummary(ctx context.Context, status SecurityStatus) {
-	vulns, fixedIn := 0, ""
+	vulns, fixedIn, built := 0, "", ""
 	if status.Vulns != nil {
 		vulns, fixedIn = status.Vulns.Count, status.Vulns.FixedIn
+		if !status.Vulns.Built.IsZero() {
+			built = status.Vulns.Built.UTC().Format(time.DateOnly)
+		}
 	}
 	for _, a := range status.Advisories {
 		if a.FixedIn != "" {
@@ -546,7 +476,7 @@ func (c *Checker) logSecuritySummary(ctx context.Context, status SecurityStatus)
 		return
 	}
 	c.logger().InfoContext(ctx, "security notices for this version; update to the version named in fixed_in, if any",
-		"advisories", len(status.Advisories), "vulnerabilities", vulns, "fixed_in", fixedIn)
+		"advisories", len(status.Advisories), "vulnerabilities", vulns, "fixed_in", fixedIn, "known_up_to", built)
 }
 
 // newest liefert die höhere der beiden Versionen; eine, die sich nicht

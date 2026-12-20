@@ -425,9 +425,7 @@ func TestURLs(t *testing.T) {
 		t.Fatalf("URLs = %v", only)
 	}
 	want := []string{LatestURL,
-		APIBase + "/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100",
-		APIBase + "/repos/domainhaven/domainhaven/contents/v0.1.0/vulnerabilities.json?ref=vulnerability-reports",
-		APIBase + "/repos/domainhaven/domainhaven/contents/vX.Y.Z/vulnerabilities.json?ref=vulnerability-reports"}
+		APIBase + "/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100"}
 	if !slices.Equal(all, want) {
 		t.Fatalf("URLs = %v\nwant %v", all, want)
 	}

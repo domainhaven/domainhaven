@@ -210,11 +210,12 @@ func waitForFile(t *testing.T, path, want string) {
 func withSecurityFixtures(t *testing.T, internet *offlineInternet) {
 	t.Helper()
 	dir := t.TempDir()
+	writeImageScan(t, `{"version": "2.1.0", "runs": [{"results": [
+		{"ruleId": "CVE-2026-2222", "message": {"text": "Package: stdlib\nInstalled Version: v1.27.0\nSeverity: HIGH\nFixed Version: 1.27.1"}},
+		{"ruleId": "CVE-2026-3333", "message": {"text": "Package: stdlib\nSeverity: MEDIUM"}}]}]}`)
 	const api = "https://api.github.com/repos/domainhaven/domainhaven"
 	files := map[string]string{
-		update.LatestURL: `{"tag_name": "v0.1.1"}`,
-		api + "/contents/v0.1.0/vulnerabilities.json?ref=vulnerability-reports": `{"schema_version": 1, "version": "0.1.0", "findings": [{"id": "CVE-2026-2222", "severity": "HIGH", "package": "stdlib"}, {"id": "CVE-2026-3333", "severity": "MEDIUM", "package": "stdlib"}]}`,
-		api + "/contents/v0.1.1/vulnerabilities.json?ref=vulnerability-reports": `{"schema_version": 1, "version": "0.1.1", "findings": []}`,
+		update.LatestURL: `{"tag_name": "v0.1.1", "body": "Notes\n<!-- domainhaven-findings\n-->"}`,
 		api + "/security-advisories?state=published&per_page=100": `[{"ghsa_id": "GHSA-aaaa-bbbb-cccc", "summary": "Session cookie leaks", "severity": "high",
 			"vulnerabilities": [{"vulnerable_version_range": "< 0.1.1", "patched_versions": "0.1.1"}]}]`,
 	}
@@ -386,11 +387,11 @@ func TestUpdateCheckModes(t *testing.T) {
 		urls              []string
 		notURLs           []string
 	}{
-		{mode: "version", version: true, urls: []string{update.LatestURL}, notURLs: []string{"security-advisories", "vulnerabilities.json"}},
+		{mode: "version", version: true, urls: []string{update.LatestURL}, notURLs: []string{"security-advisories", "scan.sarif"}},
 		// Auch ohne Versionshinweis fragt security nach dem neuesten Release:
 		// daraus kommt "behoben in"
-		{mode: "security", security: true, urls: []string{update.LatestURL, "security-advisories", "v0.1.0/vulnerabilities.json?ref=vulnerability-reports"}},
-		{mode: "all", version: true, security: true, urls: []string{update.LatestURL, "security-advisories", "v0.1.0/vulnerabilities.json"}},
+		{mode: "security", security: true, urls: []string{update.LatestURL, "security-advisories"}},
+		{mode: "all", version: true, security: true, urls: []string{update.LatestURL, "security-advisories"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.mode, func(t *testing.T) {
@@ -427,4 +428,17 @@ func TestUpdateCheckModes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// writeImageScan legt scan.sarif so ab, wie das Image es unter /usr/share/sbom
+// mitbringt, und zeigt sbomDir bis zum Ende des Tests darauf.
+func writeImageScan(t *testing.T, sarif string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, update.ScanFile), []byte(sarif), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := sbomDir
+	sbomDir = dir
+	t.Cleanup(func() { sbomDir = old })
 }

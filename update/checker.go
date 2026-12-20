@@ -80,9 +80,12 @@ type Checker struct {
 	// lässt die Version offen, der nächste Lauf versucht es noch einmal.
 	OnNew func(ctx context.Context, r Release) error
 	// SecurityCheck fragt bei jeder Abfrage auch die Advisories des Repositorys
-	// und die Fund-Dateien (ReportAsset) der laufenden und der neuesten
-	// Version ab
+	// ab, liest die Funde aus dem Image (SBOMDir) und die Funde des neuesten
+	// Releases aus dessen Notizen
 	SecurityCheck bool
+	// SBOMDir ist das Verzeichnis mit ScanFile und SBOMFile; leer heißt keine
+	// Funde im Image
+	SBOMDir string
 	// APIBase ersetzt in Tests die Wurzel der API für die Sicherheitsabfrage;
 	// leer heißt APIBase
 	APIBase string
@@ -158,6 +161,11 @@ func (c *Checker) Check(ctx context.Context) {
 	c.mu.Lock()
 	c.load()
 	etag := c.st.ETag
+	// Die Funde des neuesten Releases stehen nur in der vollen Antwort: fehlen sie
+	// im Cache, wird ohne ETag gefragt
+	if c.SecurityCheck && c.st.Latest != "" && (c.st.Sec == nil || c.st.Sec.For != c.Current.String() || c.st.Sec.LatestFor != c.st.Latest) {
+		etag = ""
+	}
 	c.st.TriedAt = c.now()
 	c.save()
 	c.mu.Unlock()
@@ -180,6 +188,10 @@ func (c *Checker) Check(ctx context.Context) {
 	if latest != nil {
 		c.st.Latest = latest.version
 		c.st.ETag = newETag
+		if c.SecurityCheck {
+			s := c.sec()
+			s.LatestKeys, s.LatestFound, s.LatestFor = latest.keys, latest.hasKeys, latest.version
+		}
 	}
 	c.st.CheckedAt = c.now()
 	c.save()
@@ -214,6 +226,10 @@ func (c *Checker) Check(ctx context.Context) {
 // latestRelease ist die Antwort auf releases/latest.
 type latestRelease struct {
 	version string // leer ohne (passendes) Release
+	// keys sind die Funde des Releases aus seinen Notizen (FindingsMarker);
+	// hasKeys ist false, wenn die Notizen keine Liste haben
+	keys    []string
+	hasKeys bool
 }
 
 // fetch holt das neueste Release. latest ist nil bei 304 (unverändert).
@@ -239,6 +255,7 @@ func (c *Checker) fetch(ctx context.Context, etag string) (latest *latestRelease
 	}
 	var rel struct {
 		TagName    string `json:"tag_name"`
+		Body       string `json:"body"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
 	}
@@ -250,7 +267,8 @@ func (c *Checker) fetch(ctx context.Context, etag string) (latest *latestRelease
 		// Unerwartete Tags sind kein Update-Hinweis wert, aber auch kein Fehler
 		return &latestRelease{}, newETag, nil
 	}
-	return &latestRelease{version: v.String()}, newETag, nil
+	keys, hasKeys := ParseFindingsBlock(rel.Body)
+	return &latestRelease{version: v.String(), keys: keys, hasKeys: hasKeys}, newETag, nil
 }
 
 // get fragt url ab, ohne Daten der Instanz. Der Text einer Fehlerantwort
@@ -350,8 +368,7 @@ func (c *Checker) logger() *slog.Logger {
 }
 
 // URLs sind die Adressen, die eine Abfrage erreicht, für das Log beim
-// Start. Die Fund-Datei einer neueren Version (nur wenn es eine gibt) steht
-// mit "X.Y.Z" da.
+// Start.
 func (c *Checker) URLs() []string {
 	url := c.URL
 	if url == "" {
@@ -359,8 +376,7 @@ func (c *Checker) URLs() []string {
 	}
 	out := []string{url}
 	if c.SecurityCheck {
-		out = append(out, c.apiBase()+advisoriesPath, c.apiBase()+reportAPIPath(c.Current.String()),
-			c.apiBase()+reportAPIPath("X.Y.Z"))
+		out = append(out, c.apiBase()+advisoriesPath)
 	}
 	return out
 }
