@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -84,13 +85,14 @@ func newChecker(t *testing.T, gh *fakeGitHub, current string, path string) (*Che
 	clk := &clock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	var logs bytes.Buffer
 	return &Checker{
-		Current:   v,
-		UserAgent: "domainhaven/" + current + " (+" + Repository + ")",
-		Client:    &http.Client{Timeout: 5 * time.Second},
-		URL:       srv.URL + "/repos/domainhaven/domainhaven/releases/latest",
-		Path:      path,
-		Logger:    slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		Now:       clk.now,
+		Current:      v,
+		UserAgent:    "domainhaven/" + current + " (+" + Repository + ")",
+		Client:       &http.Client{Timeout: 5 * time.Second},
+		URL:          srv.URL + "/repos/domainhaven/domainhaven/releases/latest",
+		VersionCheck: true,
+		Path:         path,
+		Logger:       slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Now:          clk.now,
 	}, clk, &logs
 }
 
@@ -387,4 +389,46 @@ func (f *fakeGitHub) request(i int) *http.Request {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.requests[i]
+}
+
+func TestNoUpdateNoticeWithoutVersionCheck(t *testing.T) {
+	// Arrange
+	gh := &fakeGitHub{status: http.StatusOK, body: `{"tag_name": "v0.2.0", "draft": false, "prerelease": false}`}
+	c, _, _ := newChecker(t, gh, "0.1.0", "")
+	c.VersionCheck = false
+	notified := 0
+	c.OnNew = func(context.Context, Release) error { notified++; return nil }
+
+	// Act
+	c.Check(context.Background())
+
+	// Assert
+	if _, ok := c.Available(); ok || notified != 0 {
+		t.Fatalf("Available ok = %v, notified = %d; want no notice without VersionCheck", ok, notified)
+	}
+	if c.st.Latest != "0.2.0" {
+		t.Fatalf("Latest = %q; the latest release is still needed for \"fixed in\"", c.st.Latest)
+	}
+}
+
+func TestURLs(t *testing.T) {
+	// Arrange
+	c := &Checker{Current: Version{Minor: 1}}
+
+	// Act
+	only := c.URLs()
+	c.SecurityCheck = true
+	all := c.URLs()
+
+	// Assert
+	if !slices.Equal(only, []string{LatestURL}) {
+		t.Fatalf("URLs = %v", only)
+	}
+	want := []string{LatestURL,
+		APIBase + "/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100",
+		APIBase + "/repos/domainhaven/domainhaven/contents/v0.1.0/vulnerabilities.json?ref=vulnerability-reports",
+		APIBase + "/repos/domainhaven/domainhaven/contents/vX.Y.Z/vulnerabilities.json?ref=vulnerability-reports"}
+	if !slices.Equal(all, want) {
+		t.Fatalf("URLs = %v\nwant %v", all, want)
+	}
 }

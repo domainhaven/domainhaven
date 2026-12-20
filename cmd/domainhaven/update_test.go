@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,6 +34,7 @@ func withGitHubRelease(t *testing.T, internet *offlineInternet, tag string) {
 func serveVars(dir string, extra map[string]string) map[string]string {
 	vars := map[string]string{
 		"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_AUTH_USER": "admin", "DOMAINHAVEN_AUTH_PASSWORD": "test-only-password",
+		"DOMAINHAVEN_UPDATE_CHECK": "all",
 	}
 	for k, v := range extra {
 		vars[k] = v
@@ -112,12 +115,25 @@ func TestFooterUpToDateReleaseStaysPlain(t *testing.T) {
 }
 
 func TestUpdateCheckCanBeSwitchedOff(t *testing.T) {
+	for _, value := range []string{"off", ""} {
+		t.Run("value "+value, func(t *testing.T) {
+			testUpdateCheckOff(t, value)
+		})
+	}
+}
+
+// testUpdateCheckOff prüft eine Instanz mit value als Modus; leer heißt
+// ohne Variable, also der Default.
+func testUpdateCheckOff(t *testing.T, value string) {
 	// Arrange
 	internet := newOfflineInternet(t)
 	delete(internet.files, update.LatestURL)
 	dir := t.TempDir()
-	base, stop, stderr := startServeWith(t, serveVars(dir, map[string]string{"DOMAINHAVEN_UPDATE_CHECK": "false"}),
-		internet, releaseBuild("0.1.0"), "--no-sync")
+	vars := serveVars(dir, map[string]string{"DOMAINHAVEN_UPDATE_CHECK": value})
+	if value == "" {
+		delete(vars, "DOMAINHAVEN_UPDATE_CHECK")
+	}
+	base, stop, stderr := startServeWith(t, vars, internet, releaseBuild("0.1.0"), "--no-sync")
 
 	// Act
 	_, footer := call(t, http.MethodGet, base+"/footer.md", "")
@@ -257,7 +273,7 @@ func TestNoVersionWithoutSignIn(t *testing.T) {
 	internet := newOfflineInternet(t)
 	withSecurityFixtures(t, internet)
 	dir := t.TempDir()
-	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_AUTH": "none"}
+	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_AUTH": "none", "DOMAINHAVEN_UPDATE_CHECK": "all"}
 	base, stop, _ := startServeWith(t, vars, internet, releaseBuild("0.1.0"), "--no-sync")
 	defer stop()
 	waitForFile(t, filepath.Join(dir, "cache", "update-check.json"), "CVE-2026-2222")
@@ -360,5 +376,55 @@ func TestSecurityNotificationGoesToNtfy(t *testing.T) {
 	if body := ntfy.requests[0].Body; body["title"] != "Security notice for DomainHaven 0.1.0" ||
 		body["click"] != "https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0" {
 		t.Fatalf("body = %+v", body)
+	}
+}
+
+func TestUpdateCheckModes(t *testing.T) {
+	tests := []struct {
+		mode              string
+		version, security bool
+		urls              []string
+		notURLs           []string
+	}{
+		{mode: "version", version: true, urls: []string{update.LatestURL}, notURLs: []string{"security-advisories", "vulnerabilities.json"}},
+		// Auch ohne Versionshinweis fragt security nach dem neuesten Release:
+		// daraus kommt "behoben in"
+		{mode: "security", security: true, urls: []string{update.LatestURL, "security-advisories", "v0.1.0/vulnerabilities.json?ref=vulnerability-reports"}},
+		{mode: "all", version: true, security: true, urls: []string{update.LatestURL, "security-advisories", "v0.1.0/vulnerabilities.json"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.mode, func(t *testing.T) {
+			// Arrange
+			var logs bytes.Buffer
+			e, _, _ := fileEnv(serveVars(t.TempDir(), map[string]string{"DOMAINHAVEN_UPDATE_CHECK": tt.mode}), fakeRegistry(t))
+			e.build = update.Build{Version: "0.1.0"}
+			a, err := setup("serve", nil, e, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.log = slog.New(slog.NewTextHandler(&logs, nil))
+
+			// Act
+			c := newUpdateChecker(a, e.buildInfo(), "")
+
+			// Assert
+			if c == nil || c.VersionCheck != tt.version || c.SecurityCheck != tt.security {
+				t.Fatalf("checker = %+v, want VersionCheck %v, SecurityCheck %v", c, tt.version, tt.security)
+			}
+			line := logs.String()
+			if !strings.Contains(line, "update check on") || !strings.Contains(line, "mode="+tt.mode) {
+				t.Fatalf("log lacks the mode:\n%s", line)
+			}
+			for _, u := range tt.urls {
+				if !strings.Contains(line, u) {
+					t.Fatalf("log lacks %s:\n%s", u, line)
+				}
+			}
+			for _, u := range tt.notURLs {
+				if strings.Contains(line, u) {
+					t.Fatalf("log names %s:\n%s", u, line)
+				}
+			}
+		})
 	}
 }

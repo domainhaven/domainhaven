@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"path/filepath"
+	"strings"
 
 	"github.com/domainhaven/domainhaven/config"
 	"github.com/domainhaven/domainhaven/notify"
@@ -19,8 +20,9 @@ const updateCacheFile = "update-check.json"
 // sagt darüber nichts (docs/releases.md). apiURL ersetzt in Tests die
 // Adresse; leer heißt GitHub.
 func newUpdateChecker(a app, build update.Build, apiURL string) *update.Checker {
-	if !a.cfg.UpdateCheck {
-		a.log.Info("update check off; " + config.EnvUpdateCheck + "=false")
+	mode := a.cfg.UpdateCheck
+	if !mode.On() {
+		a.log.Info("update check off; no connection to "+update.APIHost, "env", config.EnvUpdateCheck+"=version, security or all turns it on")
 		return nil
 	}
 	if build.Kind() != update.KindRelease {
@@ -32,11 +34,11 @@ func newUpdateChecker(a app, build update.Build, apiURL string) *update.Checker 
 	c := &update.Checker{
 		Current: current,
 		// Nur Name und Version des Programms, nichts über die Instanz
-		UserAgent: "domainhaven/" + current.String() + " (+" + update.Repository + ")",
-		Client:    a.http.Client(update.APIHost),
-		URL:       apiURL,
-		// Derselbe Schalter: Advisories und Fund-Datei kommen vom selben Host
-		SecurityCheck: true,
+		UserAgent:     "domainhaven/" + current.String() + " (+" + update.Repository + ")",
+		Client:        a.http.Client(update.APIHost),
+		URL:           apiURL,
+		VersionCheck:  mode.Version(),
+		SecurityCheck: mode.Security(),
 		Path:          filepath.Join(a.cfg.DataDir, cacheDirName, updateCacheFile),
 		Logger:        a.log,
 		Now:           a.now,
@@ -60,8 +62,8 @@ func newUpdateChecker(a app, build update.Build, apiURL string) *update.Checker 
 	} else {
 		a.log.Info("update and security notices show on the overview after sign-in (or with " + config.EnvMode + "=dev); set " + config.EnvNtfyTopic + " to receive them through ntfy as well")
 	}
-	a.log.Info("update check on; asks "+update.APIHost+" once a day for the latest release, security advisories and known vulnerabilities of this version",
-		"version", current.String(), "env", config.EnvUpdateCheck+"=false turns it off")
+	a.log.Info("update check on; asks "+update.APIHost+" once a day", "mode", string(mode), "version", current.String(),
+		"urls", strings.Join(c.URLs(), " "), "env", config.EnvUpdateCheck+"=off turns it off")
 	return c
 }
 

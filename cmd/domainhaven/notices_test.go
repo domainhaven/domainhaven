@@ -61,7 +61,7 @@ func TestNoticesFollowSignInAndEnv(t *testing.T) {
 			internet := newOfflineInternet(t)
 			withSecurityFixtures(t, internet)
 			dir := noticesDir(t)
-			vars := map[string]string{"DOMAINHAVEN_DATA_DIR": dir}
+			vars := map[string]string{"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_UPDATE_CHECK": "all"}
 			for k, v := range c.vars {
 				vars[k] = v
 			}
@@ -114,7 +114,7 @@ func TestDismissedNoticeStaysAwayAndForbiddenOnesCannotBeDismissed(t *testing.T)
 	internet := newOfflineInternet(t)
 	withSecurityFixtures(t, internet)
 	dir := noticesDir(t)
-	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_AUTH": "none"}
+	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_AUTH": "none", "DOMAINHAVEN_UPDATE_CHECK": "all"}
 	base, stop, _ := startServeWith(t, vars, internet, releaseBuild("0.1.0"), "--no-sync")
 	defer stop()
 	waitForFile(t, filepath.Join(dir, "cache", "update-check.json"), "CVE-2026-2222")

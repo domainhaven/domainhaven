@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -145,9 +144,9 @@ type Config struct {
 	// X-Forwarded-For; leer heißt bei keiner.
 	TrustedProxies []netip.Prefix
 	Notify         Notify
-	// UpdateCheck fragt einmal am Tag bei GitHub nach einer neueren Version
-	// (Default); nur Release-Builds fragen
-	UpdateCheck bool
+	// UpdateCheck legt fest, wonach die Instanz einmal am Tag bei GitHub
+	// fragt; Default aus. Nur Release-Builds fragen.
+	UpdateCheck UpdateCheckMode
 }
 
 // DefaultNtfyURL ist der öffentliche ntfy-Server.
@@ -186,7 +185,7 @@ type file struct {
 	NtfyPriority  string                   `json:"ntfy_priority,omitempty"`
 	NtfyTags      string                   `json:"ntfy_tags,omitempty"`
 	NotifyDays    string                   `json:"notify_days,omitempty"`
-	UpdateCheck   *bool                    `json:"update_check,omitempty"`
+	UpdateCheck   *string                  `json:"update_check,omitempty"`
 }
 
 // DataDir bestimmt das Datenverzeichnis: Flag vor Umgebungsvariable vor Default.
@@ -213,7 +212,6 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 		RDAPEnabled:   true,
 		PriceHistory:  true,
 		PricesWithVAT: true,
-		UpdateCheck:   true,
 		Auth:          AuthBasic,
 	}
 
@@ -273,15 +271,19 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 		cfg.PricesWithVAT = *f.PricesWithVAT
 	}
 
+	cfg.UpdateCheck = UpdateCheckOff
 	if f.UpdateCheck != nil {
-		cfg.UpdateCheck = *f.UpdateCheck
-	}
-	if v := strings.TrimSpace(getenv(EnvUpdateCheck)); v != "" {
-		on, err := strconv.ParseBool(v)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s must be true or false, not %q", EnvUpdateCheck, v))
+		if m, err := ParseUpdateCheck(*f.UpdateCheck); err != nil {
+			errs = append(errs, fmt.Errorf("config.json update_check: %w", err))
 		} else {
-			cfg.UpdateCheck = on
+			cfg.UpdateCheck = m
+		}
+	}
+	if v := getenv(EnvUpdateCheck); strings.TrimSpace(v) != "" {
+		if m, err := ParseUpdateCheck(v); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", EnvUpdateCheck, err))
+		} else {
+			cfg.UpdateCheck = m
 		}
 	}
 
