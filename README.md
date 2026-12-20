@@ -1237,12 +1237,13 @@ fetches them on its own server, not in the browser.
 **Access.** There are two ways for the dashboard to sign in:
 
 - **With the dashboard key (recommended).** Open **Stats** and scroll to
-  **// dashboard widget**; the first time, choose *Create key*. *Copy key* copies it. The dashboard sends it in
-  the header `Authorization: Bearer <key>`. The key is 256 bits from the
-  system's random source, created with *Create key* and
-  kept in `summary.json` in the data directory. It is compared in constant
-  time and never logged. It opens `/api/summary` and nothing else, without
-  signing in: keep it secret, like a password.
+  **// dashboard widget**; the first time, choose *Create key*. *Copy key*
+  copies it. The dashboard sends it in the header
+  `Authorization: Bearer <key>`. The key is 256 bits from the system's
+  random source, created with *Create key* and kept in `summary.json` in the
+  data directory. It is compared in constant time and never logged. It opens
+  `/api/summary` and nothing else, without signing in: keep it secret, like
+  a password.
 - **With the normal credentials.** `username` and `password` in Homepage
   send Basic Auth. This works as well, but then the dashboard holds the
   full sign-in of DomainHaven.
