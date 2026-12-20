@@ -123,7 +123,7 @@ type securityState struct {
 
 // Security liefert, was zur Sicherheit der laufenden Version bekannt ist.
 func (c *Checker) Security() SecurityStatus {
-	if c == nil {
+	if c == nil || !c.SecurityCheck {
 		return SecurityStatus{}
 	}
 	c.mu.Lock()
@@ -185,7 +185,7 @@ func (c *Checker) securityStatus() SecurityStatus {
 // denen schon eine Benachrichtigung ging: die Hinweise in der Oberfläche
 // bleiben, bis sie jemand wegklickt.
 func (c *Checker) SecurityNotices() []Notice {
-	if c == nil {
+	if c == nil || !c.SecurityCheck {
 		return nil
 	}
 	c.mu.Lock()
@@ -283,7 +283,7 @@ func (c *Checker) checkSecurity(ctx context.Context) {
 	c.save()
 	c.mu.Unlock()
 	for _, err := range errs {
-		c.logger().Warn("security check incomplete; trying again at the next check", "err", err)
+		c.logger().Warn("security check incomplete; trying again at the next check", "err", logsafe.Err(err))
 	}
 }
 

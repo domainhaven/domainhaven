@@ -80,7 +80,7 @@ func TestServeWarnsAboutEveryUnknownVariableAtTheDefaultLevel(t *testing.T) {
 	vars := map[string]string{
 		"DOMAINHAVEN_DATA_DIR": t.TempDir(), "DOMAINHAVEN_LOG_LEVEL": "",
 		"DOMAINHAVEN_AUTH_USER": "admin", "DOMAINHAVEN_AUTH_PASSWORD": "test-only-password",
-		"DOMAINHAVEN_BASE_URL": "https://domains.example.org", "DOMAINHAVEN_UPDATE_CHECK": "false",
+		"DOMAINHAVEN_BASE_URL": "https://domains.example.org", "DOMAINHAVEN_UPDATE_CHECK": "off",
 		// Nur compose.yaml liest diese beiden; sie sind kein Tippfehler
 		"DOMAINHAVEN_VERSION": "edge", "DOMAINHAVEN_PORT": "8080",
 		// Leer zählt als nicht gesetzt
@@ -201,7 +201,7 @@ func TestServeReportsAnOldBuildWithoutAVersionNumber(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			// Arrange: ohne Update-Check, damit der Release-Build kein Netz braucht
-			vars := map[string]string{"DOMAINHAVEN_DATA_DIR": t.TempDir(), "DOMAINHAVEN_LOG_LEVEL": "", "DOMAINHAVEN_UPDATE_CHECK": "false"}
+			vars := map[string]string{"DOMAINHAVEN_DATA_DIR": t.TempDir(), "DOMAINHAVEN_LOG_LEVEL": "", "DOMAINHAVEN_UPDATE_CHECK": "off"}
 			for k, v := range tc.auth {
 				vars[k] = v
 			}

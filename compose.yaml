@@ -28,6 +28,9 @@ services:
       # Benachrichtigungen über ntfy, aus ohne Topic (siehe README.md, Notifications)
       DOMAINHAVEN_NTFY_TOPIC: ${DOMAINHAVEN_NTFY_TOPIC:-}
       DOMAINHAVEN_NTFY_URL: ${DOMAINHAVEN_NTFY_URL:-https://ntfy.sh}
+      # Tägliche Abfrage bei GitHub: off, version, security oder all (siehe
+      # README.md, Version and updates)
+      DOMAINHAVEN_UPDATE_CHECK: ${DOMAINHAVEN_UPDATE_CHECK:-off}
       # Adresse der Oberfläche, wie der Browser sie öffnet. Hinter einem Reverse
       # Proxy nötig: die Instanz antwortet nur unter IP-Adressen, localhost,
       # dem Host dieser Adresse und den Namen in DOMAINHAVEN_ALLOWED_HOSTS

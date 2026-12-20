@@ -404,7 +404,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 | `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
 | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders in ntfy, the notices in the UI and the [calendar feed](#calendar-subscription), or `none` |
-| `DOMAINHAVEN_UPDATE_CHECK` | `true` | `false` stops the daily check for a new version and for security notices, which go to ntfy and the notices in the UI (see [Version and updates](#version-and-updates)) |
+| `DOMAINHAVEN_UPDATE_CHECK` | `off` | what a release image asks GitHub once a day: `off` (no connection), `version` (new versions), `security` (security advisories and known vulnerabilities), `all` (both); results go to ntfy and the notices in the UI (see [Version and updates](#version-and-updates)) |
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
@@ -1139,11 +1139,12 @@ invalid value stops `serve` and `sync` at start with the reason.
   response leave DomainHaven.
 - **New version:** "DomainHaven 0.2.0 is available" at low priority, linked
   to the release notes, once per version, from the daily
-  [update check](#version-and-updates) of a release image.
+  [update check](#version-and-updates) of a release image, with
+  `DOMAINHAVEN_UPDATE_CHECK=version` or `all`.
 - **Security notice:** "Security notice for DomainHaven 0.1.0" at high
   priority when an advisory or a `HIGH` or `CRITICAL` vulnerability for the
   running version appears, once per advisory or vulnerability, from the same
-  daily check.
+  daily check, with `DOMAINHAVEN_UPDATE_CHECK=security` or `all`.
 
 The UI shows the same events as notices on the overview, whether or not
 ntfy is on; update and security notices only with sign-in, or in `dev`.
@@ -1519,18 +1520,35 @@ see which version runs. Only with
 [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev) does the footer show them
 without sign-in. `/healthz` answers `ok` only, in either mode.
 
-A release image checks once a day whether a newer version is out and whether
-known security problems affect the version that runs. The results go to
+A release image can check once a day whether a newer version is out and
+whether known security problems affect the version that runs. The check is
+off by default, so DomainHaven does not contact GitHub unless you choose
+to. Set `DOMAINHAVEN_UPDATE_CHECK` (or `"update_check"` in `config.json`)
+to what it should ask for:
+
+| Value | Asks for |
+|-------|----------|
+| `off` (default) | nothing; no connection to GitHub |
+| `version` | new versions |
+| `security` | security advisories and known vulnerabilities of the running version |
+| `all` | both |
+
+With `off` you learn about security fixes only by watching the releases
+yourself, so we recommend `all`, or at least `security`. Any other value,
+`true` and `false` included, stops the start with an error. At start the log
+names the mode and every address the check contacts.
+
+The results go to
 [ntfy](#notifications) and to the notices on the overview; the notices only
 with sign-in, or with [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev)
 (see [Who sees which notices](docs/notifications.md#who-sees-which-notices)):
 
-- **New version:** one message per new version, for example
-  "DomainHaven 0.2.0 is available", linked to the release notes.
-- **Security advisories** published in the DomainHaven repository that cover
+- **New version** (`version`, `all`): one message per new version, for
+  example "DomainHaven 0.2.0 is available", linked to the release notes.
+- **Security advisories** (`security`, `all`) published in the DomainHaven repository that cover
   the running version, with the version that fixes them, or "no fix released
   yet".
-- **`vulnerabilities.json`** of the running version: the
+- **`vulnerabilities.json`** of the running version (`security`, `all`): the
   known vulnerabilities in its image (base image and Go binary), found by
   Trivy and govulncheck and renewed weekly (see
   [Releases](docs/releases.md#known-vulnerabilities-vulnerabilitiesjson)).
@@ -1554,8 +1572,11 @@ or set `DOMAINHAVEN_NTFY_TOPIC` to get them as messages.
 For this, DomainHaven contacts `api.github.com` once a day:
 
 - It sends HTTPS `GET` requests, without sign-in and without cookies, to
-  - `https://api.github.com/repos/domainhaven/domainhaven/releases/latest`,
-  - `https://api.github.com/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100`,
+  - `https://api.github.com/repos/domainhaven/domainhaven/releases/latest`
+    (every mode except `off`; with `security` only to know which release
+    fixes a finding, without a notice about the new version),
+  - with `security` or `all` also
+    `https://api.github.com/repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100`
     and
   - `https://api.github.com/repos/domainhaven/domainhaven/contents/v0.1.0/vulnerabilities.json?ref=vulnerability-reports`
     for `vulnerabilities.json` of its own version, and the same for the
@@ -1589,9 +1610,9 @@ For this, DomainHaven contacts `api.github.com` once a day:
 - If GitHub cannot be reached, the log notes it once at `WARN` (later
   failures at `DEBUG`).
 
-To switch the check off, set `DOMAINHAVEN_UPDATE_CHECK=false` (or
-`"update_check": false` in `config.json`); this also stops the security
-notices.
+To switch the check off again, set `DOMAINHAVEN_UPDATE_CHECK=off` or remove
+it. Notices already in the cache file are not shown any more: the UI and ntfy
+follow the mode, not the cache.
 
 ## Preview with sample data
 

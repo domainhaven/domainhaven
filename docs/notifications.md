@@ -42,7 +42,9 @@ Archived domains and domains without a known expiry date have no expiry
 events. `DOMAINHAVEN_NOTIFY_DAYS=none` switches expiry events off in both
 places. A sync failure names the account, the registrar and the time; the
 error itself stays on the account page, so no credential and no registrar
-response leave DomainHaven. Edge images and builds from source have no
+response leave DomainHaven. Update events need `DOMAINHAVEN_UPDATE_CHECK`
+`version` or `all`, security events `security` or `all`; the default `off`
+shows neither. Edge images and builds from source have no
 update check, so they show neither update nor security events; they report
 their own age instead (see [Releases](releases.md)).
 
@@ -215,7 +217,7 @@ All settings are environment variables; most can also be set in
 | `DOMAINHAVEN_NTFY_TAGS` | `ntfy_tags` | – | Extra tags for every message, comma-separated |
 | `DOMAINHAVEN_NOTIFY_DAYS` | `notify_days` | `30,14,7,1` | Days before expiry for reminders in ntfy, the UI notices and the calendar feed; `none` switches them off |
 | `DOMAINHAVEN_BASE_URL` | `base_url` | – | Address of the UI as your browser opens it, for links in notifications |
-| `DOMAINHAVEN_UPDATE_CHECK` | `update_check` | `true` | `false` stops the daily check, and with it the update and security events |
+| `DOMAINHAVEN_UPDATE_CHECK` | `update_check` | `off` | `version` sends update events, `security` security events, `all` both; `off` asks GitHub nothing |
 | `DOMAINHAVEN_ENV` | – | `prod` | `dev` allows `http://` for ntfy and shows every notice without sign-in |
 | `DOMAINHAVEN_AUTH` | – | `basic` | `none` switches sign-in off; see [Who sees which notices](#who-sees-which-notices) |
 
@@ -250,7 +252,7 @@ sign-in (see [Environment: prod and dev](../README.md#environment-prod-and-dev))
 | The start fails with `must start with https://` | Use the `https://` address of the server, or `DOMAINHAVEN_ENV=dev` on your own machine only |
 | The test message arrives, reminders do not | Reminders come once per reminder day and expiry date, after a sync. Check `DOMAINHAVEN_NOTIFY_DAYS` (not `none`), that the domain has an expiry date and is not archived, and the log lines `expiry reminder sent` or `not sent` (at `DOMAINHAVEN_LOG_LEVEL=info`) |
 | A tap on a notification opens nothing | Set `DOMAINHAVEN_BASE_URL` to the address of the UI |
-| No update or security notices | Only release images check for them; edge and source builds do not. Check that `DOMAINHAVEN_UPDATE_CHECK` is not `false` and that `api.github.com` is reachable |
+| No update or security notices | Only release images check for them; edge and source builds do not. Check that `DOMAINHAVEN_UPDATE_CHECK` is `version`, `security` or `all` (the default is `off`) and that `api.github.com` is reachable |
 | A notice or a `WARN` line says that the build is some days old | An edge image or a build from source does not look for updates, so it reports its age from 30 days on. Pull the current image and start the container again, or switch to a released version; see [Edge image](releases.md#edge-image) |
 | The UI shows expiry and sync notices but no update or security notices | Sign-in is off (`DOMAINHAVEN_AUTH=none`) in `prod`. This is intended; see [Who sees which notices](#who-sees-which-notices) |
 | A dismissed notice is back | Something new happened, for example the next reminder day. See [Notices in the UI](#notices-in-the-ui) |

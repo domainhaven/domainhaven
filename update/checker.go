@@ -72,10 +72,14 @@ type Checker struct {
 	// Path ist die Cache-Datei; leer heißt nur im Speicher
 	Path     string
 	Interval time.Duration
+	// VersionCheck meldet eine neuere Version: Available und OnNew. Ohne
+	// bleibt releases/latest trotzdem die Grundlage für "behoben in" der
+	// Sicherheitsabfrage, aber kein Hinweis und keine Benachrichtigung.
+	VersionCheck bool
 	// OnNew wird einmal je neuerer Version aufgerufen; optional. Ein Fehler
 	// lässt die Version offen, der nächste Lauf versucht es noch einmal.
 	OnNew func(ctx context.Context, r Release) error
-	// Security fragt bei jeder Abfrage auch die Advisories des Repositorys
+	// SecurityCheck fragt bei jeder Abfrage auch die Advisories des Repositorys
 	// und die Fund-Dateien (ReportAsset) der laufenden und der neuesten
 	// Version ab
 	SecurityCheck bool
@@ -95,10 +99,10 @@ type Checker struct {
 }
 
 // Available liefert das neueste Release, wenn es neuer als die laufende
-// Version ist. Bei gleicher oder älterer Version, ohne Release oder vor der
-// ersten Abfrage ist ok false.
+// Version ist. Bei gleicher oder älterer Version, ohne Release, vor der
+// ersten Abfrage oder ohne VersionCheck ist ok false.
 func (c *Checker) Available() (r Release, ok bool) {
-	if c == nil {
+	if c == nil || !c.VersionCheck {
 		return Release{}, false
 	}
 	c.mu.Lock()
@@ -153,12 +157,6 @@ func (c *Checker) nextIn() time.Duration {
 func (c *Checker) Check(ctx context.Context) {
 	c.mu.Lock()
 	c.load()
-	if c.SecurityCheck && (c.st.Sec == nil || c.st.Sec.For != c.Current.String()) {
-		// Erster Lauf dieser Version: die Antwort auf releases/latest muss
-		// die Assets noch einmal liefern, ein 304 hätte sie nicht
-		c.st.ETag = ""
-		c.sec()
-	}
 	etag := c.st.ETag
 	c.st.TriedAt = c.now()
 	c.save()
@@ -187,6 +185,7 @@ func (c *Checker) Check(ctx context.Context) {
 	c.save()
 	known := c.st.Latest
 	r, isNewer := c.newer(known)
+	isNewer = isNewer && c.VersionCheck
 	notify := isNewer && c.OnNew != nil && c.st.Notified != r.Version
 	c.mu.Unlock()
 
@@ -348,4 +347,20 @@ func (c *Checker) logger() *slog.Logger {
 		return c.Logger
 	}
 	return slog.New(slog.DiscardHandler)
+}
+
+// URLs sind die Adressen, die eine Abfrage erreicht, für das Log beim
+// Start. Die Fund-Datei einer neueren Version (nur wenn es eine gibt) steht
+// mit "X.Y.Z" da.
+func (c *Checker) URLs() []string {
+	url := c.URL
+	if url == "" {
+		url = LatestURL
+	}
+	out := []string{url}
+	if c.SecurityCheck {
+		out = append(out, c.apiBase()+advisoriesPath, c.apiBase()+reportAPIPath(c.Current.String()),
+			c.apiBase()+reportAPIPath("X.Y.Z"))
+	}
+	return out
 }

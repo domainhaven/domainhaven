@@ -104,7 +104,7 @@ func newSecChecker(t *testing.T, api *fakeAPI, current, path string) *Checker {
 	clk := &clock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	return &Checker{
 		Current: v, UserAgent: "domainhaven/" + current, Client: &http.Client{Timeout: 5 * time.Second},
-		URL: srv.URL + pathLatest, APIBase: srv.URL, SecurityCheck: true, Path: path,
+		URL: srv.URL + pathLatest, APIBase: srv.URL, VersionCheck: true, SecurityCheck: true, Path: path,
 		Logger: slog.New(slog.DiscardHandler), Now: clk.now,
 	}
 }
@@ -323,8 +323,7 @@ func TestReportDownloadedOnlyWhenItChanges(t *testing.T) {
 	}
 	// Ein neuer Prozess liest den Stand aus der Cache-Datei
 	again := newSecChecker(t, api, "0.1.0", path)
-	again.SecurityCheck = false
-	again.Check(context.Background())
+	again.nextIn() // lädt nur den Cache, ohne Abfrage
 	if v := again.Security().Vulns; v == nil || v.Count != 2 {
 		t.Fatalf("Vulns from cache = %+v", v)
 	}
@@ -392,7 +391,7 @@ func TestSecurityCacheStartsAfreshAfterUpgrade(t *testing.T) {
 		t.Fatalf("Security() = %+v", got)
 	}
 	if n := api.count(pathLatest); n != 2 {
-		t.Fatalf("latest asked %d times, want 2 (no 304 after the upgrade)", n)
+		t.Fatalf("latest asked %d times, want 2 (once per check)", n)
 	}
 }
 
@@ -584,5 +583,28 @@ func TestSecurityNoticesKeepNotifiedFindings(t *testing.T) {
 	}
 	if none.SecurityNotices() != nil {
 		t.Error("a nil checker has notices")
+	}
+}
+
+func TestSecurityOffHidesCachedFindings(t *testing.T) {
+	// Arrange: ein Lauf mit Sicherheitsabfrage hinterlässt Funde im Cache
+	api := newFakeAPI()
+	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
+	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "< 0.1.1", "0.1.1", false)+"]", "")
+	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), "")
+	api.set(pathReport("0.1.1"), 0, report("0.1.1"), "")
+	path := filepath.Join(t.TempDir(), "update-check.json")
+	newSecChecker(t, api, "0.1.0", path).Check(context.Background())
+
+	// Act: derselbe Cache, Modus nur version
+	c := newSecChecker(t, api, "0.1.0", path)
+	c.SecurityCheck = false
+
+	// Assert
+	if got := c.Security(); got.Vulns != nil || len(got.Advisories) != 0 {
+		t.Fatalf("Security() = %+v, want nothing from the old cache", got)
+	}
+	if got := c.SecurityNotices(); len(got) != 0 {
+		t.Fatalf("SecurityNotices() = %+v, want nothing from the old cache", got)
 	}
 }

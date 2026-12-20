@@ -909,7 +909,17 @@ sign-in in `prod` the UI never tells a visitor which version runs or that
 it has known weaknesses.
 
 **Check.** `update.Checker` exists only for release builds with
-`DOMAINHAVEN_UPDATE_CHECK` on (default). It runs next to the scheduler:
+`DOMAINHAVEN_UPDATE_CHECK` set to `version`, `security` or `all`; the
+default `off` builds no checker and opens no connection. The mode is a
+`config.UpdateCheckMode`; its methods `Version` and `Security` set the
+checker fields `VersionCheck` and `SecurityCheck`, so a further source
+is one more method, not a new comparison everywhere. At start `serve`
+logs `update check on` with `mode`, `version` and `urls`
+(`Checker.URLs`, every address the check contacts), or `update check off`.
+The UI and ntfy follow the fields, not the cache file: `Available` is
+empty without `VersionCheck`, `Security` and `SecurityNotices` are empty
+without `SecurityCheck`, even when an earlier mode left results in
+`update-check.json`. The checker runs next to the scheduler:
 
 - one unauthenticated `GET` to
   `https://api.github.com/repos/domainhaven/domainhaven/releases/latest`
@@ -935,15 +945,17 @@ is offered `0.2.0`. Edge and dev builds do not check: they sit between
 two releases, and comparing them with the latest release would say nothing
 useful; their footer (with sign-in) shows the label and commit only.
 
-**Notification.** With ntfy on, `OnNew` sends "DomainHaven X.Y.Z is
+**Notification.** With `VersionCheck` and ntfy on, `OnNew` sends "DomainHaven X.Y.Z is
 available" at low priority, linked to the release notes, once per version.
 A failed send is tried again at the next check. Without ntfy, `OnNew` is
 nil and the check logs `update available` at `INFO` with the new version and
 its release notes, nothing else.
 
-**Security notices.** With `SecurityCheck` on (always for release builds,
-behind the same `DOMAINHAVEN_UPDATE_CHECK` switch), each check also runs
-`checkSecurity` after `releases/latest`:
+**Security notices.** With `SecurityCheck` on (`DOMAINHAVEN_UPDATE_CHECK`
+`security` or `all`), each check also runs `checkSecurity` after
+`releases/latest`. With `security` alone `releases/latest` is still asked,
+because it tells which release fixes a finding; it just leads to no update
+notice and no update message.
 
 - `GET /repos/domainhaven/domainhaven/security-advisories?state=published&per_page=100`
   with its own `ETag`. This is the repository's public advisory list and
@@ -1551,7 +1563,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
 | `ntfy_tags` | `DOMAINHAVEN_NTFY_TAGS` | none; comma-separated |
 | `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off; also the reminders in the [calendar feed](#calendar-feed) |
-| `update_check` | `DOMAINHAVEN_UPDATE_CHECK` | `true`; `false` stops the daily check for a newer release and for security notices (release images only, see [Version and update check](#version-and-update-check)) |
+| `update_check` | `DOMAINHAVEN_UPDATE_CHECK` | `off`; `version`, `security` or `all` (`config.UpdateCheckMode`): what the daily check asks GitHub for (release images only, see [Version and update check](#version-and-update-check)); any other value, `true` and `false` included, is an error at start |
 | `accounts` | – | none |
 
 The data directory is set with `serve -data-dir`, `DOMAINHAVEN_DATA_DIR` or
@@ -1863,6 +1875,7 @@ and therefore in the log at the `prod` default too.
 | Unknown variables | `WARN` | `unknown variable; it has no effect, check the name`: `variable`, `similar` (the nearest known setting), `known`; one line per set variable with the prefix `DOMAINHAVEN_` that nothing reads, names only, never the value (see [Detected accounts](#detected-accounts)) |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
 | Trusted proxies | `WARN` | `trusted proxies include every address: any client can choose the address the log shows for it with X-Forwarded-For`: `entries`, `env`, `fix`; at every start while `DOMAINHAVEN_TRUSTED_PROXIES` holds `0.0.0.0/0` or `::/0` |
+| Update check | `INFO` | `update check on; asks api.github.com once a day`: `mode`, `version`, `urls` (every address the check contacts), `env`; or `update check off; no connection to api.github.com` (default), or `update check skipped` for edge and dev builds; once at start (see [Version and update check](#version-and-update-check)) |
 | Old build | `WARN` | `this build has no version number and is old; it does not check for updates or security notices`: `version`, `commit_date`, `age_days`, `fix`; once, at start or when a running `edge` or `dev` build gets older than 30 days (see [Version and update check](#version-and-update-check)) |
 | Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |
 | Sync errors | `WARN`, `ERROR` | `account sync failed` (`err`, `hint`), `sync failed` when `domains.json` or the pages could not be written, `sync stopped` at shutdown |
