@@ -173,7 +173,9 @@ instead of the proxy's, list the proxy in `DOMAINHAVEN_TRUSTED_PROXIES` (see
 
 Images are signed with [cosign](https://docs.sigstore.dev/) without a key,
 through the GitHub Actions identity of the release workflow for the version
-tag, and carry an SBOM and build provenance as attestations:
+tag, and carry an SBOM and build provenance as attestations. Verify them
+with cosign 3 or later: the signatures are stored in the Sigstore bundle
+format, which cosign 2 does not find ("no signatures found").
 
 ```sh
 cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
