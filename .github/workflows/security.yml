@@ -8,12 +8,12 @@ name: Security
 # und auf main laufen dieselben Prüfungen in ci.yml (beim Fuzzing nur die
 # gespeicherten Eingaben), dort auch vor jedem edge-Image; release.yml
 # wiederholt Trivy als Gate vor jedem Push ins Registry.
-# Der Job rescan scannt die Images der letzten drei Releases neu; haben sich
-# die Funde geändert, schreibt der Job reports deren vulnerabilities.json in
-# den Branch vulnerability-reports (vX.Y.Z/vulnerabilities.json): Instanzen
-# sehen neue CVEs ihrer Version ohne neues Release, und die Releases selbst
-# bleiben unverändert. Schreiben darf nur der Job reports, und der startet
-# kein Prüfwerkzeug.
+# Der Job rescan holt die signierte SBOM der letzten drei Releases aus der
+# Registry, prüft die Attestierung und scannt sie mit der aktuellen Datenbank
+# neu (Trivy, mit vex/domainhaven.openvex.json). Der Bericht geht als SARIF an
+# Code Scanning (Kategorie trivy-sbom-vX.Y.Z); Funde werden nirgends
+# gespeichert. Gibt es neue behebbare HIGH- oder CRITICAL-Funde, schlägt der
+# Lauf fehl: das ist die Meldung an den Betreiber, ohne öffentliches Issue.
 #
 # Lokal: scripts/check.sh workflows image vuln advisories fuzz
 on:
@@ -40,8 +40,10 @@ jobs:
         env:
           # Nur lesend; damit prüft zizmor Actions auch gegen GitHub
           GH_TOKEN: ${{ github.token }}
-          CHECK_SARIF_DIR: ${{ runner.temp }}
-        run: scripts/check.sh workflows
+          RAW: ${{ runner.temp }}/raw
+          FINAL: ${{ runner.temp }}/sarif
+        run: |
+          tags=scripts/check.sh workflows
       - if: always()
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
@@ -73,12 +75,22 @@ jobs:
     name: govulncheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # SARIF hochladen
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: govulncheck
+        env:
+          CHECK_SARIF_DIR: ${{ runner.temp }}
         run: scripts/check.sh vuln
+      - if: always()
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/govulncheck.sarif
+          category: govulncheck
 
   # Meldungen zu den Bibliotheken unter web/lib/ (Versionen aus
   # web/vendored.txt), die Dependabot und Trivy nicht sehen. Eine neue
@@ -124,15 +136,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Scannt die Images der letzten drei Releases und darf dabei nur lesen; die
-  # Images sind öffentlich, eine Anmeldung braucht es nicht. Geänderte Dateien
-  # gehen als Artefakt an den Job reports.
+  # Rescan der SBOMs der letzten drei Releases. Die Images sind öffentlich,
+  # eine Anmeldung braucht es nicht; der Job darf nur lesen und Code Scanning
+  # beliefern. Verwendet wird nur eine SBOM, deren Attestierung zur
+  # Release-Workflow-Identität passt (cosign verify-attestation).
   rescan:
-    name: Re-scan released images
+    name: Re-scan released SBOMs
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      changed: ${{ steps.scan.outputs.changed }}
+    permissions:
+      contents: read
+      security-events: write # SARIF hochladen
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -141,78 +155,49 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Re-scan the latest releases
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Je Release: SBOM (linux/amd64) aus der Attestierung holen und prüfen,
+      # dann scannen. Bei einem Fehler läuft der Rest weiter; der Lauf scheitert
+      # am Ende. Der Predicate-Pfad ('.payload | @base64d | .predicate') gilt
+      # für cosign 3 und ist beim ersten Release zu prüfen.
+      - name: Fetch, verify and scan the SBOMs
         id: scan
+        env:
+          RAW: ${{ runner.temp }}/raw
+          FINAL: ${{ runner.temp }}/sarif
         run: |
           tags=$(gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName')
           if [ -z "$tags" ]; then
             echo "No release yet - nothing to scan."
+            echo "none=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Je Release mit geänderten Funden: vulnerabilities/<Tag>/vulnerabilities.json
-          mkdir vulnerabilities
+          mkdir -p .checkwork "$RAW" "$FINAL"
+          export CHECK_SARIF_DIR=$RAW
+          failed=false
           for tag in $tags; do
             version=${tag#v}
-            rm -f previous.json vulnerabilities.json
-            gh api -H "Accept: application/vnd.github.raw+json" \
-              "repos/$GH_REPO/contents/$tag/vulnerabilities.json?ref=vulnerability-reports" \
-              > previous.json 2>/dev/null || rm -f previous.json
-            REPORT_IMAGE="$IMAGE:$version" REPORT_VERSION="$version" \
-              REPORT_PREVIOUS=previous.json REPORT_OUT=vulnerabilities.json \
-              scripts/check.sh report
-            if [ -f previous.json ] && cmp -s previous.json vulnerabilities.json; then
-              echo "$tag: findings unchanged."
+            index=$(docker buildx imagetools inspect --raw "$IMAGE:$version")
+            manifest=$(printf '%s' "$index" | jq -r '.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest')
+            if ! cosign verify-attestation --type spdxjson \
+              --certificate-identity "https://github.com/$GH_REPO/.github/workflows/release.yml@refs/tags/$tag" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$IMAGE@$manifest" > ".checkwork/$tag.att.json"; then
+              echo "::error::$tag: attestation of the SBOM not found or not valid."
+              failed=true
               continue
             fi
-            mkdir "vulnerabilities/$tag"
-            cp vulnerabilities.json "vulnerabilities/$tag/vulnerabilities.json"
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "$tag: findings changed."
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.scan.outputs.changed == 'true'
-        with:
-          name: vulnerabilities
-          path: vulnerabilities/
-          if-no-files-found: error
-          retention-days: 7
-
-  # Klein gehalten, weil der Job schreiben darf: kein Checkout, schreibt nur
-  # die Dateien aus dem Job rescan über die contents-API in den Branch
-  # vulnerability-reports (je Datei ein Commit, von GitHub signiert)
-  reports:
-    name: Store the new vulnerabilities.json
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    needs: rescan
-    if: needs.rescan.outputs.changed == 'true'
-    permissions:
-      contents: write # Dateien im Branch vulnerability-reports
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
-      BRANCH: vulnerability-reports
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: vulnerabilities
-          path: vulnerabilities
-      - name: Commit to the report branch
-        run: |
-          for file in vulnerabilities/*/vulnerabilities.json; do
-            tag=$(basename "$(dirname "$file")")
-            # Nur Versions-Tags, wie sie der Job rescan aus der Release-Liste nimmt
-            if ! echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-              echo "::error::Unexpected directory in the artifact: $tag"
-              exit 1
+            jq -r '.payload | @base64d | fromjson | .predicate' ".checkwork/$tag.att.json" > ".checkwork/$tag.spdx.json"
+            if ! RESCAN_SBOM=".checkwork/$tag.spdx.json" RESCAN_NAME="$tag" scripts/check.sh rescan; then
+              echo "::error::$tag: fixable HIGH or CRITICAL findings."
+              failed=true
             fi
-            path="$tag/vulnerabilities.json"
-            args=(-X PUT "repos/$GH_REPO/contents/$path" -f branch="$BRANCH"
-              -f message="chore(reports): renew vulnerabilities.json for $tag"
-              -f content="$(base64 -w0 "$file")")
-            if sha=$(gh api "repos/$GH_REPO/contents/$path?ref=$BRANCH" --jq .sha 2>/dev/null); then
-              args+=(-f sha="$sha")
-            fi
-            commit=$(gh api "${args[@]}" --jq .commit.sha)
-            echo "$path renewed in $BRANCH ($commit)."
+            # Eine Datei je Release mit eigener Kennung: ein Upload, mehrere Kategorien
+            jq --arg id "trivy-sbom-$tag/" '.runs[].automationDetails.id = $id' "$RAW/trivy-sbom-$tag.sarif" > "$FINAL/trivy-sbom-$tag.sarif"
           done
+          [ "$failed" = false ]
+      - if: always() && steps.scan.outputs.none != 'true'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/sarif

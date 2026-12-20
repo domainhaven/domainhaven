@@ -25,6 +25,13 @@ LABEL org.opencontainers.image.title="DomainHaven" \
 COPY --from=build /out/domainhaven /usr/local/bin/domainhaven
 # Ein leeres benanntes Volume übernimmt Besitzer und Rechte dieses Verzeichnisses
 COPY --from=build --chown=65532:65532 --chmod=0750 /out/data /data
+# SBOM, Funde zum Build-Zeitpunkt (SARIF) und VEX als letzte Schicht: die Instanz
+# liest sie offline. CI legt SBOM und scan.sarif je Plattform unter
+# sbom/<arch>/ ab (check.sh sbom); ohne sie (lokaler Build) enthält das Image
+# nur die VEX-Datei. Die signierte SBOM-Attestierung in der Registry ist die
+# maßgebliche Kopie (docs/releases.md).
+ARG TARGETARCH
+COPY vex/domainhaven.openvex.json sbom/${TARGETARCH}* /usr/share/sbom/
 USER 65532:65532
 ENV DOMAINHAVEN_DATA_DIR=/data
 VOLUME ["/data"]

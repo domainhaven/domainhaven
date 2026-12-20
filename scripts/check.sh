@@ -18,8 +18,10 @@
 #   scripts/check.sh workflows  actionlint und zizmor auf .github/
 #   scripts/check.sh image      Image bauen, Image und Dockerfile mit Trivy
 #                               prüfen
-#   scripts/check.sh report     vulnerabilities.json für ein Release-Image
-#                               (Trivy und govulncheck, docs/releases.md)
+#   scripts/check.sh sbom       SBOM (Trivy) und Funde (Trivy, SARIF) eines
+#                               gebauten Images nach sbom/<arch>/, wie CI sie
+#                               ins Image kopiert (docs/releases.md)
+#   scripts/check.sh rescan     SBOM eines Releases neu scannen (Trivy, SARIF)
 #   scripts/check.sh fuzz       jedes Fuzz-Ziel FUZZTIME lang (Standard 30s)
 #   scripts/check.sh browser    Kette Showdown → DOMPurify in Chrome
 #                               (web/tests/browser/)
@@ -31,10 +33,11 @@
 # Mit CHECK_IMAGE_BUILT=1 prüft image ein schon gebautes CHECK_IMAGE, statt
 # selbst zu bauen (CI baut mit Buildx und lädt das Image vorher).
 #
-# report braucht REPORT_IMAGE (Image mit Tag oder Digest; fehlt es lokal,
-# wird es geholt) und REPORT_VERSION (ohne v). Optional: REPORT_PREVIOUS,
-# die bisherige Datei (generated_at bleibt, wenn die Funde gleich sind), und
-# REPORT_OUT, wohin die Datei kommt (sonst .vulnreport/ im Repository).
+# sbom nimmt CHECK_IMAGE (oder SBOM_IMAGE) und legt die Dateien für die
+# Plattform des Images ab: sbom/<arch>/domainhaven.spdx.json und scan.sarif.
+# rescan braucht RESCAN_SBOM (Pfad im Repository) und RESCAN_NAME; der Bericht
+# geht nach CHECK_SARIF_DIR/trivy-sbom-<RESCAN_NAME>.sarif, und HIGH oder
+# CRITICAL mit Korrektur lassen den Schritt scheitern.
 set -eu
 
 # govulncheck ist ein Go-Modul (go run), geprüft über die Checksummen-Datenbank
@@ -78,14 +81,9 @@ CHROME_IMAGE=$(from_image scripts/tools.Dockerfile chrome)
 # Race-Detektor braucht cgo und gcc
 go_image=$(from_image Dockerfile build)
 
-# Trivy-Version für vulnerabilities.json: der Tag zwischen Name und Digest
-trivy_version=${TRIVY_IMAGE%@*}
-trivy_version=${trivy_version##*:}
-
-# Arbeitsverzeichnis für die Scans: das Image als Datei und die Zwischenstände
-# von report. Steht in .gitignore und .dockerignore.
-work=$repo/.vulnreport
-host_work=$host_repo/.vulnreport
+# Arbeitsverzeichnis: das Image als Datei und Zwischenstände. Steht in .gitignore und .dockerignore.
+work=$repo/.checkwork
+host_work=$host_repo/.checkwork
 
 go_run() {
 	docker run --rm \
@@ -116,7 +114,7 @@ check_lint() {
 
 check_test() {
 	# Das Profil liegt im Arbeitsverzeichnis, das nicht ins Repository gehört
-	go_run sh -c "mkdir -p .vulnreport && go test -race -covermode=atomic -coverprofile=.vulnreport/coverage.out ./... && scripts/go-coverage.sh .vulnreport/coverage.out"
+	go_run sh -c "mkdir -p .checkwork && go test -race -covermode=atomic -coverprofile=.checkwork/coverage.out ./... && scripts/go-coverage.sh .checkwork/coverage.out"
 }
 
 # Jedes Fuzz-Ziel (func FuzzX in *_test.go) einzeln, FUZZTIME lang. go test
@@ -153,6 +151,12 @@ check_browser() {
 
 check_vuln() {
 	go_run go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...
+	# Mit CHECK_SARIF_DIR zusätzlich SARIF für Code Scanning (nur erreichbarer Code);
+	# govulncheck endet mit -format sarif immer mit 0
+	if [ -n "${CHECK_SARIF_DIR:-}" ]; then
+		go_run go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -format sarif ./... \
+			>"$CHECK_SARIF_DIR/govulncheck.sarif"
+	fi
 }
 
 check_workflows() {
@@ -200,59 +204,55 @@ check_image() {
 	fi
 	save_image "$CHECK_IMAGE"
 	if [ -n "${CHECK_SARIF_DIR:-}" ]; then
-		trivy image --scanners vuln --ignore-unfixed --format sarif --output /out/trivy-image.sarif \
-			--input /src/.vulnreport/image.tar
+		trivy image --scanners vuln --ignore-unfixed --vex /src/vex/domainhaven.openvex.json --format sarif --output /out/trivy-image.sarif \
+			--input /src/.checkwork/image.tar
 	fi
 	# Nur, was ein Update beheben kann; ungefixte CVEs würden dauerhaft blockieren
 	trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 \
-		--input /src/.vulnreport/image.tar
+		--vex /src/vex/domainhaven.openvex.json \
+		--input /src/.checkwork/image.tar
 	trivy config --severity CRITICAL,HIGH --exit-code 1 /src/Dockerfile
 	rm -f "$work/image.tar"
 }
 
-check_report() {
-	: "${REPORT_IMAGE:?set REPORT_IMAGE}" "${REPORT_VERSION:?set REPORT_VERSION}"
-	rm -rf "$work"
-	mkdir -p "$work"
-	if ! docker image inspect "$REPORT_IMAGE" >/dev/null 2>&1; then
-		docker pull -q "$REPORT_IMAGE" >/dev/null
-	fi
-	# Digest aus der Registry; ein nur lokal gebautes Image hat keinen, dann die Image-ID
-	digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REPORT_IMAGE" |
-		sed -n 's/.*@//p' | head -n 1)
-	if [ -z "$digest" ]; then
-		digest=$(docker image inspect --format '{{.Id}}' "$REPORT_IMAGE")
-	fi
-	name=${REPORT_IMAGE%@*}
-	case ${name##*/} in *:*) name=${name%:*} ;; esac
-
-	# Image samt Basis (OS-Pakete) und Go-Binary; alle Schweregrade, auch ohne Korrektur
-	save_image "$REPORT_IMAGE"
+# sbom [Image]: SBOM (SPDX, Trivy) und Funde (SARIF, Trivy) eines gebauten
+# Images, abgelegt unter sbom/<arch>/ für die Plattform des Images. Das
+# Dockerfile kopiert sie als letzte Schicht ins Image (COPY sbom/<arch>/*).
+# Beide Werkzeuge lesen das Image als Datei, ohne Docker-Socket. Trivy nimmt
+# die VEX-Datei aus dem Repository, so fehlen die Funde, die ein Mensch als
+# "nicht betroffen" bewertet hat. Auch ohne Korrektur: LOW bis CRITICAL,
+# die Instanz zeigt, was beim Build bekannt war.
+check_sbom() {
+	image=${SBOM_IMAGE:-$CHECK_IMAGE}
+	arch=$(docker image inspect --format '{{.Architecture}}' "$image")
+	rm -rf "$repo/sbom/$arch"
+	mkdir -p "$repo/sbom/$arch"
+	save_image "$image"
+	# Trivy erzeugt die SBOM selbst: aus Syfts SPDX erkennt trivy sbom das
+	# Betriebssystem nicht und fände nichts
 	docker run --rm \
+		-v "$host_work:/in:ro" -v "$host_repo/sbom/$arch:/out" \
 		-v dh-trivycache:/root/.cache/trivy \
-		-v "$host_work:/out" \
-		"$TRIVY_IMAGE" \
-		image --quiet --scanners vuln --format json --output /out/trivy.json --input /out/image.tar
+		"$TRIVY_IMAGE" image --quiet --format spdx-json --input /in/image.tar \
+		--output /out/domainhaven.spdx.json
+	docker run --rm \
+		-v "$host_repo/vex:/vex:ro" -v "$host_repo/sbom/$arch:/out" \
+		-v dh-trivycache:/root/.cache/trivy \
+		"$TRIVY_IMAGE" sbom --quiet --vex /vex/domainhaven.openvex.json \
+		--format sarif --output /out/scan.sarif /out/domainhaven.spdx.json
 	rm -f "$work/image.tar"
+	echo "sbom/$arch: $(ls "$repo/sbom/$arch" | tr '\n' ' ')"
+}
 
-	# govulncheck prüft das Binary aus dem Image: was es wirklich aufruft
-	cid=$(docker create "$REPORT_IMAGE")
-	docker cp -q "$cid:/usr/local/bin/domainhaven" "$host_work/domainhaven"
-	docker rm "$cid" >/dev/null
-	go_run sh -c "go run golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION -mode=binary -format json .vulnreport/domainhaven >.vulnreport/govulncheck.json"
-
-	set -- -trivy .vulnreport/trivy.json -govulncheck .vulnreport/govulncheck.json \
-		-version "$REPORT_VERSION" -image "$name" -digest "$digest" \
-		-tool "trivy=$trivy_version" -tool "govulncheck=$GOVULNCHECK_VERSION" \
-		-o .vulnreport/vulnerabilities.json
-	if [ -n "${REPORT_PREVIOUS:-}" ] && [ -f "$REPORT_PREVIOUS" ]; then
-		cp "$REPORT_PREVIOUS" "$work/previous.json"
-		set -- "$@" -previous .vulnreport/previous.json
-	fi
-	go_run go run ./cmd/vulnreport "$@"
-	if [ -n "${REPORT_OUT:-}" ]; then
-		cp "$work/vulnerabilities.json" "$REPORT_OUT"
-	fi
+# rescan: neuer Scan einer SBOM (RESCAN_SBOM, Pfad im Repository) gegen die
+# aktuelle Trivy-Datenbank. Der Bericht (SARIF, Code Scanning) geht nach
+# CHECK_SARIF_DIR; behebbare CRITICAL/HIGH lassen den Schritt scheitern, nach
+# dem Bericht.
+check_rescan() {
+	: "${RESCAN_SBOM:?set RESCAN_SBOM}" "${RESCAN_NAME:?set RESCAN_NAME}" "${CHECK_SARIF_DIR:?set CHECK_SARIF_DIR}"
+	vex=/src/vex/domainhaven.openvex.json
+	trivy sbom --quiet --vex "$vex" --format sarif --output "/out/trivy-sbom-$RESCAN_NAME.sarif" "/src/$RESCAN_SBOM"
+	trivy sbom --quiet --vex "$vex" --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "/src/$RESCAN_SBOM"
 }
 
 # Jede Datei unter web/lib/ (außer UPSTREAM.md) steht mit ihrer Prüfsumme in
@@ -301,9 +301,9 @@ fi
 
 for step in "$@"; do
 	case $step in
-	fmt | vet | lint | test | js | vuln | vendored | advisories | workflows | image | report | fuzz | browser) run "$step" ;;
+	fmt | vet | lint | test | js | vuln | vendored | advisories | workflows | image | sbom | rescan | fuzz | browser) run "$step" ;;
 	*)
-		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, vendored, advisories, workflows, image, report, fuzz, browser)" >&2
+		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, vendored, advisories, workflows, image, sbom, rescan, fuzz, browser)" >&2
 		exit 2
 		;;
 	esac
