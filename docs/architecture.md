@@ -2196,13 +2196,3 @@ sketched in [ui-design.md](ui-design.md#views).
   personal data; secret values never appear, only variable names. Before
   building it, go through the error paths of the adapters and decide
   whether domain names stay in. Recorded 20 December 2026.
-- **Fake clock in more tests.** `notify/ntfy_test.go` runs in a
-  `testing/synctest` bubble, so its timeout needs no real waiting. Tests
-  that still wait on the real clock could do the same: the polling loops in
-  `sync/scheduler_test.go` and `update/checker_test.go`, and the fixed
-  20 ms pause in `httpapi/throttle_test.go` before it checks that a client
-  who left keeps its place. With `synctest.Wait` they would check once every
-  goroutine is blocked, instead of trusting that 20 ms is enough. None of
-  them has failed so far. The tests in `cmd/domainhaven` start a real server
-  on a port; a goroutine waiting on the network does not count as blocked
-  in a bubble, so they keep their loops. Recorded 20 December 2026.
