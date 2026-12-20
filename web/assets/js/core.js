@@ -664,6 +664,15 @@
 		return data.unicode === data.domain ? data.domain : data.unicode + ' (' + data.domain + ')';
 	}
 
+	// Antwort eines Kontos: aus seinen Domains des letzten erfolgreichen
+	// Syncs (synced_at); ohne erfolgreichen Sync gibt es keine Antwort
+	function accountText(a) {
+		if (a.synced_at) {
+			return a.managed ? 'manages this domain; it is added by the sync' : 'does not manage this domain';
+		}
+		return a.error ? 'not synced yet; the last sync failed: ' + a.error : 'not synced yet; the next sync fetches its domains';
+	}
+
 	// Zeilen [Bezeichnung, Text] des Abfrageergebnisses; leere Texte zeigt
 	// die Seite nicht
 	function lookupFacts(data) {
@@ -672,8 +681,7 @@
 			facts.push(['Already in DomainHaven', (e.source === 'manual' ? 'entered by hand' : 'from the registrar API') + (e.account ? ', account ' + e.account : '')]);
 		});
 		(data.accounts || []).forEach(function (a) {
-			var text = a.error ? 'check failed: ' + a.error : (a.managed ? 'manages this domain; it is added by the sync' : 'does not manage this domain');
-			facts.push(['Account ' + a.label, text]);
+			facts.push(['Account ' + a.label, accountText(a)]);
 		});
 		if (!data.accounts || data.accounts.length === 0) {
 			facts.push(['Registrar accounts', 'none with an API configured']);

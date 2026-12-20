@@ -75,7 +75,10 @@ func resolveClient(trusted []netip.Prefix, remoteAddr string, forwarded []string
 				return direct
 			}
 			if !isTrusted(trusted, addr) {
-				return client{remote: addr.String(), via: direct.remote}
+				// addr ist schon geparst; logsafe.String ändert daran nichts,
+				// macht aber auch für die statische Analyse sichtbar, dass der
+				// Wert aus dem Header neutralisiert ins Log geht
+				return client{remote: logsafe.String(addr.String()), via: direct.remote}
 			}
 		}
 	}

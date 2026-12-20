@@ -433,7 +433,8 @@ from other scripts are not shown.
 1. **Look up** (`POST /api/domains/lookup`): normalises the name, checks
    for every registrar account with an API whether its domains from the
    last successful sync in `domains.json` contain the name (an account
-   without a successful sync reports `not synced yet`), asks RDAP and
+   without a successful sync has no `synced_at` and gives no answer; `error`
+   then holds the error of its last attempt, if there was one), asks RDAP and
    reports whether the domain is already in `domains.json`. Registrars are
    not contacted. Nothing is saved.
 2. **Save** (`POST /api/domains`): normalises and validates the input,
@@ -1450,7 +1451,15 @@ error at start that names the entry; all invalid entries are reported
 together. An entry that covers every address of a family (`0.0.0.0/0`,
 `::/0`, also `::ffff:0:0/96`) lets any client choose its address in the
 log; `serve` accepts it and logs a warning at every start
-(`config.Config.TrustedProxiesForEveryAddress`).
+(`config.Config.TrustedProxiesForEveryAddress`). A second warning names
+very large networks, IPv4 shorter than `/8` and IPv6 shorter than `/32`
+(`config.Config.TrustedProxiesTooWide`): every device in them can choose
+its address in the log, and a list that covers every address in parts
+(`0.0.0.0/1,128.0.0.0/1`) shows up there. Every listed address counts as a
+proxy, including other containers in a listed Docker network and, through
+the gateway, programs on the host that use a published port; the README
+therefore recommends the proxy's address or a network of its own for the
+proxy and DomainHaven.
 
 `DOMAINHAVEN_AUTH=none` replaces Basic Auth with `httpapi.NoAuth`, which lets
 every request through. It is meant for local development with the port on
@@ -1497,7 +1506,7 @@ POST /api/domains
 Only `domain` and `account` are required. The look-up answers `200` with the
 normalised name (`domain`, `unicode`), existing records (`existing`), one
 entry per registrar account (`accounts`: `id`, `label`, `adapter`,
-`managed`, `error`) and the RDAP data (`rdap`). The save answers `201` with
+`managed`, `synced_at`, `error`) and the RDAP data (`rdap`). The save answers `201` with
 the stored record. Errors are JSON `{"error": "...", "field": "..."}`: `400`
 for invalid input, `409` if the domain is already there, `409` when 1000
 manual domains are there already, `429` with `Retry-After` when the quota
@@ -1557,7 +1566,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
 | `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications. Its host is one of the names the server answers under (see [HTTP API](#http-api)) |
 | – | `DOMAINHAVEN_ALLOWED_HOSTS` | none; more host names the server answers under, comma-separated, without scheme, port or path. Environment only; an invalid entry is an error at start |
-| – | `DOMAINHAVEN_TRUSTED_PROXIES` | none; IP addresses and CIDR networks of the reverse proxies whose `X-Forwarded-For` names the client in the log, comma-separated (see [HTTP API](#http-api)). Environment only; an invalid entry is an error at start, an entry for every address a warning |
+| – | `DOMAINHAVEN_TRUSTED_PROXIES` | none; IP addresses and CIDR networks of the reverse proxies whose `X-Forwarded-For` names the client in the log, comma-separated (see [HTTP API](#http-api)). Environment only; an invalid entry is an error at start, an entry for every address or a very large network a warning |
 | `ntfy_topic` | `DOMAINHAVEN_NTFY_TOPIC` | none; notifications are off without it |
 | `ntfy_url` | `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh`; HTTPS only, `http://` also with `DOMAINHAVEN_ENV=dev` |
 | `ntfy_priority` | `DOMAINHAVEN_NTFY_PRIORITY` | by message; `1` to `5` or `min`, `low`, `default`, `high`, `max` |
@@ -1865,7 +1874,7 @@ format the banner is left out, so every line stays one JSON object. `sync`,
 `notifications on` is written the same way, so the log names the ntfy
 server at every level. The warnings of the start (an unknown variable, a
 short topic on the public server, an old build, sign-in off, trusted
-proxies for every address) are `WARN`
+proxies for every address or very large networks) are `WARN`
 and therefore in the log at the `prod` default too.
 
 | Event | Level | Message and fields |
@@ -1875,6 +1884,7 @@ and therefore in the log at the `prod` default too.
 | Unknown variables | `WARN` | `unknown variable; it has no effect, check the name`: `variable`, `similar` (the nearest known setting), `known`; one line per set variable with the prefix `DOMAINHAVEN_` that nothing reads, names only, never the value (see [Detected accounts](#detected-accounts)) |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
 | Trusted proxies | `WARN` | `trusted proxies include every address: any client can choose the address the log shows for it with X-Forwarded-For`: `entries`, `env`, `fix`; at every start while `DOMAINHAVEN_TRUSTED_PROXIES` holds `0.0.0.0/0` or `::/0` |
+| Trusted proxies | `WARN` | `trusted proxies include very large networks: every device in them can choose the address the log shows for it with X-Forwarded-For`: `entries`, `env`, `fix`; at every start while `DOMAINHAVEN_TRUSTED_PROXIES` holds an IPv4 network wider than `/8` or an IPv6 network wider than `/32` (other than `/0`) |
 | Update check | `INFO` | `update check on; asks api.github.com once a day`: `mode`, `version`, `urls` (every address the check contacts), `env`; or `update check off; no connection to api.github.com` (default), or `update check skipped` for edge and dev builds; once at start (see [Version and update check](#version-and-update-check)) |
 | Old build | `WARN` | `this build has no version number and is old; it does not check for updates or security notices`: `version`, `commit_date`, `age_days`, `fix`; once, at start or when a running `edge` or `dev` build gets older than 30 days (see [Version and update check](#version-and-update-check)) |
 | Sync | `INFO` | `sync started` (`reason`), `account synced` (`account`, `adapter`, `domains`, `duration_ms`), `sync finished` (`accounts`, `failed`, `domains`, `duration_ms`, `next_run`; `WARN` if an account failed) |
@@ -2226,3 +2236,24 @@ sketched in [ui-design.md](ui-design.md#views).
   there, so page requests need no file access. To weigh against it: the
   memory limit of the container (128 MiB in `compose.yaml`) and large
   portfolios with many detail pages. Recorded 20 December 2026.
+- **A maintained Markdown parser in markdown-pages.js.** The vendored
+  markdown-pages.js renders Markdown with Showdown 2.1.0, which has had no
+  release since 2022. markdown-pages.js (upstream) could move to a parser
+  that is still maintained; DomainHaven would then take over the new
+  upstream release and update `web/vendored.txt`. Until then the weekly
+  advisory check covers Showdown (see
+  [Checks](checks.md#embedded-libraries)). Recorded 20 December 2026.
+- **Placeholders only from pages, not from data.** markdown-pages.js
+  expands its placeholders, such as the menu and the table of contents,
+  anywhere in a page, including in text that comes from data, such as a
+  domain note. markdown-pages.js (upstream) could offer a way to keep a
+  part of the page out of that; DomainHaven would then use it for data and
+  add a case for it to the browser test of the sanitizer chain (see
+  [Checks](checks.md#sanitizer-chain)). Recorded 20 December 2026.
+- **Clean the domain status when it is fetched.** The IONOS and OVHcloud
+  clients replace control and format characters in texts from the API with
+  a space. The INWX adapter and the status field of the IONOS adapter keep
+  the domain status as the API sends it; `render.Text` cleans it when the
+  pages are rendered. Cleaning it on fetch as well would keep such
+  characters out of the JSON in `/data` as well. Recorded
+  20 December 2026.

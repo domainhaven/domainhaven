@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -142,7 +143,7 @@ func (c *Client) Domain(ctx context.Context, name string) (Result, error) {
 		c.log.Debug("rdap no server in bootstrap", "domain", logDomain)
 		return Result{}, ErrNoServer
 	}
-	u := server.JoinPath("domain", name)
+	u := server.JoinPath("domain", url.PathEscape(name))
 	logServer := logsafe.String(u.Host)
 	if until, ok := c.blockedUntil(u.Host); ok {
 		c.log.Debug("rdap server paused after rate limit", "domain", logDomain, "server", logServer, "until", until)

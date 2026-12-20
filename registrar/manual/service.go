@@ -125,7 +125,8 @@ func (s *Service) Lookup(ctx context.Context, input string) (LookupResult, error
 
 // checkAccounts meldet für jedes Konto mit API, ob seine Domains aus dem
 // letzten erfolgreichen Sync name enthalten. Ein Konto ohne erfolgreichen
-// Sync bekommt einen Fehler statt einer Antwort.
+// Sync hat kein SyncedAt und als Error den Fehler des letzten Versuchs,
+// falls es einen gab.
 func (s *Service) checkAccounts(ds model.Dataset, name string) []AccountCheck {
 	status := make(map[string]model.AccountStatus, len(ds.Accounts))
 	for _, st := range ds.Accounts {
@@ -137,13 +138,9 @@ func (s *Service) checkAccounts(ds model.Dataset, name string) []AccountCheck {
 			continue
 		}
 		c := AccountCheck{ID: account.ID, Label: account.Name(), Adapter: account.Adapter}
-		st, ok := status[account.ID]
-		switch {
-		case !ok || st.LastSuccess == nil && st.Error == "":
-			c.Error = "not synced yet"
-		case st.LastSuccess == nil:
-			c.Error = "not synced yet: " + st.Error
-		default:
+		if st := status[account.ID]; st.LastSuccess == nil {
+			c.Error = st.Error
+		} else {
 			c.SyncedAt = st.LastSuccess
 			c.Managed = slices.ContainsFunc(ds.Domains, func(d model.Domain) bool {
 				return d.Name == name && d.Source == model.SourceRegistrar && d.Account == account.ID

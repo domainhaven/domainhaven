@@ -192,7 +192,10 @@ cache and signs in to the registry only right before the push. It runs in
 the GitHub environment `release`, which accepts only tags matching `v*`.
 
 Each release image carries an SPDX SBOM and build provenance and is signed
-keylessly with cosign through the identity of the *Release* workflow:
+keylessly with cosign through the identity of the *Release* workflow. The
+signatures of release and edge images are stored in the Sigstore bundle
+format; verify them with cosign 3 or later, as cosign 2 reports "no
+signatures found":
 
 ```sh
 cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
