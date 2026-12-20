@@ -2181,3 +2181,11 @@ sketched in [ui-design.md](ui-design.md#views).
 - **DNS view.** Show the DNS zones of a registrar account, for
   OVHcloud through `GET /domain/zone` and `GET /domain/zone/*`; the
   recommended OVHcloud key already has these rights.
+- **Error details from the sync API in dev.** With `DOMAINHAVEN_ENV=dev`
+  the other routes put the reason into a 500 response;
+  `POST /api/sync` still answers only `{"status":"error"}`. It could add the
+  reason as a `detail` field in dev. Such texts can hold domain names,
+  account IDs and whatever a registrar API answers, which may count as
+  personal data; secret values never appear, only variable names. Before
+  building it, go through the error paths of the adapters and decide
+  whether domain names stay in. Recorded 20 December 2026.
