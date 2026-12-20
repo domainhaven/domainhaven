@@ -19,4 +19,4 @@ compose.yaml
 Dockerfile
 .dockerignore
 Claude outputs/
-.vulnreport/
+.checkwork/

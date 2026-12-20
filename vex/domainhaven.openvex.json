@@ -1,0 +1,9 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/domainhaven/domainhaven/vex/domainhaven.openvex.json",
+  "author": "DomainHaven maintainers",
+  "role": "Maintainer",
+  "timestamp": "2026-12-21T00:00:00Z",
+  "version": 1,
+  "statements": []
+}

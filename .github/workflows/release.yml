@@ -7,25 +7,29 @@ name: Release
 #   2. dieselben Prüfungen wie CI (Go und JavaScript) und das Trivy-Gate auf
 #      Image und Dockerfile (scripts/check.sh image);
 #   3. Image X.Y.Z, X.Y und latest (latest und X.Y nicht für Vorabversionen
-#      wie v0.1.0-rc.1), mit SBOM, Provenance und cosign-Signatur;
+#      wie v0.1.0-rc.1), mit BuildKit-SBOM, Provenance und cosign-Signatur.
+#      SBOM (SPDX) und Funde (SARIF) entstehen je Plattform im Job scan, vor
+#      jedem Schreibrecht, und liegen als letzte Schicht im Image unter
+#      /usr/share/sbom/ (Dockerfile). Je Plattform bindet cosign attest die
+#      SBOM an den Manifest-Digest; die Attestierung in der Registry ist die
+#      maßgebliche Kopie;
 #   4. GitHub-Release als Entwurf mit Notizen aus Tag-Nachricht, Meilenstein,
 #      generierten Notizen (.github/release.yml) und Commit-Liste;
-#   5. vulnerabilities.json im Branch vulnerability-reports unter
-#      vX.Y.Z/vulnerabilities.json: Funde von Trivy (Image samt Basis und
-#      Go-Binary) und govulncheck im veröffentlichten Image; security.yml
-#      erneuert die Datei wöchentlich (docs/releases.md);
+#   5. scan.sarif (Funde zum Build-Zeitpunkt, linux/amd64) hängt am Release, und
+#      die Release-Notizen nennen die Funde als Liste, aus der eine Instanz
+#      "behoben in" liest. Spätere Funde meldet security.yml (wöchentlich:
+#      Code Scanning, bei neuen HIGH/CRITICAL schlägt der Lauf fehl);
 #   6. erst dann wird der Entwurf veröffentlicht und der Meilenstein
 #      geschlossen (nicht bei Vorabversionen). Releases sind unveränderlich
 #      ("Immutable releases"): nach dem Veröffentlichen bleiben Tag und
-#      Assets, wie sie sind; deshalb liegt die Fund-Datei nicht am Release.
-#      Instanzen sehen das Release erst, wenn ihre Fund-Datei schon da ist.
+#      Assets, wie sie sind; deshalb enthält das Release nur die Funde zum
+#      Build-Zeitpunkt.
 #
 # Rechte: Jobs, die Prüfwerkzeuge starten oder Dateien zusammenstellen (scan,
-# notes, report), dürfen nur lesen. Schreiben dürfen nur vier Jobs: image
-# (Registry, Signatur), release (Entwurf), vulnerabilities (Datei im Branch)
-# und publish (Veröffentlichen, Meilenstein). Die drei letzten sind klein,
-# haben keinen Checkout und bekommen, was sie veröffentlichen, als Artefakt
-# aus einem lesenden Job.
+# notes), dürfen nur lesen. Schreiben dürfen nur drei Jobs: image (Registry,
+# Signatur, Attestierung), release (Entwurf) und publish (Veröffentlichen,
+# Meilenstein). Die zwei letzten sind klein, haben keinen Checkout und
+# bekommen, was sie veröffentlichen, als Artefakt aus einem lesenden Job.
 on:
   push:
     tags: ["v*"]
@@ -118,7 +122,7 @@ jobs:
   # Datei (scripts/check.sh). Dieselbe Prüfung lädt ci.yml für main als SARIF
   # hoch, hier zählt nur das Ergebnis.
   scan:
-    name: Trivy gate (image and Dockerfile)
+    name: Trivy gate, SBOM and findings
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: guard
@@ -136,22 +140,54 @@ jobs:
             echo "version=${TAG#v}"
             echo "date=$(git log -1 --format=%cI)"
           } >> "$GITHUB_OUTPUT"
-      - name: Build
+      - name: Build (linux/amd64)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          platforms: linux/amd64
           load: true
           push: false
-          tags: domainhaven:release-scan
+          tags: domainhaven:release-scan-amd64
+          build-args: |
+            VERSION=${{ steps.rev.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ steps.rev.outputs.date }}
+      # Die Schicht mit SBOM und Funden kennt nur das Release-Image; hier wird
+      # nur beschrieben, nicht gepusht. Die Laufzeit-Stufe kopiert nur, ein
+      # Bauen für arm64 braucht kein QEMU.
+      - name: Build (linux/arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: domainhaven:release-scan-arm64
           build-args: |
             VERSION=${{ steps.rev.outputs.version }}
             COMMIT=${{ github.sha }}
             DATE=${{ steps.rev.outputs.date }}
       - name: Trivy (image and Dockerfile)
         env:
-          CHECK_IMAGE: domainhaven:release-scan
+          CHECK_IMAGE: domainhaven:release-scan-amd64
           CHECK_IMAGE_BUILT: "1"
         run: scripts/check.sh image
+      # SBOM und Funde je Plattform nach sbom/<arch>/; der Job image kopiert sie
+      # ins Image und bindet die SBOM per Attestierung an den Digest
+      - name: SBOM and findings (amd64)
+        env:
+          SBOM_IMAGE: domainhaven:release-scan-amd64
+        run: scripts/check.sh sbom
+      - name: SBOM and findings (arm64)
+        env:
+          SBOM_IMAGE: domainhaven:release-scan-arm64
+        run: scripts/check.sh sbom
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/
+          if-no-files-found: error
+          retention-days: 7
 
   image:
     name: Build, push and sign image
@@ -173,6 +209,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # SBOM und Funde aus dem Job scan; das Dockerfile kopiert sie als letzte Schicht
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - id: meta
@@ -217,6 +258,18 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      # Je Plattform die SBOM aus dem Job scan an den Manifest-Digest binden.
+      # Prüfen mit cosign verify-attestation --type spdxjson (docs/releases.md).
+      - name: Attest SBOMs
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          index=$(docker buildx imagetools inspect --raw "$IMAGE@$DIGEST")
+          for arch in amd64 arm64; do
+            manifest=$(printf '%s' "$index" | jq -r --arg arch "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest')
+            cosign attest --yes --type spdxjson --predicate "sbom/$arch/domainhaven.spdx.json" "$IMAGE@$manifest"
+            echo "Attested sbom/$arch for $manifest"
+          done
 
   # Stellt die Release-Notizen zusammen und darf dabei nur lesen. Der Job
   # release übernimmt die beiden Dateien als Artefakt.
@@ -224,8 +277,9 @@ jobs:
     name: Release notes
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Erst wenn das Image veröffentlicht ist, verweisen die Notizen darauf
-    needs: image
+    # Erst wenn das Image veröffentlicht ist, verweisen die Notizen darauf; die
+    # Funde kommen aus dem Job scan
+    needs: [image, scan]
     outputs:
       milestone: ${{ steps.milestone.outputs.number }}
     permissions:
@@ -245,6 +299,11 @@ jobs:
       # checkout lässt den Tag ohne Annotation zurück; das Tag-Objekt nachladen
       - name: Fetch tag annotation
         run: git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom
 
       - name: Find milestone
         id: milestone
@@ -306,6 +365,14 @@ jobs:
 
             echo "Container image: \`$IMAGE:${TAG#v}\`"
             echo
+
+            # Funde zum Build-Zeitpunkt (linux/amd64): Zeile "Kennung Paket". Eine
+            # Instanz liest "behoben in" aus dieser Liste; der Kommentar bleibt in
+            # der Ansicht unsichtbar. Vollständig: scan.sarif am Release.
+            echo "<!-- domainhaven-findings"
+            jq -r '.runs[0].results[] | "\(.ruleId) \(.message.text | capture("Package: (?<p>[^\\n]+)").p)"' sbom/amd64/scan.sarif | sort -u
+            echo "-->"
+            echo
           } > release-notes/notes.md
 
           {
@@ -336,9 +403,9 @@ jobs:
     name: GitHub release (draft)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [image, notes]
+    needs: [image, notes, scan]
     permissions:
-      contents: write # Release als Entwurf anlegen
+      contents: write # Release als Entwurf anlegen und scan.sarif anhängen
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
@@ -357,6 +424,12 @@ jobs:
         with:
           name: release-notes
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.exists.outputs.skip != 'true'
+        with:
+          name: sbom
+          path: sbom
+
       - name: Create draft
         if: steps.exists.outputs.skip != 'true'
         run: |
@@ -374,70 +447,17 @@ jobs:
           gh release edit "$TAG" --notes-file body.md
           cat body.md
 
-  # Scannt das veröffentlichte Image und schreibt vulnerabilities.json. Der
-  # Job darf nur lesen und meldet sich nicht an: das Image ist öffentlich.
-  report:
-    name: Scan the released image
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: image
-    env:
-      VERSION: ${{ needs.image.outputs.version }}
-      DIGEST: ${{ needs.image.outputs.digest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Scan the released image
-        run: >-
-          REPORT_IMAGE="$IMAGE@$DIGEST" REPORT_VERSION="$VERSION"
-          REPORT_OUT=vulnerabilities.json scripts/check.sh report
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vulnerabilities
-          path: vulnerabilities.json
-          if-no-files-found: error
-          retention-days: 7
+          # Funde zum Build-Zeitpunkt (linux/amd64) als Asset
+          cp sbom/amd64/scan.sarif scan.sarif
+          gh release upload "$TAG" scan.sarif
 
-  # Klein gehalten, weil der Job schreiben darf: kein Checkout, schreibt nur
-  # die Datei aus dem Job report über die contents-API in den Branch
-  # vulnerability-reports (ein Commit, von GitHub signiert)
-  vulnerabilities:
-    name: Store vulnerabilities.json
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    needs: report
-    permissions:
-      contents: write # Datei im Branch vulnerability-reports
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
-      BRANCH: vulnerability-reports
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: vulnerabilities
-      - name: Commit to the report branch
-        run: |
-          path="$TAG/vulnerabilities.json"
-          args=(-X PUT "repos/$GH_REPO/contents/$path" -f branch="$BRANCH"
-            -f message="chore(reports): vulnerabilities.json for $TAG"
-            -f content="$(base64 -w0 vulnerabilities.json)")
-          # Bei einem wiederholten Lauf gibt es die Datei schon
-          if sha=$(gh api "repos/$GH_REPO/contents/$path?ref=$BRANCH" --jq .sha 2>/dev/null); then
-            args+=(-f sha="$sha")
-          fi
-          commit=$(gh api "${args[@]}" --jq .commit.sha)
-          echo "$path stored in $BRANCH ($commit)."
-
-  # Veröffentlicht den Entwurf erst, wenn die Fund-Datei im Branch liegt.
-  # Danach sind Tag und Assets unveränderlich; Titel und Notizen nicht.
+  # Veröffentlicht den Entwurf. Danach sind Tag und Assets unveränderlich;
+  # Titel und Notizen nicht.
   publish:
     name: Publish release
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [release, vulnerabilities, notes]
+    needs: [release, notes]
     permissions:
       contents: write # Entwurf veröffentlichen
       issues: write # Meilenstein schließen
