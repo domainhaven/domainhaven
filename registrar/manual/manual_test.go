@@ -229,8 +229,8 @@ func TestLookupAnswersTheAccountsFromTheLastSync(t *testing.T) {
 	want := []AccountCheck{
 		{ID: "inwx-main", Label: "INWX-MAIN", Adapter: "fake", Managed: true, SyncedAt: &synced},
 		{ID: "inwx-other", Label: "INWX-OTHER", Adapter: "fake", SyncedAt: &synced},
-		{ID: "inwx-down", Label: "INWX-DOWN", Adapter: "fake", Error: "not synced yet: login failed"},
-		{ID: "inwx-new", Label: "INWX-NEW", Adapter: "fake", Error: "not synced yet"},
+		{ID: "inwx-down", Label: "INWX-DOWN", Adapter: "fake", Error: "login failed"},
+		{ID: "inwx-new", Label: "INWX-NEW", Adapter: "fake"},
 	}
 	if len(res.Accounts) != len(want) {
 		t.Fatalf("accounts = %+v", res.Accounts)

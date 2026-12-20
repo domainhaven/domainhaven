@@ -72,9 +72,10 @@ describe('lookupFacts', () => {
 		const data = {
 			existing: [{ source: 'manual' }, { source: 'api', account: 'inwx-main' }],
 			accounts: [
-				{ label: 'INWX', managed: true },
-				{ label: 'IONOS', managed: false },
+				{ label: 'INWX', managed: true, synced_at: '2026-12-01T09:00:00Z' },
+				{ label: 'IONOS', managed: false, synced_at: '2026-12-01T09:00:00Z' },
 				{ label: 'OVHcloud', error: 'timeout' },
+				{ label: 'Netcup' },
 			],
 			rdap: {
 				last_success: '2026-12-01T10:00:00Z',
@@ -96,7 +97,8 @@ describe('lookupFacts', () => {
 			['Already in DomainHaven', 'from the registrar API, account inwx-main'],
 			['Account INWX', 'manages this domain; it is added by the sync'],
 			['Account IONOS', 'does not manage this domain'],
-			['Account OVHcloud', 'check failed: timeout'],
+			['Account OVHcloud', 'not synced yet; the last sync failed: timeout'],
+			['Account Netcup', 'not synced yet; the next sync fetches its domains'],
 			['Registrar (RDAP)', 'Example Registrar'],
 			['Expires (RDAP)', '2027-01-31'],
 			['Registered (RDAP)', '2020-01-31'],
@@ -118,7 +120,7 @@ describe('lookupFacts', () => {
 
 	test('shows only the RDAP error after a failed lookup', () => {
 		// Arrange
-		const data = { accounts: [{ label: 'INWX', managed: false }], rdap: { error: 'no RDAP server for .example' } };
+		const data = { accounts: [{ label: 'INWX', managed: false, synced_at: '2026-12-01T09:00:00Z' }], rdap: { error: 'no RDAP server for .example' } };
 
 		// Act
 		const facts = lookup.lookupFacts(data);
@@ -132,7 +134,7 @@ describe('lookupFacts', () => {
 
 	test('leaves out empty RDAP values and says when no expiry is published', () => {
 		// Arrange
-		const data = { accounts: [{ label: 'INWX', managed: false }], rdap: { last_success: '2026-12-01', server: 'rdap.example' } };
+		const data = { accounts: [{ label: 'INWX', managed: false, synced_at: '2026-12-01T09:00:00Z' }], rdap: { last_success: '2026-12-01', server: 'rdap.example' } };
 
 		// Act
 		const facts = lookup.lookupFacts(data);

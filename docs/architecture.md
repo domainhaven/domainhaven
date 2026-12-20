@@ -433,7 +433,8 @@ from other scripts are not shown.
 1. **Look up** (`POST /api/domains/lookup`): normalises the name, checks
    for every registrar account with an API whether its domains from the
    last successful sync in `domains.json` contain the name (an account
-   without a successful sync reports `not synced yet`), asks RDAP and
+   without a successful sync has no `synced_at` and gives no answer; `error`
+   then holds the error of its last attempt, if there was one), asks RDAP and
    reports whether the domain is already in `domains.json`. Registrars are
    not contacted. Nothing is saved.
 2. **Save** (`POST /api/domains`): normalises and validates the input,
@@ -1497,7 +1498,7 @@ POST /api/domains
 Only `domain` and `account` are required. The look-up answers `200` with the
 normalised name (`domain`, `unicode`), existing records (`existing`), one
 entry per registrar account (`accounts`: `id`, `label`, `adapter`,
-`managed`, `error`) and the RDAP data (`rdap`). The save answers `201` with
+`managed`, `synced_at`, `error`) and the RDAP data (`rdap`). The save answers `201` with
 the stored record. Errors are JSON `{"error": "...", "field": "..."}`: `400`
 for invalid input, `409` if the domain is already there, `409` when 1000
 manual domains are there already, `429` with `Retry-After` when the quota
