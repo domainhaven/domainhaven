@@ -2206,3 +2206,20 @@ sketched in [ui-design.md](ui-design.md#views).
   them has failed so far. The tests in `cmd/domainhaven` start a real server
   on a port; a goroutine waiting on the network does not count as blocked
   in a bubble, so they keep their loops. Recorded 20 December 2026.
+- **Audit line of `calendar-reset` in the server log.** Run through
+  `docker exec`, `domainhaven calendar-reset` is a process of its own, so
+  its audit line `calendar.link_renewed` goes to the output of the command
+  and not to the log of the running server. The server already notices the
+  new key at once; it could write the audit line itself at that moment, so
+  every change shows up in one log. Recorded 20 December 2026.
+- **Age hint for builds without a date.** A plain `docker build` sets
+  `DATE=unknown`, so such a build has nothing to count from and never
+  reports its age. When the build sees the git metadata, the binary could
+  fall back to the commit time that Go records (`debug.ReadBuildInfo`,
+  `vcs.time`). Recorded 20 December 2026.
+- **Generated pages in memory.** The pages under `pages/` are read from
+  `/data` on every request, although they change only after a sync. The
+  server could keep them in memory after each sync and serve them from
+  there, so page requests need no file access. To weigh against it: the
+  memory limit of the container (128 MiB in `compose.yaml`) and large
+  portfolios with many detail pages. Recorded 20 December 2026.
