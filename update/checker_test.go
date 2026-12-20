@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -91,6 +92,22 @@ func newChecker(t *testing.T, gh *fakeGitHub, current string, path string) (*Che
 		Logger:    slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now:       clk.now,
 	}, clk, &logs
+}
+
+// roundTripFunc beantwortet eine Anfrage mit einer Funktion.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// inMemoryClient schickt jede Anfrage im Speicher an h, ohne Socket. In einer
+// synctest-Bubble zählt Warten auf das Netz nicht als blockiert; mit dem
+// Testserver kehrte synctest.Wait nie zurück.
+func inMemoryClient(h http.Handler) *http.Client {
+	return &http.Client{Timeout: 5 * time.Second, Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Result(), nil
+	})}
 }
 
 func release(tag string) string {
@@ -330,32 +347,33 @@ func TestRunChecksAndStopsWithContext(t *testing.T) {
 	// Arrange
 	gh := &fakeGitHub{body: release("v0.2.0")}
 	c, _, _ := newChecker(t, gh, "0.1.0", "")
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
+	c.Client = inMemoryClient(gh)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
 
-	// Act
-	go func() { c.Run(ctx); close(done) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, ok := c.Available(); ok {
-			break
+		// Act: Wait kehrt zurück, sobald Run nach der ersten Abfrage auf den
+		// nächsten Termin wartet
+		go func() { c.Run(ctx); close(done) }()
+		synctest.Wait()
+		requests := gh.count()
+		_, available := c.Available()
+		cancel()
+		synctest.Wait()
+
+		// Assert
+		select {
+		case <-done:
+		default:
+			t.Fatal("Run did not stop")
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	cancel()
-
-	// Assert
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Run did not stop")
-	}
-	if gh.count() != 1 {
-		t.Fatalf("%d requests, want 1 (the next is due in 24h)", gh.count())
-	}
-	if _, ok := c.Available(); !ok {
-		t.Fatal("no update after Run")
-	}
+		if requests != 1 {
+			t.Fatalf("%d requests, want 1 (the next is due in 24h)", requests)
+		}
+		if !available {
+			t.Fatal("no update after Run")
+		}
+	})
 }
 
 func TestAvailableOnNilChecker(t *testing.T) {

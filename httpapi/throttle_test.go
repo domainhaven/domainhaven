@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/domainhaven/domainhaven/model"
@@ -72,6 +73,13 @@ func (c *countingAuth) Authenticate(r *http.Request) bool {
 // Zugangsdaten.
 func countingGuardFixture(t *testing.T) (http.Handler, *signInGuard, *testClock, *lockedLog, *countingAuth) {
 	t.Helper()
+	return countingGuardFixtureWithLimit(t, MaxConcurrentRequests)
+}
+
+// countingGuardFixtureWithLimit ist countingGuardFixture mit limit Plätzen
+// für gleichzeitige Anfragen statt MaxConcurrentRequests.
+func countingGuardFixtureWithLimit(t *testing.T, limit int) (http.Handler, *signInGuard, *testClock, *lockedLog, *countingAuth) {
+	t.Helper()
 	basic, err := NewBasicAuth(Credentials{User: testUser, Password: secret.NewValue(testPassword)})
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +98,7 @@ func countingGuardFixture(t *testing.T) (http.Handler, *signInGuard, *testClock,
 	h, err := newHandler(Options{
 		Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(),
 		Calendar: &fakeCalendar{token: calendarTestToken}, AllowedHosts: testHosts, Logger: log,
-	}, guard, newRequestLimit(MaxConcurrentRequests, log))
+	}, guard, newRequestLimit(limit, log))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,58 +355,56 @@ func TestEverySignInGets429WithoutACheckAtTheCap(t *testing.T) {
 // Wartezeit nur so viele geprüft, wie es Plätze gibt; alle anderen bekommen
 // sofort 429. Erst wenn die Wartezeit vorbei ist, sind wieder Plätze frei.
 func TestAFloodChecksAtMostOnePlaceFullPerDelay(t *testing.T) {
-	// Arrange
-	const flood = 200
-	h, guard, clock, _, auth := countingGuardFixture(t)
-	recs := make([]*httptest.ResponseRecorder, flood)
-	dones := make([]<-chan struct{}, flood)
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange: Platz für die ganze Flut, damit nur die Bremse antwortet.
+		// Mit MaxConcurrentRequests liefen unter Last mehr Anfragen zugleich,
+		// als Plätze frei sind, und einige bekämen 503 statt 429.
+		const flood = 200
+		h, guard, clock, _, auth := countingGuardFixtureWithLimit(t, flood)
+		recs := make([]*httptest.ResponseRecorder, flood)
+		dones := make([]<-chan struct{}, flood)
 
-	// Act: 200 Versuche gleichzeitig, die Uhr steht
-	for i := range flood {
-		recs[i], dones[i] = serveAsync(h, signInRequest("/api/domains", "guess-"+strconv.Itoa(i)))
-	}
-	clock.waitFor(t, MaxWaitingSignIns)
-	// Alle außer den wartenden sind bald beantwortet
-	deadline := time.Now().Add(5 * time.Second)
-	refused := 0
-	for {
-		refused = 0
+		// Act: 200 Versuche gleichzeitig, die Uhr steht
+		for i := range flood {
+			recs[i], dones[i] = serveAsync(h, signInRequest("/api/domains", "guess-"+strconv.Itoa(i)))
+		}
+		clock.waitFor(t, MaxWaitingSignIns)
+		// Wait kehrt zurück, wenn nur noch die wartenden übrig sind: alle
+		// anderen sind dann beantwortet
+		synctest.Wait()
+		refused := 0
 		for i, done := range dones {
 			if answered(done) && recs[i].Code == http.StatusTooManyRequests {
 				refused++
 			}
 		}
-		if refused >= flood-MaxWaitingSignIns || time.Now().After(deadline) {
-			break
+		checked := auth.checks.Load()
+		clock.release()
+		for _, done := range dones {
+			waitDone(t, done)
 		}
-		time.Sleep(time.Millisecond)
-	}
-	checked := auth.checks.Load()
-	clock.release()
-	for _, done := range dones {
-		waitDone(t, done)
-	}
-	failed := 0
-	for _, rec := range recs {
-		if rec.Code == http.StatusUnauthorized {
-			failed++
+		failed := 0
+		for _, rec := range recs {
+			if rec.Code == http.StatusUnauthorized {
+				failed++
+			}
 		}
-	}
 
-	// Assert
-	if checked != MaxWaitingSignIns {
-		t.Errorf("%d of %d guesses checked within one delay, want %d", checked, flood, MaxWaitingSignIns)
-	}
-	if refused != flood-MaxWaitingSignIns || failed != MaxWaitingSignIns {
-		t.Errorf("%d got 429 at once and %d got 401, want %d and %d", refused, failed, flood-MaxWaitingSignIns, MaxWaitingSignIns)
-	}
-	if len(guard.slots) != 0 {
-		t.Errorf("%d places still taken", len(guard.slots))
-	}
-	// 8 Plätze je 300 ms: rund 27 geprüfte Versuche je Sekunde
-	if rate := float64(MaxWaitingSignIns) / SignInDelay.Seconds(); rate > 27 {
-		t.Errorf("at most %.1f checks per second, want 27 or fewer", rate)
-	}
+		// Assert
+		if checked != MaxWaitingSignIns {
+			t.Errorf("%d of %d guesses checked within one delay, want %d", checked, flood, MaxWaitingSignIns)
+		}
+		if refused != flood-MaxWaitingSignIns || failed != MaxWaitingSignIns {
+			t.Errorf("%d got 429 at once and %d got 401, want %d and %d", refused, failed, flood-MaxWaitingSignIns, MaxWaitingSignIns)
+		}
+		if len(guard.slots) != 0 {
+			t.Errorf("%d places still taken", len(guard.slots))
+		}
+		// 8 Plätze je 300 ms: rund 27 geprüfte Versuche je Sekunde
+		if rate := float64(MaxWaitingSignIns) / SignInDelay.Seconds(); rate > 27 {
+			t.Errorf("at most %.1f checks per second, want 27 or fewer", rate)
+		}
+	})
 }
 
 // Die richtigen Zugangsdaten brauchen einen Platz nur für die Prüfung: sie
@@ -438,31 +444,34 @@ func TestRightCredentialsTakeAPlaceOnlyForTheCheck(t *testing.T) {
 // sonst wüsste er schon am Ausbleiben der schnellen Antwort, dass die
 // Zugangsdaten falsch waren, und hätte den Platz gleich wieder.
 func TestFailedSignInKeepsItsPlaceWhenTheClientLeaves(t *testing.T) {
-	// Arrange
-	h, guard, clock, _ := guardFixture(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	rec, done := serveAsync(h, signInRequest("/api/domains", "wrong-password").WithContext(ctx))
-	clock.waitFor(t, 1)
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange
+		h, guard, clock, _ := guardFixture(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		rec, done := serveAsync(h, signInRequest("/api/domains", "wrong-password").WithContext(ctx))
+		clock.waitFor(t, 1)
 
-	// Act
-	cancel()
-	time.Sleep(20 * time.Millisecond)
-	early := answered(done)
-	taken := len(guard.slots)
-	clock.release()
-	waitDone(t, done)
+		// Act: Wait kehrt zurück, wenn die Anfrage wieder wartet oder fertig
+		// ist; hätte der Abbruch sie beendet, wäre done schon zu
+		cancel()
+		synctest.Wait()
+		early := answered(done)
+		taken := len(guard.slots)
+		clock.release()
+		waitDone(t, done)
 
-	// Assert
-	if early || taken != 1 {
-		t.Errorf("after the client left: answered = %v, %d places taken; want false and 1", early, taken)
-	}
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d", rec.Code)
-	}
-	if len(guard.slots) != 0 {
-		t.Errorf("%d places still taken after the delay", len(guard.slots))
-	}
+		// Assert
+		if early || taken != 1 {
+			t.Errorf("after the client left: answered = %v, %d places taken; want false and 1", early, taken)
+		}
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d", rec.Code)
+		}
+		if len(guard.slots) != 0 {
+			t.Errorf("%d places still taken after the delay", len(guard.slots))
+		}
+	})
 }
 
 // Mit DOMAINHAVEN_AUTH=none gibt es nichts zu prüfen: auch Anfragen mit
