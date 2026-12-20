@@ -76,7 +76,8 @@ type Checker struct {
 	// lässt die Version offen, der nächste Lauf versucht es noch einmal.
 	OnNew func(ctx context.Context, r Release) error
 	// Security fragt bei jeder Abfrage auch die Advisories des Repositorys
-	// und die Fund-Datei (ReportAsset) der laufenden Version ab
+	// und die Fund-Dateien (ReportAsset) der laufenden und der neuesten
+	// Version ab
 	SecurityCheck bool
 	// APIBase ersetzt in Tests die Wurzel der API für die Sicherheitsabfrage;
 	// leer heißt APIBase
@@ -178,11 +179,9 @@ func (c *Checker) Check(ctx context.Context) {
 		return
 	}
 	c.failures = 0
-	var latestAsset *int64
 	if latest != nil {
 		c.st.Latest = latest.version
 		c.st.ETag = newETag
-		latestAsset = &latest.asset
 	}
 	c.st.CheckedAt = c.now()
 	c.save()
@@ -197,7 +196,7 @@ func (c *Checker) Check(ctx context.Context) {
 		c.logger().Debug("update check done; no newer release", "current", c.Current.String(), "latest", known)
 	}
 	if c.SecurityCheck {
-		c.checkSecurity(ctx, latestAsset)
+		c.checkSecurity(ctx)
 		c.notifySecurity(ctx)
 	}
 	if !notify {
@@ -216,7 +215,6 @@ func (c *Checker) Check(ctx context.Context) {
 // latestRelease ist die Antwort auf releases/latest.
 type latestRelease struct {
 	version string // leer ohne (passendes) Release
-	asset   int64  // ID von ReportAsset; null ohne
 }
 
 // fetch holt das neueste Release. latest ist nil bei 304 (unverändert).
@@ -244,7 +242,6 @@ func (c *Checker) fetch(ctx context.Context, etag string) (latest *latestRelease
 		TagName    string `json:"tag_name"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
-		releaseAssets
 	}
 	if err := json.Unmarshal(body, &rel); err != nil {
 		return nil, "", fmt.Errorf("parse release: %w", err)
@@ -254,7 +251,7 @@ func (c *Checker) fetch(ctx context.Context, etag string) (latest *latestRelease
 		// Unerwartete Tags sind kein Update-Hinweis wert, aber auch kein Fehler
 		return &latestRelease{}, newETag, nil
 	}
-	return &latestRelease{version: v.String(), asset: rel.report()}, newETag, nil
+	return &latestRelease{version: v.String()}, newETag, nil
 }
 
 // get fragt url ab, ohne Daten der Instanz. Der Text einer Fehlerantwort

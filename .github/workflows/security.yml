@@ -9,9 +9,11 @@ name: Security
 # gespeicherten Eingaben), dort auch vor jedem edge-Image; release.yml
 # wiederholt Trivy als Gate vor jedem Push ins Registry.
 # Der Job rescan scannt die Images der letzten drei Releases neu; haben sich
-# die Funde geändert, ersetzt der Job releases deren vulnerabilities.json:
-# Instanzen sehen neue CVEs ihrer Version ohne neues Release. Schreiben darf
-# nur der Job releases, und der startet kein Prüfwerkzeug.
+# die Funde geändert, schreibt der Job reports deren vulnerabilities.json in
+# den Branch vulnerability-reports (vX.Y.Z/vulnerabilities.json): Instanzen
+# sehen neue CVEs ihrer Version ohne neues Release, und die Releases selbst
+# bleiben unverändert. Schreiben darf nur der Job reports, und der startet
+# kein Prüfwerkzeug.
 #
 # Lokal: scripts/check.sh workflows image vuln advisories fuzz
 on:
@@ -124,7 +126,7 @@ jobs:
 
   # Scannt die Images der letzten drei Releases und darf dabei nur lesen; die
   # Images sind öffentlich, eine Anmeldung braucht es nicht. Geänderte Dateien
-  # gehen als Artefakt an den Job releases.
+  # gehen als Artefakt an den Job reports.
   rescan:
     name: Re-scan released images
     runs-on: ubuntu-latest
@@ -152,7 +154,9 @@ jobs:
           for tag in $tags; do
             version=${tag#v}
             rm -f previous.json vulnerabilities.json
-            gh release download "$tag" --pattern vulnerabilities.json --output previous.json || true
+            gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/$GH_REPO/contents/$tag/vulnerabilities.json?ref=vulnerability-reports" \
+              > previous.json 2>/dev/null || rm -f previous.json
             REPORT_IMAGE="$IMAGE:$version" REPORT_VERSION="$version" \
               REPORT_PREVIOUS=previous.json REPORT_OUT=vulnerabilities.json \
               scripts/check.sh report
@@ -173,25 +177,27 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Klein gehalten, weil der Job schreiben darf: kein Checkout, lädt nur die
-  # Dateien aus dem Job rescan hoch
-  releases:
-    name: Replace vulnerabilities.json at the releases
+  # Klein gehalten, weil der Job schreiben darf: kein Checkout, schreibt nur
+  # die Dateien aus dem Job rescan über die contents-API in den Branch
+  # vulnerability-reports (je Datei ein Commit, von GitHub signiert)
+  reports:
+    name: Store the new vulnerabilities.json
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: rescan
     if: needs.rescan.outputs.changed == 'true'
     permissions:
-      contents: write # vulnerabilities.json an den Releases ersetzen
+      contents: write # Dateien im Branch vulnerability-reports
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
+      BRANCH: vulnerability-reports
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: vulnerabilities
           path: vulnerabilities
-      - name: Upload
+      - name: Commit to the report branch
         run: |
           for file in vulnerabilities/*/vulnerabilities.json; do
             tag=$(basename "$(dirname "$file")")
@@ -200,6 +206,13 @@ jobs:
               echo "::error::Unexpected directory in the artifact: $tag"
               exit 1
             fi
-            gh release upload "$tag" "$file" --clobber
-            echo "$tag: vulnerabilities.json replaced."
+            path="$tag/vulnerabilities.json"
+            args=(-X PUT "repos/$GH_REPO/contents/$path" -f branch="$BRANCH"
+              -f message="chore(reports): renew vulnerabilities.json for $tag"
+              -f content="$(base64 -w0 "$file")")
+            if sha=$(gh api "repos/$GH_REPO/contents/$path?ref=$BRANCH" --jq .sha 2>/dev/null); then
+              args+=(-f sha="$sha")
+            fi
+            commit=$(gh api "${args[@]}" --jq .commit.sha)
+            echo "$path renewed in $BRANCH ($commit)."
           done

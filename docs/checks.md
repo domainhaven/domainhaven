@@ -52,9 +52,9 @@ and `prealloc`.
 |---|---|---|
 | [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race` with Go coverage, JavaScript tests, the sanitizer chain in Chrome, checksums of the embedded libraries, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, rebuilds the image for comparison and publishes `edge` only after all of these passed and the binary matches the rebuild ([Releases](releases.md#edge-image)) |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
-| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, advisories for the embedded libraries, fuzzing of the parsers (one minute per target), without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and replaces their `vulnerabilities.json` when the findings changed |
+| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, advisories for the embedded libraries, fuzzing of the parsers (one minute per target), without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and commits their new `vulnerabilities.json` to the branch `vulnerability-reports` when the findings changed |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
-| [Release](../.github/workflows/release.yml) | version tags | the CI checks (embedded libraries included) and Trivy as a gate, in jobs with read access, before the image is pushed; afterwards `vulnerabilities.json` is attached to the release |
+| [Release](../.github/workflows/release.yml) | version tags | the CI checks (embedded libraries included) and Trivy as a gate, in jobs with read access, before the image is pushed; afterwards `vulnerabilities.json` is stored in the branch `vulnerability-reports` and the release is published |
 
 In CI, tests, lint, workflow checks and the image job run only when code or
 the image changed (the list of paths is in
@@ -67,8 +67,9 @@ would otherwise block every build until upstream acts. All findings, fixed
 or not, are uploaded to code scanning.
 
 Jobs that start a check tool can only read. Where the result of a scan is
-published (`vulnerabilities.json` at a release), a second, small job with
-write access uploads the file that the scanning job produced.
+published (`vulnerabilities.json` in the branch `vulnerability-reports`), a
+second, small job with write access stores the file that the scanning job
+produced.
 
 ## Embedded libraries
 

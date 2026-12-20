@@ -1,7 +1,7 @@
 // Command vulnreport setzt aus den JSON-Ausgaben von Trivy und govulncheck
-// die Datei vulnerabilities.json zusammen, die an jedem Release hängt
-// (Aufbau in docs/releases.md). scripts/check.sh report ruft es auf; im
-// Image ist es nicht.
+// die Datei vulnerabilities.json zusammen, die es je Release im Branch
+// vulnerability-reports gibt (Aufbau in docs/releases.md).
+// scripts/check.sh report ruft es auf; im Image ist es nicht.
 //
 //	vulnreport -trivy trivy.json -govulncheck govulncheck.json \
 //	  -version 0.1.0 -image ghcr.io/domainhaven/domainhaven -digest sha256:… \
