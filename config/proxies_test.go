@@ -189,3 +189,39 @@ func TestTrustedProxiesForEveryAddress(t *testing.T) {
 		})
 	}
 }
+
+func TestTrustedProxiesTooWide(t *testing.T) {
+	cases := map[string]struct {
+		in   string
+		want []string
+	}{
+		"none":                    {"", nil},
+		"docker networks":         {"172.18.0.0/16, 192.0.2.7, 2001:db8::/32, fd00:1::/64", nil},
+		"ipv4 at the limit":       {"10.0.0.0/8", nil},
+		"ipv4 wider than /8":      {"10.0.0.0/8, 8.0.0.0/7", []string{"8.0.0.0/7"}},
+		"halves of ipv4":          {"0.0.0.0/1, 128.0.0.0/1", []string{"0.0.0.0/1", "128.0.0.0/1"}},
+		"halves of ipv6":          {"::/1, 8000::/1", []string{"::/1", "8000::/1"}},
+		"ipv6 wider than /32":     {"2001:db8::/32, fc00::/7", []string{"fc00::/7"}},
+		"4in6 maps to ipv4 bits":  {"::ffff:10.0.0.0/104", nil},
+		"every address separate":  {"0.0.0.0/0, ::/0", nil},
+		"wide 4in6 is ipv4 range": {"::ffff:0.0.0.0/97", []string{"0.0.0.0/1"}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			trusted, err := ParseTrustedProxies(c.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := Config{TrustedProxies: trusted}
+
+			// Act
+			got := cfg.TrustedProxiesTooWide()
+
+			// Assert
+			if want := prefixes(t, c.want...); !slices.Equal(got, want) {
+				t.Fatalf("TrustedProxiesTooWide() = %v, want %v", got, want)
+			}
+		})
+	}
+}

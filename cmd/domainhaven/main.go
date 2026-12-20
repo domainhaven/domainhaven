@@ -525,6 +525,11 @@ func logStartup(w io.Writer, log *slog.Logger, cfg config.Config, build update.B
 			"entries", prefixList(all), "env", config.EnvTrustedProxies,
 			"fix", "list only the addresses or networks of your reverse proxies in "+config.EnvTrustedProxies)
 	}
+	if wide := cfg.TrustedProxiesTooWide(); len(wide) > 0 {
+		log.Warn("trusted proxies include very large networks: every device in them can choose the address the log shows for it with X-Forwarded-For",
+			"entries", prefixList(wide), "env", config.EnvTrustedProxies,
+			"fix", "list the addresses of your reverse proxies, or a network that holds only them and DomainHaven, in "+config.EnvTrustedProxies)
+	}
 	if cfg.Mode.Dev() {
 		log.Warn("DEV – do not run publicly; "+
 			"it allows http:// for ntfy, shows the version without sign-in, puts error details into responses and logs at debug by default",
