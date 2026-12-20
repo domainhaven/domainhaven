@@ -2226,3 +2226,10 @@ sketched in [ui-design.md](ui-design.md#views).
   there, so page requests need no file access. To weigh against it: the
   memory limit of the container (128 MiB in `compose.yaml`) and large
   portfolios with many detail pages. Recorded 20 December 2026.
+- **A maintained Markdown parser in markdown-pages.js.** The vendored
+  markdown-pages.js renders Markdown with Showdown 2.1.0, which has had no
+  release since 2022. markdown-pages.js (upstream) could move to a parser
+  that is still maintained; DomainHaven would then take over the new
+  upstream release and update `web/vendored.txt`. Until then the weekly
+  advisory check covers Showdown (see
+  [Checks](checks.md#embedded-libraries)). Recorded 20 December 2026.
