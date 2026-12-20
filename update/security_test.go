@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -21,8 +22,8 @@ const (
 	pathAdvisories = "/repos/domainhaven/domainhaven/security-advisories"
 )
 
-// fakeAPI steht für die GitHub-API mit Releases, Advisories und den
-// Fund-Dateien der contents-API; es gibt keinen Netzzugriff.
+// fakeAPI steht für die GitHub-API mit Releases und Advisories; es gibt
+// keinen Netzzugriff.
 type fakeAPI struct {
 	mu     sync.Mutex
 	routes map[string]fakeRoute
@@ -63,12 +64,6 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.hits[r.URL.Path]++
-	if strings.HasPrefix(r.URL.Path, "/repos/domainhaven/domainhaven/contents/") {
-		if r.URL.RawQuery != "ref=vulnerability-reports" || r.Header.Get("Accept") != "application/vnd.github.raw+json" {
-			http.Error(w, "want the raw file from the report branch", http.StatusBadRequest)
-			return
-		}
-	}
 	if r.URL.Path == pathAdvisories && r.URL.RawQuery != "state=published&per_page=100" {
 		http.Error(w, "bad query "+r.URL.RawQuery, http.StatusBadRequest)
 		return
@@ -109,20 +104,55 @@ func newSecChecker(t *testing.T, api *fakeAPI, current, path string) *Checker {
 	}
 }
 
-// releaseWithAssets ist eine Antwort auf releases/latest. Assets am Release liest die
-// Abfrage nicht; das untergeschobene zeigt das.
-func releaseWithAssets(tag string) string {
-	return `{"tag_name": "` + tag + `", "draft": false, "prerelease": false,
-		"assets": [{"id": 7, "name": "vulnerabilities.json", "browser_download_url": "https://evil.invalid/x"}]}`
+// releaseWithAssets ist eine Antwort auf releases/latest mit der Liste der
+// Funde in den Notizen. Assets am Release liest die Abfrage nicht; das
+// untergeschobene zeigt das.
+func releaseWithAssets(tag string, findings ...Finding) string {
+	var keys []string
+	for _, f := range findings {
+		keys = append(keys, f.key())
+	}
+	body, _ := json.Marshal("Notes\n\n" + FindingsMarker + "\n" + strings.Join(keys, "\n") + "\n-->\n")
+	return releaseJSON(tag, string(body))
 }
 
-// pathReport ist die Fund-Datei einer Version in der contents-API.
-func pathReport(version string) string {
-	return "/repos/domainhaven/domainhaven/contents/v" + version + "/vulnerabilities.json"
+func releaseJSON(tag, body string) string {
+	return `{"tag_name": "` + tag + `", "draft": false, "prerelease": false, "body": ` + body + `,
+		"assets": [{"id": 7, "name": "scan.sarif", "browser_download_url": "https://evil.invalid/x"}]}`
 }
 
-func report(version string, findings ...Finding) string {
-	data, _ := json.Marshal(Report{SchemaVersion: ReportSchema, Version: version, Findings: findings})
+// scanDir legt scan.sarif und die SBOM so ab, wie das Image sie mitbringt.
+func scanDir(t *testing.T, findings ...Finding) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeScan(t, dir, findings...)
+	return dir
+}
+
+func writeScan(t *testing.T, dir string, findings ...Finding) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, ScanFile), []byte(sarif(findings...)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sbom := `{"spdxVersion": "SPDX-2.3", "creationInfo": {"created": "2026-12-01T08:30:00Z"}}`
+	if err := os.WriteFile(filepath.Join(dir, SBOMFile), []byte(sbom), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// sarif ist ein Bericht im Aufbau von Trivy.
+func sarif(findings ...Finding) string {
+	type result struct {
+		RuleID  string            `json:"ruleId"`
+		Message map[string]string `json:"message"`
+	}
+	results := []result{}
+	for _, f := range findings {
+		text := fmt.Sprintf("Package: %s\nInstalled Version: %s\nVulnerability %s\nSeverity: %s\nFixed Version: %s\nLink: [%s](https://avd.aquasec.com/nvd/x)",
+			f.Package, f.InstalledVersion, f.ID, f.Severity, f.FixedVersion, f.ID)
+		results = append(results, result{RuleID: f.ID, Message: map[string]string{"text": text}})
+	}
+	data, _ := json.Marshal(map[string]any{"version": "2.1.0", "runs": []any{map[string]any{"results": results}}})
 	return string(data)
 }
 
@@ -228,13 +258,13 @@ func TestAdvisoryForRunningVersion(t *testing.T) {
 }
 
 func TestVulnerabilitiesFixedInLatestRelease(t *testing.T) {
-	// Arrange
+	// Arrange: die laufende Version bringt ihre Funde im Image mit, das neue
+	// Release nennt in seinen Notizen nur noch LOW
 	api := newFakeAPI()
-	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
+	api.set(pathLatest, 0, releaseWithAssets("v0.1.1", low), "")
 	api.set(pathAdvisories, 0, "[]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high, medium, low), "")
-	api.set(pathReport("0.1.1"), 0, report("0.1.1", low), "")
 	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high, medium, low)
 
 	// Act
 	c.Check(context.Background())
@@ -242,18 +272,23 @@ func TestVulnerabilitiesFixedInLatestRelease(t *testing.T) {
 	// Assert: LOW zählt nicht; beide anderen fehlen in 0.1.1
 	v := c.Security().Vulns
 	if v == nil || v.Count != 2 || v.High != 1 || v.Critical != 0 || v.Fixed != 2 || v.FixedIn != "0.1.1" ||
-		v.ReportURL != "https://github.com/domainhaven/domainhaven/blob/vulnerability-reports/v0.1.0/vulnerabilities.json" || v.FixURL != ReleaseURL("0.1.1") {
+		v.ReleaseURL != ReleaseURL("0.1.0") || v.FixURL != ReleaseURL("0.1.1") ||
+		!v.Built.Equal(time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)) {
 		t.Fatalf("Vulns = %+v", v)
+	}
+	for _, path := range []string{"/repos/domainhaven/domainhaven/releases/tags/v0.1.0", "/repos/domainhaven/domainhaven/releases/tags/v0.1.1"} {
+		if n := api.count(path); n != 0 {
+			t.Fatalf("asked for %s %d times", path, n)
+		}
 	}
 }
 
 func TestVulnerabilitiesPartlyFixed(t *testing.T) {
 	api := newFakeAPI()
-	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
+	api.set(pathLatest, 0, releaseWithAssets("v0.1.1", medium), "")
 	api.set(pathAdvisories, 0, "[]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high, medium), "")
-	api.set(pathReport("0.1.1"), 0, report("0.1.1", medium), "")
 	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high, medium)
 
 	c.Check(context.Background())
 
@@ -265,10 +300,10 @@ func TestVulnerabilitiesPartlyFixed(t *testing.T) {
 func TestVulnerabilitiesWithoutNewerRelease(t *testing.T) {
 	// Arrange: die laufende Version ist die neueste
 	api := newFakeAPI()
-	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
+	api.set(pathLatest, 0, releaseWithAssets("v0.1.0", high), "")
 	api.set(pathAdvisories, 0, "[]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), "")
 	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high)
 
 	// Act
 	c.Check(context.Background())
@@ -277,20 +312,29 @@ func TestVulnerabilitiesWithoutNewerRelease(t *testing.T) {
 	if v := c.Security().Vulns; v == nil || v.Count != 1 || v.Fixed != 0 || v.FixedIn != "" {
 		t.Fatalf("Vulns = %+v", v)
 	}
-	if n := api.count("/repos/domainhaven/domainhaven/releases/tags/v0.1.0"); n != 0 {
-		t.Fatalf("asked for the own release %d times", n)
-	}
-	if n := api.count(pathReport("0.1.0")); n != 1 {
-		t.Fatalf("report asked %d times", n)
+}
+
+func TestLatestNotesWithoutFindingsListFixNothing(t *testing.T) {
+	// Arrange: Notizen eines Releases ohne Liste (etwa von Hand geschrieben)
+	api := newFakeAPI()
+	api.set(pathLatest, 0, releaseJSON("v0.1.1", `"Just notes"`), "")
+	api.set(pathAdvisories, 0, "[]", "")
+	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high)
+
+	c.Check(context.Background())
+
+	if v := c.Security().Vulns; v == nil || v.Count != 1 || v.Fixed != 0 || v.FixedIn != "" {
+		t.Fatalf("Vulns = %+v", v)
 	}
 }
 
-func TestCleanReportStaysPlain(t *testing.T) {
+func TestCleanScanStaysPlain(t *testing.T) {
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
 	api.set(pathAdvisories, 0, "[]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", low), "")
 	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, low)
 
 	c.Check(context.Background())
 
@@ -299,71 +343,66 @@ func TestCleanReportStaysPlain(t *testing.T) {
 	}
 }
 
-func TestReportDownloadedOnlyWhenItChanges(t *testing.T) {
-	// Arrange
+func TestImageWithoutScanShowsNothing(t *testing.T) {
+	// Arrange: lokaler Build ohne die Dateien unter SBOMDir
 	api := newFakeAPI()
-	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), `"l1"`)
-	api.set(pathAdvisories, 0, "[]", `"a1"`)
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), `"r1"`)
-	path := filepath.Join(t.TempDir(), "update-check.json")
-	c := newSecChecker(t, api, "0.1.0", path)
+	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
+	api.set(pathAdvisories, 0, "[]", "")
+	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = t.TempDir()
+
 	c.Check(context.Background())
 
-	// Act: zweiter Lauf unverändert (304), dann erneuert der Wochen-Scan die Datei
-	c.Check(context.Background())
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high, medium), `"r2"`)
-	c.Check(context.Background())
-
-	// Assert
-	if n, full := api.count(pathReport("0.1.0")), api.served(pathReport("0.1.0")); n != 3 || full != 2 {
-		t.Fatalf("report asked %d times, served %d times; want 3 and 2", n, full)
+	if got := c.Security(); got.Vulns != nil {
+		t.Fatalf("Security() = %+v", got)
 	}
-	if v := c.Security().Vulns; v == nil || v.Count != 2 {
+}
+
+func TestLatestFindingsKeptOn304AndFetchedAfterEnablingSecurity(t *testing.T) {
+	// Arrange: erst nur die Versionsabfrage, die ETag und Release im Cache lässt
+	api := newFakeAPI()
+	api.set(pathLatest, 0, releaseWithAssets("v0.1.1", medium), `"l1"`)
+	api.set(pathAdvisories, 0, "[]", "")
+	path := filepath.Join(t.TempDir(), "update-check.json")
+	versionOnly := newSecChecker(t, api, "0.1.0", path)
+	versionOnly.SecurityCheck = false
+	versionOnly.Check(context.Background())
+
+	// Act: Modus all mit demselben Cache; dann ein zweiter Lauf mit 304
+	c := newSecChecker(t, api, "0.1.0", path)
+	c.SBOMDir = scanDir(t, high, medium)
+	c.Check(context.Background())
+	c.Check(context.Background())
+
+	// Assert: die Notizen kamen einmal voll (ohne ETag), danach bleibt der Stand
+	if v := c.Security().Vulns; v == nil || v.Fixed != 1 || v.FixedIn != "0.1.1" {
 		t.Fatalf("Vulns = %+v", v)
+	}
+	if n, full := api.count(pathLatest), api.served(pathLatest); n != 3 || full != 2 {
+		t.Fatalf("latest asked %d times, served %d times; want 3 and 2", n, full)
 	}
 	// Ein neuer Prozess liest den Stand aus der Cache-Datei
 	again := newSecChecker(t, api, "0.1.0", path)
 	again.nextIn() // lädt nur den Cache, ohne Abfrage
-	if v := again.Security().Vulns; v == nil || v.Count != 2 {
+	if v := again.Security().Vulns; v == nil || v.Count != 2 || v.Fixed != 1 {
 		t.Fatalf("Vulns from cache = %+v", v)
 	}
 }
 
-func TestRemovedReportClearsFindings(t *testing.T) {
-	// Arrange
+func TestNewReleaseReplacesLatestFindings(t *testing.T) {
+	// Arrange: 0.1.1 hat noch Funde; danach erscheint 0.1.2 ohne
 	api := newFakeAPI()
-	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
+	api.set(pathLatest, 0, releaseWithAssets("v0.1.1", high), `"l1"`)
 	api.set(pathAdvisories, 0, "[]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), `"r1"`)
 	c := newSecChecker(t, api, "0.1.0", "")
-	c.Check(context.Background())
-
-	// Act
-	api.set(pathReport("0.1.0"), http.StatusNotFound, `{"message": "Not Found"}`, "")
-	c.Check(context.Background())
-
-	// Assert
-	if v := c.Security().Vulns; v != nil {
-		t.Fatalf("Vulns = %+v", v)
-	}
-}
-
-func TestLatestReportETagOnlyForItsVersion(t *testing.T) {
-	// Arrange: 0.1.1 hat noch Funde; danach erscheint 0.1.2 mit gleichem ETag
-	api := newFakeAPI()
-	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
-	api.set(pathAdvisories, 0, "[]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), `"r0"`)
-	api.set(pathReport("0.1.1"), 0, report("0.1.1", high), `"same"`)
-	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high)
 	c.Check(context.Background())
 	if v := c.Security().Vulns; v == nil || v.Fixed != 0 {
 		t.Fatalf("Vulns = %+v", v)
 	}
 
 	// Act
-	api.set(pathLatest, 0, releaseWithAssets("v0.1.2"), "")
-	api.set(pathReport("0.1.2"), 0, report("0.1.2"), `"same"`)
+	api.set(pathLatest, 0, releaseWithAssets("v0.1.2"), `"l2"`)
 	c.Check(context.Background())
 
 	// Assert
@@ -377,21 +416,19 @@ func TestSecurityCacheStartsAfreshAfterUpgrade(t *testing.T) {
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), `"l1"`)
 	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "< 0.1.1", "0.1.1", false)+"]", `"a1"`)
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), "")
-	api.set(pathReport("0.1.1"), 0, report("0.1.1"), "")
 	path := filepath.Join(t.TempDir(), "update-check.json")
-	newSecChecker(t, api, "0.1.0", path).Check(context.Background())
+	old := newSecChecker(t, api, "0.1.0", path)
+	old.SBOMDir = scanDir(t, high)
+	old.Check(context.Background())
 
-	// Act: nach dem Update auf 0.1.1 mit demselben Cache
+	// Act: nach dem Update auf 0.1.1 mit demselben Cache und neuem Image
 	c := newSecChecker(t, api, "0.1.1", path)
+	c.SBOMDir = scanDir(t)
 	c.Check(context.Background())
 
-	// Assert: die Advisory betrifft 0.1.1 nicht; ETags galten für 0.1.0
+	// Assert: die Advisory betrifft 0.1.1 nicht, die alten Funde sind weg
 	if got := c.Security(); got.Vulns != nil || len(got.Advisories) != 0 {
 		t.Fatalf("Security() = %+v", got)
-	}
-	if n := api.count(pathLatest); n != 2 {
-		t.Fatalf("latest asked %d times, want 2 (once per check)", n)
 	}
 }
 
@@ -400,13 +437,15 @@ func TestSecurityErrorsKeepLastState(t *testing.T) {
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
 	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "<= 0.1.0", "", false)+"]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), "")
 	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high)
 	c.Check(context.Background())
 
-	// Act
+	// Act: GitHub verweigert die Advisories, die Datei im Image ist kaputt
 	api.set(pathAdvisories, http.StatusForbidden, `{"message": "rate limit"}`, "")
-	api.set(pathReport("0.1.0"), 0, `{"schema_version": 99}`, "")
+	if err := os.WriteFile(filepath.Join(c.SBOMDir, ScanFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	c.Check(context.Background())
 
 	// Assert
@@ -416,32 +455,13 @@ func TestSecurityErrorsKeepLastState(t *testing.T) {
 	}
 }
 
-func TestReleaseWithoutReportShowsNothing(t *testing.T) {
-	api := newFakeAPI()
-	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
-	api.set(pathAdvisories, 0, "[]", "")
-	c := newSecChecker(t, api, "0.1.0", "")
-
-	c.Check(context.Background())
-
-	if got := c.Security(); got.Vulns != nil {
-		t.Fatalf("Security() = %+v", got)
-	}
-	if n := api.count("/repos/domainhaven/domainhaven/releases/tags/v0.1.0"); n != 0 {
-		t.Fatalf("own release asked %d times", n)
-	}
-	if a, b := api.count(pathReport("0.1.0")), api.count(pathReport("0.1.1")); a != 1 || b != 1 {
-		t.Fatalf("reports asked %d and %d times", a, b)
-	}
-}
-
 func TestSecurityNotificationOncePerFinding(t *testing.T) {
 	// Arrange
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
 	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "<= 0.1.0", "", false)+"]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high, medium), "")
 	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high, medium)
 	var sent [][]Notice
 	fail := true
 	c.OnSecurity = func(_ context.Context, n []Notice) error {
@@ -462,7 +482,8 @@ func TestSecurityNotificationOncePerFinding(t *testing.T) {
 	if len(sent) != 2 || len(sent[1]) != 2 {
 		t.Fatalf("sent = %+v", sent)
 	}
-	if n := sent[1]; n[0].ID != "GHSA-aaaa-aaaa-aaaa" || n[0].Severity != "HIGH" || n[1].ID != "CVE-2026-2222" || n[1].Summary != "stdlib" {
+	if n := sent[1]; n[0].ID != "GHSA-aaaa-aaaa-aaaa" || n[0].Severity != "HIGH" || n[1].ID != "CVE-2026-2222" || n[1].Summary != "stdlib" ||
+		n[1].URL != ReleaseURL("0.1.0") {
 		t.Fatalf("notices = %+v", n)
 	}
 }
@@ -472,10 +493,11 @@ func TestSecurityOffAsksOnlyForLatest(t *testing.T) {
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
 	c := newSecChecker(t, api, "0.1.0", "")
 	c.SecurityCheck = false
+	c.SBOMDir = scanDir(t, high)
 
 	c.Check(context.Background())
 
-	if api.count(pathAdvisories) != 0 || api.count(pathReport("0.1.1")) != 0 || c.Security().Vulns != nil {
+	if api.count(pathAdvisories) != 0 || c.Security().Vulns != nil {
 		t.Fatal("security check ran although off")
 	}
 	var nilChecker *Checker
@@ -499,19 +521,19 @@ func TestResponseLargerThanLimitIsAnError(t *testing.T) {
 func TestSecurityNotificationNotRepeatedAfterRestart(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "update-check.json")
+	dir := scanDir(t, high)
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
 	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "<= 0.1.0", "", false)+"]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), "")
 	var sent [][]Notice
 	onSecurity := func(_ context.Context, n []Notice) error { sent = append(sent, n); return nil }
 	c := newSecChecker(t, api, "0.1.0", path)
-	c.OnSecurity = onSecurity
+	c.SBOMDir, c.OnSecurity = dir, onSecurity
 	c.Check(context.Background())
 
 	// Act: Neustart mit demselben Cache, dann eine neue Advisory
 	restarted := newSecChecker(t, api, "0.1.0", path)
-	restarted.OnSecurity = onSecurity
+	restarted.SBOMDir, restarted.OnSecurity = dir, onSecurity
 	restarted.Check(context.Background())
 	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "<= 0.1.0", "", false)+","+
 		advisory("GHSA-bbbb-bbbb-bbbb", "<= 0.1.0", "", false)+"]", "")
@@ -528,9 +550,8 @@ func TestWithoutNotifierLogsOnlyASummary(t *testing.T) {
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
 	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "< 0.1.1", "0.1.1", false)+"]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high, medium), "")
-	api.set(pathReport("0.1.1"), 0, report("0.1.1"), "")
 	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high, medium)
 	var logs bytes.Buffer
 	c.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
@@ -540,7 +561,7 @@ func TestWithoutNotifierLogsOnlyASummary(t *testing.T) {
 	// Assert
 	out := logs.String()
 	if !strings.Contains(out, "level=INFO msg=\"security notices for this version") ||
-		!strings.Contains(out, "advisories=1 vulnerabilities=2 fixed_in=0.1.1") {
+		!strings.Contains(out, "advisories=1 vulnerabilities=2 fixed_in=0.1.1 known_up_to=2026-12-01") {
 		t.Fatalf("log lacks the summary:\n%s", out)
 	}
 	for _, detail := range []string{"GHSA-aaaa", "CVE-2026", "stdlib", "Something leaks", "level=WARN"} {
@@ -568,8 +589,8 @@ func TestSecurityNoticesKeepNotifiedFindings(t *testing.T) {
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
 	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "<= 0.1.0", "", false)+"]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high, medium), "")
 	c := newSecChecker(t, api, "0.1.0", "")
+	c.SBOMDir = scanDir(t, high, medium)
 	c.OnSecurity = func(context.Context, []Notice) error { return nil }
 	c.Check(context.Background())
 
@@ -591,10 +612,10 @@ func TestSecurityOffHidesCachedFindings(t *testing.T) {
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
 	api.set(pathAdvisories, 0, "["+advisory("GHSA-aaaa-aaaa-aaaa", "< 0.1.1", "0.1.1", false)+"]", "")
-	api.set(pathReport("0.1.0"), 0, report("0.1.0", high), "")
-	api.set(pathReport("0.1.1"), 0, report("0.1.1"), "")
 	path := filepath.Join(t.TempDir(), "update-check.json")
-	newSecChecker(t, api, "0.1.0", path).Check(context.Background())
+	first := newSecChecker(t, api, "0.1.0", path)
+	first.SBOMDir = scanDir(t, high)
+	first.Check(context.Background())
 
 	// Act: derselbe Cache, Modus nur version
 	c := newSecChecker(t, api, "0.1.0", path)

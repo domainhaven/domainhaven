@@ -11,6 +11,9 @@ import (
 	"github.com/domainhaven/domainhaven/update"
 )
 
+// sbomDir ist das Verzeichnis im Image mit SBOM und Funden; Tests setzen es um.
+var sbomDir = update.SBOMDir
+
 // updateCacheFile hält das Ergebnis der letzten Abfrage bei GitHub.
 const updateCacheFile = "update-check.json"
 
@@ -39,6 +42,7 @@ func newUpdateChecker(a app, build update.Build, apiURL string) *update.Checker 
 		URL:           apiURL,
 		VersionCheck:  mode.Version(),
 		SecurityCheck: mode.Security(),
+		SBOMDir:       sbomDir,
 		Path:          filepath.Join(a.cfg.DataDir, cacheDirName, updateCacheFile),
 		Logger:        a.log,
 		Now:           a.now,

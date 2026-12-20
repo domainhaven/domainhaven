@@ -969,20 +969,23 @@ notice and no update message.
   `patched_versions` entry above the running version, shown as *fixed in*
   only once that version is the latest release or older. The link is built
   from the ID, never taken from the answer.
-- `vulnerabilities.json` (schema in
-  [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)) of the
-  running version, from the branch `vulnerability-reports`
-  (`update.ReportBranch`) and not from the release, because releases are
-  immutable and the file is renewed weekly. It comes through
-  `GET /contents/v<version>/vulnerabilities.json?ref=vulnerability-reports`
-  with `Accept: application/vnd.github.raw+json`: `api.github.com` answers
-  with the file itself, without a redirect, so `api.github.com` is the only
-  host the HTTP client of the check allows. The request repeats the `ETag`
-  of the last answer and costs nothing while the file is unchanged (the
-  weekly re-scan commits a new file only when findings changed); `404`
-  means no file and no findings.
-- the file of the newest release, when it is newer: a finding of the running
-  version that is missing there counts as fixed in that release.
+- the findings of the running version, read from the image without a
+  connection: `update.ReadImageScan` parses `/usr/share/sbom/scan.sarif`
+  (SARIF from Trivy, `encoding/json`, no module) and takes the build date
+  from `creationInfo.created` of the SBOM next to it (see
+  [Releases](releases.md#known-vulnerabilities-sbom-findings-and-vex)). The
+  files exist only in release and edge images; a local build has none and
+  shows nothing. The list is the state of the build: later vulnerabilities
+  reach an instance through a newer image or an advisory, and the log line
+  names the build date (`known_up_to`).
+- the findings of the newest release, when it is newer, from the block
+  `<!-- domainhaven-findings … -->` in its release notes, which come in the
+  answer of `releases/latest` anyway (`update.ParseFindingsBlock`): a finding
+  of the running version that is missing there counts as fixed in that
+  release. Notes without the block fix nothing. So `api.github.com` stays the
+  only host the HTTP client of the check allows; release assets, which
+  redirect to another host, are not read (the asset `scan.sarif` is for
+  people).
 - the state lives in the `security` object of `update-check.json`, tagged
   with the version it belongs to. After an upgrade it starts afresh. The
   `ETag` of the newest release's file is used only for the version it
@@ -1003,7 +1006,7 @@ notice and no update message.
   which variable sends them to ntfy as well.
 
 Edge and dev builds have no checker and therefore no security notice:
-`edge` has no release and no `vulnerabilities.json`, and its Trivy gate
+`edge` has no release and no attestation (it carries the SBOM and findings, but nobody reads them), and its Trivy gate
 runs before every push. What they can tell without the network is their
 age: `update.Build.StaleIn` returns how long it is until the commit date in
 the binary is `update.StaleAfter` (30 days) old. `serve` calls
@@ -2069,15 +2072,14 @@ labels work is described in [Releases](releases.md). The workflow:
    writes the notes; a second job takes them as an artifact and creates the
    release as a draft. If the release exists already, that second job does
    nothing;
-8. scans the published image and commits `vulnerabilities.json` to the
-   branch `vulnerability-reports` as `v<version>/vulnerabilities.json` (see
-   [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)), again
-   in two jobs: one with read access scans and writes the file, the other
-   only stores it through the contents API;
+8. attaches `scan.sarif` to the draft and lists the findings in the notes
+   (see [Releases](releases.md#known-vulnerabilities-sbom-findings-and-vex)); the
+   SBOM and the findings were made before the push, in the read-only job
+   *Trivy gate, SBOM and findings*, and the pushing job attests the SBOM of
+   each platform with `cosign attest`;
 9. publishes the draft and closes the milestone, except for pre-releases.
    Releases are immutable, so everything that belongs to a release is in
-   place before it is published, and instances see it only once its
-   `vulnerabilities.json` exists.
+   place before it is published.
 
 A run that fails after the image was pushed is continued with *Re-run
 failed jobs*, which does not repeat the check of step 1.
@@ -2146,13 +2148,12 @@ binary it works out its own age and reports it from 30 days on (see
   cosign identity stays the workflow file and ref (the certificate's
   subject alternative name); the environment name is only recorded in the
   certificate's *Deployment Environment* extension.
-- Only four jobs may change releases or repository contents, and they are
+- Only two jobs may change releases or repository contents, and they are
   kept small: the jobs of the release workflow that create the draft and
   publish it (`contents: write`, and `issues: write` to close the
-  milestone) and the two jobs that store `vulnerabilities.json` in the
-  branch `vulnerability-reports`, in the release workflow and in the weekly
-  security workflow (`contents: write`). They run no checkout and no tool; what they publish
-  reaches them as an artifact from a job with read access only.
+  milestone). They run no checkout and no tool; what they publish
+  reaches them as an artifact from a job with read access only. The weekly
+  security workflow only reads and uploads SARIF (`security-events: write`).
 - The scanners run in jobs with read access. Trivy gets the image as a file
   (`docker save`, then `trivy image --input`) and never the Docker socket.
   `actions/checkout` does not keep the token.

@@ -28,7 +28,8 @@ scripts/check.sh workflows image    # several checks
 | `advisories` | [OSV](https://osv.dev/), GitHub API | published advisories for the library versions in `web/vendored.txt` that are not listed as known; needs network, not part of the default run |
 | `workflows` | [actionlint](https://github.com/rhysd/actionlint), [zizmor](https://docs.zizmor.sh/) | mistakes and security problems in the GitHub Actions workflows and the Dependabot configuration |
 | `image` | [Trivy](https://trivy.dev/) | fixable `CRITICAL` and `HIGH` vulnerabilities in the container image, serious misconfigurations in the `Dockerfile` |
-| `report` | Trivy and govulncheck | not a check: writes `vulnerabilities.json` for an image (all known vulnerabilities, see [Releases](releases.md#known-vulnerabilities-vulnerabilitiesjson)); needs `REPORT_IMAGE` and `REPORT_VERSION` |
+| `sbom` | Trivy | not a check: writes the SBOM (SPDX) and the findings (SARIF) of a built image to `sbom/<arch>/`, as the release copies them into the image (see [Releases](releases.md#known-vulnerabilities-sbom-findings-and-vex)); takes `SBOM_IMAGE` |
+| `rescan` | Trivy | not a check: scans the SBOM of a release again (`RESCAN_SBOM`, `RESCAN_NAME`), as the weekly workflow does |
 | `fuzz` | `go test -fuzz` | not in the default run: fuzzes every fuzz target for `FUZZTIME` (default `30s`), see [Fuzzing](#fuzzing) |
 | `browser` | `node --test` in Chrome | not in the default run: hostile Markdown through Showdown and DOMPurify as `markdown-pages.js` chains them, see [Sanitizer chain](#sanitizer-chain) |
 
@@ -37,9 +38,11 @@ image from a file (`docker save`, `trivy image --input`); it gets the
 repository read-only and never the Docker socket. Set `GH_TOKEN` to let
 zizmor also run the audits that query GitHub; without it, zizmor runs offline.
 
-`report` is not part of the default run. With
-`REPORT_IMAGE=domainhaven:check REPORT_VERSION=0.1.0 scripts/check.sh report`
-it writes `.vulnreport/vulnerabilities.json` for a local image.
+`sbom` and `rescan` are not part of the default run. With
+`SBOM_IMAGE=domainhaven:check scripts/check.sh sbom` the SBOM and the findings
+of a local image go to `sbom/<arch>/`. `image`, `sbom` and `rescan` pass
+`vex/domainhaven.openvex.json` to Trivy, so what the maintainers judged "not
+affected" is left out.
 
 Findings that are accepted on purpose are excluded where they occur, with a
 `//nolint:<linter> // reason` comment on that line, never for a whole file or
@@ -62,9 +65,9 @@ deadline instead.
 |---|---|---|
 | [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race` with Go coverage, JavaScript tests, the sanitizer chain in Chrome, checksums of the embedded libraries, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, rebuilds the image for comparison and publishes `edge` only after all of these passed and the binary matches the rebuild ([Releases](releases.md#edge-image)) |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
-| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck, advisories for the embedded libraries, fuzzing of the parsers (one minute per target), without any code change: new vulnerabilities appear without a commit; re-scans the images of the last three releases and commits their new `vulnerabilities.json` to the branch `vulnerability-reports` when the findings changed |
+| [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck (also as SARIF for code scanning), advisories for the embedded libraries, fuzzing of the parsers (one minute per target), without any code change: new vulnerabilities appear without a commit; verifies the SBOM attestations of the last three releases, scans them again and uploads the result to code scanning; new fixable `HIGH` or `CRITICAL` findings fail the run |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
-| [Release](../.github/workflows/release.yml) | version tags | the CI checks (embedded libraries included) and Trivy as a gate, in jobs with read access, before the image is pushed; afterwards `vulnerabilities.json` is stored in the branch `vulnerability-reports` and the release is published |
+| [Release](../.github/workflows/release.yml) | version tags | the CI checks (embedded libraries included) and Trivy as a gate, in jobs with read access, before the image is pushed; each platform gets its SBOM and findings (Trivy, in a read-only job), which go into the image and, as attestation, into the registry; `scan.sarif` is attached to the release before it is published |
 
 In CI, tests, lint, workflow checks and the image job run only when code or
 the image changed (the list of paths is in
@@ -76,10 +79,9 @@ Trivy fails only on vulnerabilities that an update can fix: one without a fix
 would otherwise block every build until upstream acts. All findings, fixed
 or not, are uploaded to code scanning.
 
-Jobs that start a check tool can only read. Where the result of a scan is
-published (`vulnerabilities.json` in the branch `vulnerability-reports`), a
-second, small job with write access stores the file that the scanning job
-produced.
+Jobs that start a check tool can only read. The SBOM and the findings are made in a job that can only read; the job that
+pushes and signs the image receives them as an artifact, starts no scanner
+and attaches the SBOM to the image.
 
 ## Embedded libraries
 

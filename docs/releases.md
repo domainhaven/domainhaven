@@ -8,7 +8,7 @@ number.
 merged pull requests ──► milestone v0.1.0 ──► git tag v0.1.0 ──► release.yml:
                                                                   image 0.1.0, 0.1, latest
                                                                   draft release
-                                                                  v0.1.0/vulnerabilities.json in the branch vulnerability-reports
+                                                                  scan.sarif at the release, SBOM attestations
                                                                   release published, milestone closed
 
 push to main with code changes ──► ci.yml: image edge
@@ -112,8 +112,8 @@ The *Release* workflow assembles the notes from four parts:
 
 5. The [*Release* workflow](../.github/workflows/release.yml) runs the
    checks, publishes and signs the image, creates the GitHub release as a
-   draft, stores `vulnerabilities.json` in the branch
-   [`vulnerability-reports`](#known-vulnerabilities-vulnerabilitiesjson),
+   draft with `scan.sarif`, attests the SBOMs
+   ([known vulnerabilities](#known-vulnerabilities-sbom-findings-and-vex)),
    then publishes the release and closes the milestone.
 
 A tag without a matching milestone still gets a release, with a warning and
@@ -132,9 +132,8 @@ Releases are immutable (GitHub's *immutable releases*): once a release is
 published, its tag and assets stay as they are, and GitHub records a
 release attestation; title and notes can still be edited. The workflow
 therefore keeps the release a draft until everything that belongs to it is
-in place, and keeps `vulnerabilities.json`, which changes after the
-release, in a branch of its own. Instances see a new release only once its
-`vulnerabilities.json` is there. Check a release and a downloaded asset
+in place; what changes after the release (new findings) lives in Code
+Scanning, not at the release. Check a release and a downloaded asset
 with the GitHub CLI:
 
 ```sh
@@ -174,7 +173,7 @@ release as an update (see
 report their own age instead, from 30 days on (see
 [Edge image](#edge-image)). The
 same check sends published security advisories and the
-[known vulnerabilities](#known-vulnerabilities-vulnerabilitiesjson) of the
+[known vulnerabilities](#known-vulnerabilities-sbom-findings-and-vex) of the
 running release to ntfy.
 
 Until `v0.1.0` is released, only `edge` is published. The tags of builds
@@ -191,7 +190,8 @@ that pushes and signs the image starts no scanner, builds without a build
 cache and signs in to the registry only right before the push. It runs in
 the GitHub environment `release`, which accepts only tags matching `v*`.
 
-Each release image carries an SPDX SBOM and build provenance and is signed
+Each release image carries an SPDX SBOM (also embedded, see
+[Known vulnerabilities](#known-vulnerabilities-sbom-findings-and-vex)) and build provenance and is signed
 keylessly with cosign through the identity of the *Release* workflow. The
 signatures of release and edge images are stored in the Sigstore bundle
 format; verify them with cosign 3 or later, as cosign 2 reports "no
@@ -203,93 +203,76 @@ cosign verify ghcr.io/domainhaven/domainhaven:0.1.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-## Known vulnerabilities (vulnerabilities.json)
+## Known vulnerabilities (SBOM, findings and VEX)
 
-Every release has a file `vulnerabilities.json`: the known vulnerabilities
-in its image, so that a running instance can report them through ntfy (see
-[Version and updates](../README.md#version-and-updates)). It is for
-transparency; the Trivy gate above still decides whether an image is
-published.
+Every release image carries what is needed to say which vulnerabilities it
+contains, in standard formats, so that a running instance can report them
+through ntfy (see [Version and updates](../README.md#version-and-updates))
+without a connection of its own. The Trivy gate above still decides whether
+an image is published.
 
-The files live in the branch
-[`vulnerability-reports`](https://github.com/domainhaven/domainhaven/tree/vulnerability-reports),
-one per release at `vX.Y.Z/vulnerabilities.json`, not at the release: the
-file is renewed every week, and a published release stays unchanged. The
-branch shares no history with `main` and holds nothing else; every change
-is a commit, signed by GitHub, so its history shows when the findings of a
-version changed.
+| What | Format | Where |
+|---|---|---|
+| Contents of the image (packages, Go modules) | SPDX SBOM, one per platform | `/usr/share/sbom/domainhaven.spdx.json` in the image; the same file as a signed attestation of each platform image in the registry |
+| Vulnerabilities known **when the image was built** | SARIF (Trivy) | `/usr/share/sbom/scan.sarif` in the image; `linux/amd64` as the asset `scan.sarif` of the release |
+| "Not affected" decisions of the maintainers | OpenVEX | [`vex/domainhaven.openvex.json`](../vex/domainhaven.openvex.json) in the repository and `/usr/share/sbom/domainhaven.openvex.json` in the image |
+| Vulnerabilities found **later** | SARIF in GitHub Code Scanning | one category per release (`trivy-sbom-vX.Y.Z`) and `govulncheck` |
 
-- **Release:** the job *Scan the released image* of
-  [`release.yml`](../.github/workflows/release.yml) pulls the published image
-  by digest, scans it and writes the file. The job *Store
-  vulnerabilities.json* commits it to the branch; only then does *Publish
-  release* publish the draft.
-- **Weekly:** the job *Re-scan released images* of
-  [`security.yml`](../.github/workflows/security.yml) scans the images of the
-  last three releases (pre-releases excluded) again with a fresh vulnerability
-  database. Only when the findings changed does the job *Store the new
-  vulnerabilities.json* commit the new file, so new CVEs reach instances
-  without a new release or a code change.
-- **Two jobs each:** the scanning job can only read and hands the file over
-  as an artifact; the storing job may write to the repository contents,
-  has no checkout and does nothing but the commit through the GitHub API.
-- **Instances** read the file of their own version, and that of the newest
-  release, through the GitHub API (`/contents/vX.Y.Z/vulnerabilities.json`
-  of the branch), with the `ETag` of the last answer. A version without a
-  file shows no notice.
-- **Scanners:** Trivy on the whole image (base image packages and the Go
-  binary, every severity, with or without a fix) and govulncheck on the
-  binary taken from the image (only code that the binary calls). A
-  vulnerability both report in the same module is one finding with both
-  sources.
-- **Locally:** `REPORT_IMAGE=… REPORT_VERSION=… scripts/check.sh report`
-  writes the same file to `.vulnreport/` (see [Checks](checks.md)).
-- **Edge images** get no file: `edge` moves with every code change, and the
-  Trivy gate of CI runs before each push. Instances running an edge
-  image show no notice.
+- **Build:** the job *Trivy gate, SBOM and findings* of
+  [`release.yml`](../.github/workflows/release.yml) builds each platform
+  once and writes the SBOM and the findings with `scripts/check.sh sbom`
+  (Trivy, with the VEX file, so what the maintainers judged "not affected"
+  is left out). It only reads. The job that pushes the image copies both
+  files, and the VEX file, as the last layer. The embedded SBOM describes the
+  image without that layer; it cannot describe itself. The signed
+  attestation in the registry is the authoritative copy: `cosign attest`
+  binds each platform's SBOM to the digest of that platform's image.
+- **Release:** `scan.sarif` is attached to the draft release, and the release
+  notes list the findings as a hidden block (`<!-- domainhaven-findings` …
+  `-->`, one line `ID package` per finding). A published release stays
+  unchanged, so both show the state of the build, not of today.
+- **Weekly:** the job *Re-scan released SBOMs* of
+  [`security.yml`](../.github/workflows/security.yml) takes the attested SBOM
+  of the last three releases (pre-releases excluded) from the registry,
+  verifies the attestation against the identity of the *Release* workflow,
+  scans it with a fresh database and uploads the result to Code Scanning.
+  Alerts, dismissals and their history live there; nothing is committed. A
+  new fixable `HIGH` or `CRITICAL` finding makes the run fail, which is the
+  message to the maintainers; no issue is opened. Whether a patch release or
+  an advisory follows is the maintainers' decision. The same workflow
+  uploads the govulncheck result of `main` (only code that is called).
+- **VEX:** a statement in the VEX file needs `status`, `justification` (for
+  `not_affected`) and `impact_statement`, and `version` rises with every
+  change. `govulncheck -format openvex` gives a starting point; review it
+  before it goes in. The file is read from the repository, never with
+  `--vex oci`: Trivy does not check the signature of VEX attestations in
+  the registry.
+- **Instances** read `scan.sarif` and the date of the SBOM from the image,
+  with no connection (mode `security` or `all`; see
+  [Version and updates](../README.md#version-and-updates)). They count every
+  finding except `LOW`, and say *fixed in X.Y.Z* when the notes of the newest
+  release no longer list it. A vulnerability that is published after the
+  build is **not** in the file: it reaches an instance through a newer
+  image, or through a published GitHub security advisory, which the same
+  check reads. The instance names the date of the image build in its log
+  line (`known_up_to`).
+- **Locally:** `scripts/check.sh sbom` (with `SBOM_IMAGE=<image>`) writes the
+  same two files to `sbom/<arch>/` (see [Checks](checks.md)).
+- **Edge images** carry the SBOM, the findings and the VEX file too, but no
+  attestation: `edge` moves with every code change, and instances running an
+  edge image show no notice.
 
-The file, schema version 1:
+Check the attestation of a platform image:
 
-```json
-{
-  "schema_version": 1,
-  "version": "0.1.0",
-  "image": "ghcr.io/domainhaven/domainhaven",
-  "digest": "sha256:…",
-  "generated_at": "2026-12-07T05:31:12Z",
-  "tools": { "govulncheck": "v1.10.0", "trivy": "0.77.0" },
-  "findings": [
-    {
-      "id": "CVE-2026-2222",
-      "aliases": ["GO-2026-0001"],
-      "severity": "HIGH",
-      "package": "stdlib",
-      "installed_version": "v1.27.1",
-      "fixed_version": "1.27.3",
-      "sources": ["govulncheck", "trivy"],
-      "url": "https://avd.aquasec.com/nvd/cve-2026-2222"
-    }
-  ]
-}
+```sh
+cosign verify-attestation ghcr.io/domainhaven/domainhaven@sha256:<platform digest> \
+  --type spdxjson \
+  --certificate-identity-regexp '^https://github.com/domainhaven/domainhaven/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-| Field | Meaning |
-|---|---|
-| `schema_version` | `1`. A change to the format gets a new number; instances read only the number they know and otherwise show nothing. |
-| `version` | the scanned version without `v` |
-| `image`, `digest` | the scanned image and its digest (the index over all platforms; the scan itself uses `linux/amd64`) |
-| `generated_at` | when the list last changed (UTC); a weekly scan with the same result keeps it |
-| `tools` | scanners and their versions |
-| `findings` | sorted by severity, then `id`; an empty list when nothing is known |
-| `findings[].id`, `aliases` | `CVE-…`, `GHSA-…` or `GO-…`, and other names of the same vulnerability |
-| `findings[].severity` | `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `UNKNOWN` (govulncheck findings that Trivy does not rate) |
-| `findings[].package` | package or Go module (`stdlib` for Go itself) |
-| `findings[].installed_version`, `fixed_version` | version in the image and the first version of that package with the fix; `fixed_version` is empty while there is none |
-| `findings[].sources` | `trivy`, `govulncheck` or both |
-| `findings[].url` | details, when the scanner names a page |
-
-An instance counts every finding except `LOW` and says *fixed in X.Y.Z*
-when the newest release's file no longer lists it.
+The platform digests are listed by `docker buildx imagetools inspect
+ghcr.io/domainhaven/domainhaven:0.1.0`.
 
 ## Edge image
 
