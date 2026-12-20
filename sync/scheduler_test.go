@@ -9,6 +9,7 @@ import (
 	gosync "sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -71,50 +72,61 @@ func TestSchedulerRunsAtStartAndRefusesConcurrentTrigger(t *testing.T) {
 }
 
 func TestSchedulerRunsOnTriggerOnceIdle(t *testing.T) {
-	// Arrange
-	job := newBlockingJob()
-	s := NewScheduler(job, time.Hour, discard())
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go s.Run(ctx)
-	waitFor(t, job.started)
-	job.release <- struct{}{}
-	for s.Running() {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange
+		job := newBlockingJob()
+		s := NewScheduler(job, time.Hour, discard())
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go s.Run(ctx)
+		waitFor(t, job.started)
+		job.release <- struct{}{}
+		// Wait kehrt zurück, sobald Run nach dem Lauf wieder auf Timer oder
+		// Anfrage wartet
+		synctest.Wait()
 
-	// Act
-	err := s.Trigger()
+		// Act
+		err := s.Trigger()
 
-	// Assert
-	if err != nil {
-		t.Fatalf("Trigger = %v", err)
-	}
-	waitFor(t, job.started)
-	job.release <- struct{}{}
-	if job.runs.Load() != 2 || job.overlap.Load() {
-		t.Errorf("runs = %d, overlap = %v", job.runs.Load(), job.overlap.Load())
-	}
+		// Assert
+		if err != nil {
+			t.Fatalf("Trigger = %v", err)
+		}
+		// Die Uhr der Bubble springt nach fünf Sekunden, lange vor dem
+		// Termin in einer Stunde: ein Lauf vorher kam von der Anfrage
+		waitFor(t, job.started)
+		job.release <- struct{}{}
+		if job.runs.Load() != 2 || job.overlap.Load() {
+			t.Errorf("runs = %d, overlap = %v", job.runs.Load(), job.overlap.Load())
+		}
+	})
 }
 
 func TestSchedulerRunsAtInterval(t *testing.T) {
-	// Arrange
-	job := newBlockingJob()
-	s := NewScheduler(job, 10*time.Millisecond, discard())
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange: die Uhr der Bubble springt zum nächsten Termin, sobald alle
+		// warten
+		job := newBlockingJob()
+		s := NewScheduler(job, time.Hour, discard())
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		start := time.Now()
 
-	// Act
-	go s.Run(ctx)
+		// Act
+		go s.Run(ctx)
+		for range 3 {
+			<-job.started
+			job.release <- struct{}{}
+		}
 
-	// Assert
-	for range 3 {
-		waitFor(t, job.started)
-		job.release <- struct{}{}
-	}
-	if job.overlap.Load() {
-		t.Error("runs overlapped")
-	}
+		// Assert: der erste Lauf beim Start, dann einer je Stunde
+		if job.overlap.Load() {
+			t.Error("runs overlapped")
+		}
+		if elapsed := time.Since(start); elapsed != 2*time.Hour {
+			t.Errorf("third run after %v, want 2h", elapsed)
+		}
+	})
 }
 
 func TestSchedulerStopsWithContext(t *testing.T) {
@@ -166,35 +178,36 @@ func (l *syncLog) String() string {
 }
 
 func TestSchedulerLogsStartFinishAndNextRun(t *testing.T) {
-	// Arrange
-	job := newBlockingJob()
-	logs := &syncLog{}
-	s := NewScheduler(job, time.Hour, slog.New(slog.NewTextHandler(logs, nil)))
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	before := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	synctest.Test(t, func(t *testing.T) {
+		// Arrange: die Uhr der Bubble steht, solange etwas läuft; next_run
+		// ist also genau eine Stunde nach jetzt
+		job := newBlockingJob()
+		logs := &syncLog{}
+		s := NewScheduler(job, time.Hour, slog.New(slog.NewTextHandler(logs, nil)))
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		want := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 
-	// Act
-	go func() { s.Run(ctx); close(done) }()
-	waitFor(t, job.started)
-	job.release <- struct{}{}
-	for !strings.Contains(logs.String(), "sync finished") {
-		time.Sleep(time.Millisecond)
-	}
-	cancel()
-	waitFor(t, done)
+		// Act
+		go func() { s.Run(ctx); close(done) }()
+		waitFor(t, job.started)
+		job.release <- struct{}{}
+		synctest.Wait()
+		cancel()
+		waitFor(t, done)
 
-	// Assert
-	out := logs.String()
-	if !strings.Contains(out, `msg="sync started" reason=start`) {
-		t.Errorf("no start line:\n%s", out)
-	}
-	_, after, found := strings.Cut(out, "next_run=")
-	if !found {
-		t.Fatalf("no next_run:\n%s", out)
-	}
-	next, err := time.Parse(time.RFC3339, strings.Fields(after)[0])
-	if err != nil || next.Before(before) || next.After(before.Add(time.Minute)) {
-		t.Errorf("next_run = %v (%v), want about %v", next, err, before)
-	}
+		// Assert
+		out := logs.String()
+		if !strings.Contains(out, `msg="sync started" reason=start`) || !strings.Contains(out, `msg="sync finished"`) {
+			t.Errorf("no start or finish line:\n%s", out)
+		}
+		_, after, found := strings.Cut(out, "next_run=")
+		if !found {
+			t.Fatalf("no next_run:\n%s", out)
+		}
+		next, err := time.Parse(time.RFC3339, strings.Fields(after)[0])
+		if err != nil || !next.Equal(want) {
+			t.Errorf("next_run = %v (%v), want %v", next, err, want)
+		}
+	})
 }
