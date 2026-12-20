@@ -2234,3 +2234,17 @@ sketched in [ui-design.md](ui-design.md#views).
   upstream release and update `web/vendored.txt`. Until then the weekly
   advisory check covers Showdown (see
   [Checks](checks.md#embedded-libraries)). Recorded 20 December 2026.
+- **Placeholders only from pages, not from data.** markdown-pages.js
+  expands its placeholders, such as the menu and the table of contents,
+  anywhere in a page, including in text that comes from data, such as a
+  domain note. markdown-pages.js (upstream) could offer a way to keep a
+  part of the page out of that; DomainHaven would then use it for data and
+  add a case for it to the browser test of the sanitizer chain (see
+  [Checks](checks.md#sanitizer-chain)). Recorded 20 December 2026.
+- **Clean the domain status when it is fetched.** The IONOS and OVHcloud
+  clients replace control and format characters in texts from the API with
+  a space. The INWX adapter and the status field of the IONOS adapter keep
+  the domain status as the API sends it; `render.Text` cleans it when the
+  pages are rendered. Cleaning it on fetch as well would keep such
+  characters out of the JSON in `/data` as well. Recorded
+  20 December 2026.
