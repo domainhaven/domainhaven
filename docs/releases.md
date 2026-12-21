@@ -248,19 +248,20 @@ an image is published.
   `--vex oci`: Trivy does not check the signature of VEX attestations in
   the registry.
 - **Instances** read `scan.sarif` and the date of the SBOM from the image,
-  with no connection (mode `security` or `all`; see
-  [Version and updates](../README.md#version-and-updates)). They count every
-  finding except `LOW`, and say *fixed in X.Y.Z* when the notes of the newest
-  release no longer list it. A vulnerability that is published after the
-  build is **not** in the file: it reaches an instance through a newer
-  image, or through a published GitHub security advisory, which the same
-  check reads. The instance names the date of the image build in its log
-  line (`known_up_to`).
+  with no connection and in every update check mode, `off` included (see
+  [Version and updates](../README.md#version-and-updates)). Each `HIGH` or
+  `CRITICAL` finding is a notice on the overview that names the date of the
+  image build. With `security` or `all` they count every finding except
+  `LOW`, and say *fixed in X.Y.Z* when the notes of the newest release no
+  longer list it. A vulnerability that is published after the build is
+  **not** in the file: it reaches an instance through a newer image, or
+  through a published GitHub security advisory, which the same check reads.
+  The log names the build date at start (`known_up_to`).
 - **Locally:** `scripts/check.sh sbom` (with `SBOM_IMAGE=<image>`) writes the
   same two files to `sbom/<arch>/` (see [Checks](checks.md)).
 - **Edge images** carry the SBOM, the findings and the VEX file too, but no
-  attestation: `edge` moves with every code change, and instances running an
-  edge image show no notice.
+  attestation: `edge` moves with every code change. Instances running an
+  edge image show the findings of their image, as with `off`.
 
 Check the attestation of a platform image:
 

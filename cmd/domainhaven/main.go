@@ -32,6 +32,7 @@ import (
 	"github.com/domainhaven/domainhaven/config"
 	"github.com/domainhaven/domainhaven/domainname"
 	"github.com/domainhaven/domainhaven/httpapi"
+	"github.com/domainhaven/domainhaven/logsafe"
 	"github.com/domainhaven/domainhaven/model"
 	"github.com/domainhaven/domainhaven/notice"
 	"github.com/domainhaven/domainhaven/notify"
@@ -826,17 +827,37 @@ func serve(ctx context.Context, args []string, e env) error {
 }
 
 // newNotices baut die Hinweise der Oberfläche, unabhängig von ntfy. Ohne
-// Update-Check (edge, dev oder abgeschaltet) gibt es nur Hinweise auf
-// Abläufe und Syncs; welche Arten die Instanz zeigt, legt
-// notice.VisibilityFor fest.
+// Update-Check (edge, dev oder abgeschaltet) gibt es keine Hinweise auf
+// Updates und Advisories; die Funde, die das Image mitbringt, zeigt die
+// Instanz trotzdem, denn sie brauchen kein Netz. Welche Arten die Instanz
+// zeigt, legt notice.VisibilityFor fest.
 func newNotices(a app, build update.Build, checker *update.Checker) *notice.Service {
 	s := &notice.Service{Domains: a.store, State: store.NewNoticesJSON(a.cfg.DataDir), Current: build.Label(), Build: build,
-		Days: reminderDays(a.cfg), Visibility: notice.VisibilityFor(a.cfg), Now: a.now}
+		Days: reminderDays(a.cfg), Visibility: notice.VisibilityFor(a.cfg), Now: a.now,
+		Image: readImageScan(a), ImageURL: build.ReleaseURL()}
 	// Ein nil-Zeiger in einem Interface wäre nicht nil
 	if checker != nil {
 		s.Updates = checker
 	}
 	return s
+}
+
+// readImageScan liest die Funde, die das Image mitbringt, einmal beim Start.
+// Ein Fehler steht im Log; die Instanz läuft ohne diese Hinweise weiter.
+func readImageScan(a app) update.ImageScan {
+	scan, err := update.ReadImageScan(sbomDir)
+	if err != nil {
+		a.log.Warn("vulnerabilities in the image not readable; no notices for them", "err", logsafe.Err(err))
+		return update.ImageScan{}
+	}
+	if len(scan.Findings) > 0 {
+		built := ""
+		if !scan.Built.IsZero() {
+			built = scan.Built.UTC().Format(time.DateOnly)
+		}
+		a.log.Info("known vulnerabilities in this image", "count", len(scan.Findings), "known_up_to", built)
+	}
+	return scan
 }
 
 // headerNotes sind die Hinweise am Ende der Kopfzeile (HTML): abgeschaltete

@@ -1540,7 +1540,7 @@ to what it should ask for:
 
 | Value | Asks for |
 |-------|----------|
-| `off` (default) | nothing; no connection to GitHub |
+| `off` (default) | nothing; no connection to GitHub (the vulnerabilities the image carries still show, see below) |
 | `version` | new versions |
 | `security` | security advisories and known vulnerabilities of the running version |
 | `all` | both |
@@ -1560,17 +1560,21 @@ with sign-in, or with [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev)
 - **Security advisories** (`security`, `all`) published in the DomainHaven repository that cover
   the running version, with the version that fixes them, or "no fix released
   yet".
-- **Known vulnerabilities in the image** of the running version (`security`,
-  `all`): the image carries its SBOM, the findings of a Trivy scan (SARIF) and
-  the maintainers' VEX decisions under `/usr/share/sbom/`, so the instance
-  reads them without a connection (see
+- **Known vulnerabilities in the image** of the running version, in every
+  mode, `off` included: the image carries its SBOM, the findings of a Trivy
+  scan (SARIF) and the maintainers' VEX decisions under `/usr/share/sbom/`,
+  so the instance reads them at start without a connection (see
   [Releases](docs/releases.md#known-vulnerabilities-sbom-findings-and-vex)).
-  Every `HIGH` or `CRITICAL` vulnerability is reported, with the release that
-  no longer lists it, if there is one. Findings rated `MEDIUM` and `LOW` stay
-  in the file. The list is the state **when the image was built**: a
+  Every `HIGH` or `CRITICAL` vulnerability becomes a notice on the overview.
+  With `security` or `all` it names the release that no longer lists it, if
+  there is one, and also goes to ntfy; with `off` or `version` it names the
+  version of the package that fixes it, because the instance does not ask
+  which release has it. Findings rated `MEDIUM` and `LOW` stay in the file.
+  The list is the state **when the image was built**, and each notice says
+  so: "Known vulnerabilities as of 2 Dec 2026, when this image was built." A
   vulnerability that is published later reaches you through a newer image or
   a published security advisory, so keep the image up to date. The log names
-  the date of the build (`known_up_to`).
+  the build date at start (`known_up_to`).
 
 Advisories and vulnerabilities come in one message, "Security notice for
 DomainHaven 0.1.0", at high priority. Each version, advisory and

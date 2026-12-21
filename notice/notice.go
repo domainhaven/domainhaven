@@ -121,8 +121,15 @@ type Service struct {
 	Domains Datasets
 	State   store.NoticeStore
 	// Updates ist optional: ohne Update-Check gibt es keine Hinweise auf
-	// Updates und Sicherheitsmeldungen
+	// Updates und Advisories
 	Updates Updates
+	// Image sind die Funde, die das Image mitbringt (update.ReadImageScan).
+	// Sie brauchen kein Netz und gelten auch ohne Update-Check; liefert
+	// Updates dieselbe Kennung, gilt dessen Hinweis (mit "behoben in")
+	Image update.ImageScan
+	// ImageURL ist die Seite mit allen Funden des Images (das Release);
+	// leer bei edge und dev
+	ImageURL string
 	// Current ist die laufende Version für den Text des Update-Hinweises
 	Current string
 	// Build sind die Build-Infos für den Hinweis auf einen alten Build ohne
@@ -224,14 +231,8 @@ func (s *Service) current(ctx context.Context) ([]Notice, error) {
 			out = append(out, Notice{ID: "update:" + r.Version, Kind: KindUpdate, Level: LevelInfo, Title: title, Body: body, Link: r.URL})
 		}
 	}
-	if s.Updates != nil && s.Visibility.Allows(KindSecurity) {
-		t := render.Notifications()
-		for _, n := range s.Updates.SecurityNotices() {
-			out = append(out, Notice{ID: "security:" + n.ID, Kind: KindSecurity, Level: LevelAlarm,
-				Title: fmt.Sprintf(t.SecurityTitle, s.Current),
-				Body:  notify.SecurityLine(notify.SecurityFinding{ID: n.ID, Severity: n.Severity, Summary: n.Summary, FixedIn: n.FixedIn}),
-				Link:  n.URL})
-		}
+	if s.Visibility.Allows(KindSecurity) {
+		out = append(out, s.security()...)
 	}
 	if s.Visibility.Allows(KindBuild) {
 		if n, ok := s.oldBuild(); ok {
@@ -240,6 +241,48 @@ func (s *Service) current(ctx context.Context) ([]Notice, error) {
 	}
 	slices.SortStableFunc(out, func(a, b Notice) int { return cmp.Compare(levelRank(a.Level), levelRank(b.Level)) })
 	return out, nil
+}
+
+// security sind die Sicherheitshinweise: die des Update-Checks, dann die
+// Funde mit HIGH oder CRITICAL aus dem Image, die der Update-Check nicht
+// schon meldet. Ohne Update-Check weiß die Instanz nicht, ob ein neueres
+// Release einen Fund behebt; sie nennt dann die Version des Pakets mit der
+// Korrektur.
+func (s *Service) security() []Notice {
+	t := render.Notifications()
+	var out []Notice
+	seen := map[string]bool{}
+	if s.Updates != nil {
+		for _, n := range s.Updates.SecurityNotices() {
+			seen[n.ID] = true
+			body := notify.SecurityLine(notify.SecurityFinding{ID: n.ID, Severity: n.Severity, Summary: n.Summary, FixedIn: n.FixedIn})
+			out = append(out, Notice{ID: "security:" + n.ID, Kind: KindSecurity, Level: LevelAlarm,
+				Title: fmt.Sprintf(t.SecurityTitle, s.Current), Body: withKnownUpTo(t, body, n.KnownUpTo), Link: n.URL})
+		}
+	}
+	for _, f := range s.Image.Findings {
+		if (f.Severity != update.SeverityCritical && f.Severity != update.SeverityHigh) || seen[f.ID] {
+			continue
+		}
+		seen[f.ID] = true
+		fix := t.SecurityUpstreamNoFix
+		if f.FixedVersion != "" {
+			fix = fmt.Sprintf(t.SecurityUpstreamFix, f.FixedVersion)
+		}
+		body := fmt.Sprintf(t.SecurityLine, f.ID, f.Severity, f.Package, fix)
+		out = append(out, Notice{ID: "security:" + f.ID, Kind: KindSecurity, Level: LevelAlarm,
+			Title: fmt.Sprintf(t.SecurityTitle, s.Current), Body: withKnownUpTo(t, body, s.Image.Built), Link: s.ImageURL})
+	}
+	return out
+}
+
+// withKnownUpTo hängt an body, bis wann die Liste der Funde reicht; neuere
+// Schwachstellen kennt sie nicht.
+func withKnownUpTo(t render.NotifyText, body string, built time.Time) string {
+	if built.IsZero() {
+		return body
+	}
+	return body + " " + fmt.Sprintf(t.SecurityKnownUpTo, built.UTC().Format(t.DateLayout))
 }
 
 func levelRank(l Level) int {
