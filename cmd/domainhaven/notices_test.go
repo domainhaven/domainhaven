@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/domainhaven/domainhaven/update"
 )
 
 // noticesDir ist ein Datenverzeichnis mit einer Domain, die in zehn Tagen
@@ -137,5 +139,48 @@ func TestDismissedNoticeStaysAwayAndForbiddenOnesCannotBeDismissed(t *testing.T)
 	}
 	if err != nil || !strings.Contains(string(state), "sync:inwx-main:never") || strings.Contains(string(state), "GHSA") {
 		t.Errorf("notices.json = %s, %v", state, err)
+	}
+}
+
+// TestImageFindingsShowWithUpdateCheckOff prüft von Ende zu Ende: ohne
+// Update-Check fragt die Instanz GitHub nicht, zeigt aber die Funde, die das
+// Image mitbringt, mit dem Datum des Builds.
+func TestImageFindingsShowWithUpdateCheckOff(t *testing.T) {
+	// Arrange
+	internet := newOfflineInternet(t)
+	writeImageScan(t, `{"version": "2.1.0", "runs": [{"results": [
+		{"ruleId": "CVE-2026-2222", "message": {"text": "Package: stdlib\nInstalled Version: v1.27.0\nSeverity: HIGH\nFixed Version: 1.27.1"}},
+		{"ruleId": "CVE-2026-3333", "message": {"text": "Package: stdlib\nSeverity: MEDIUM"}}]}]}`)
+	sbom := `{"spdxVersion": "SPDX-2.3", "creationInfo": {"created": "2026-12-02T05:00:00Z"}}`
+	if err := os.WriteFile(filepath.Join(sbomDir, update.SBOMFile), []byte(sbom), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := noticesDir(t)
+	vars := map[string]string{"DOMAINHAVEN_DATA_DIR": dir, "DOMAINHAVEN_UPDATE_CHECK": "off",
+		"DOMAINHAVEN_AUTH_USER": "admin", "DOMAINHAVEN_AUTH_PASSWORD": "test-only-password"}
+	base, stop, logs := startServeWith(t, vars, internet, releaseBuild("0.1.0"), "--no-sync")
+	defer stop()
+
+	// Act
+	status, body := call(t, http.MethodGet, base+"/api/notices", "")
+
+	// Assert
+	if status != http.StatusOK {
+		t.Fatalf("GET /api/notices = %d %s", status, body)
+	}
+	ids := strings.Join(noticeIDs(t, body), " ")
+	if !strings.Contains(ids, "security:CVE-2026-2222") || strings.Contains(ids, "CVE-2026-3333") || strings.Contains(ids, "update:") {
+		t.Errorf("notices = %s", ids)
+	}
+	for _, want := range []string{"fixed upstream in 1.27.1", "Known vulnerabilities as of 2 Dec 2026, when this image was built."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/api/notices lacks %q:\n%s", want, body)
+		}
+	}
+	if !strings.Contains(logs.String(), "known_up_to=2026-12-02") {
+		t.Errorf("log lacks the build date of the findings:\n%s", logs.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cache", "update-check.json")); err == nil {
+		t.Error("update check ran although it is off")
 	}
 }

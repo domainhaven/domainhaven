@@ -602,6 +602,9 @@ func TestSecurityNoticesKeepNotifiedFindings(t *testing.T) {
 	if len(got) != 2 || got[0].ID != "GHSA-aaaa-aaaa-aaaa" || got[1].ID != "CVE-2026-2222" {
 		t.Fatalf("SecurityNotices = %+v", got)
 	}
+	if !got[0].KnownUpTo.IsZero() || !got[1].KnownUpTo.Equal(time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)) {
+		t.Errorf("KnownUpTo = %v, %v; want only the finding to carry the SBOM date", got[0].KnownUpTo, got[1].KnownUpTo)
+	}
 	if none.SecurityNotices() != nil {
 		t.Error("a nil checker has notices")
 	}

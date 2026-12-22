@@ -82,6 +82,9 @@ type Notice struct {
 	Summary  string // Text der Advisory oder Paket des Fundes
 	URL      string
 	FixedIn  string
+	// KnownUpTo ist bei Funden aus dem Image der Zeitpunkt seiner SBOM;
+	// null bei Advisories oder wenn er unbekannt ist
+	KnownUpTo time.Time
 }
 
 // securityState ist der Teil der Cache-Datei zur Sicherheit. Er gilt nur für
@@ -210,7 +213,7 @@ func (c *Checker) notices(skip func(id string) bool) []Notice {
 		if slices.ContainsFunc(out, func(n Notice) bool { return n.ID == f.ID }) {
 			continue
 		}
-		out = append(out, Notice{ID: f.ID, Severity: f.Severity, Summary: f.Package, URL: ReleaseURL(c.Current.String()), FixedIn: fixedIn})
+		out = append(out, Notice{ID: f.ID, Severity: f.Severity, Summary: f.Package, URL: ReleaseURL(c.Current.String()), FixedIn: fixedIn, KnownUpTo: s.Built})
 	}
 	return out
 }

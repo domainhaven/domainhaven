@@ -977,7 +977,15 @@ notice and no update message.
   files exist only in release and edge images; a local build has none and
   shows nothing. The list is the state of the build: later vulnerabilities
   reach an instance through a newer image or an advisory, and the log line
-  names the build date (`known_up_to`).
+  names the build date (`known_up_to`). Findings in notices carry that date
+  (`Notice.KnownUpTo`).
+- the same files are read once at start without any update check
+  (`readImageScan` in `cmd/domainhaven`, `notice.Service.Image`): in modes
+  `off` and `version`, and in edge images, which have no checker, the
+  overview still shows each `HIGH` or `CRITICAL` finding, with the fixed
+  version of the package instead of a release, and "Known vulnerabilities as
+  of …". When the checker reports the same ID, its notice wins. These notices
+  do not go to ntfy; only the checker sends.
 - the findings of the newest release, when it is newer, from the block
   `<!-- domainhaven-findings … -->` in its release notes, which come in the
   answer of `releases/latest` anyway (`update.ParseFindingsBlock`): a finding

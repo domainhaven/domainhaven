@@ -427,3 +427,121 @@ func TestDismissedOldBuildNoticeComesBackAfterAnother30Days(t *testing.T) {
 		t.Errorf("16 days later: %+v, want a new notice for 61 days", back)
 	}
 }
+
+// imageScan sind Funde, wie das Image sie mitbringt: LOW und MEDIUM werden
+// nicht gemeldet, CVE-2026-1111 auch nicht doppelt.
+func imageScan() update.ImageScan {
+	return update.ImageScan{
+		Built: time.Date(2026, 12, 2, 5, 0, 0, 0, time.UTC),
+		Findings: []update.Finding{
+			{ID: "CVE-2026-1111", Severity: update.SeverityCritical, Package: "stdlib", FixedVersion: "1.27.3"},
+			{ID: "CVE-2026-1111", Severity: update.SeverityCritical, Package: "golang.org/x/net", FixedVersion: "0.40.0"},
+			{ID: "CVE-2026-2222", Severity: update.SeverityHigh, Package: "base-files"},
+			{ID: "CVE-2026-3333", Severity: update.SeverityMedium, Package: "tzdata"},
+			{ID: "CVE-2026-4444", Severity: update.SeverityLow, Package: "netbase"},
+		},
+	}
+}
+
+func securityNotices(t *testing.T, s *Service) map[string]Notice {
+	t.Helper()
+	all, err := s.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]Notice{}
+	for _, n := range all {
+		if n.Kind == KindSecurity {
+			out[n.ID] = n
+		}
+	}
+	return out
+}
+
+func TestImageFindingsShowWithoutUpdateCheck(t *testing.T) {
+	// Arrange: Update-Check aus, das Image bringt seine Funde mit
+	s, _ := service(VisibilityAll)
+	s.Updates = nil
+	s.Image = imageScan()
+	s.ImageURL = "https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0"
+
+	// Act
+	got := securityNotices(t, s)
+
+	// Assert: nur HIGH und CRITICAL, je Kennung einmal, mit Datum des Builds
+	if len(got) != 2 {
+		t.Fatalf("security notices = %v", got)
+	}
+	crit := got["security:CVE-2026-1111"]
+	want := "CVE-2026-1111 (CRITICAL): stdlib – fixed upstream in 1.27.3; a newer DomainHaven image picks it up. " +
+		"Known vulnerabilities as of 2 Dec 2026, when this image was built."
+	if crit.Body != want || crit.Level != LevelAlarm || crit.Title != "Security notice for DomainHaven 0.1.0" || crit.Link != s.ImageURL {
+		t.Errorf("critical notice = %+v\nwant body %q", crit, want)
+	}
+	if high := got["security:CVE-2026-2222"]; !strings.Contains(high.Body, "base-files – no upstream fix yet.") {
+		t.Errorf("high notice = %+v", high)
+	}
+}
+
+func TestImageFindingsWithoutBuildDate(t *testing.T) {
+	// Arrange: SBOM ohne Zeitpunkt
+	s, _ := service(VisibilityAll)
+	s.Updates = nil
+	s.Image = imageScan()
+	s.Image.Built = time.Time{}
+
+	// Act
+	got := securityNotices(t, s)
+
+	// Assert
+	if body := got["security:CVE-2026-2222"].Body; strings.Contains(body, "Known vulnerabilities") {
+		t.Errorf("body names a date it does not know: %q", body)
+	}
+}
+
+func TestUpdateCheckNoticeWinsOverImageFinding(t *testing.T) {
+	// Arrange: der Update-Check meldet denselben Fund mit "behoben in"
+	s, _ := service(VisibilityAll)
+	s.Image = imageScan()
+	s.Updates = fakeUpdates{security: []update.Notice{{ID: "CVE-2026-1111", Severity: "CRITICAL", Summary: "stdlib",
+		URL: "https://github.com/domainhaven/domainhaven/releases/tag/v0.1.0", FixedIn: "0.2.0", KnownUpTo: s.Image.Built}}}
+
+	// Act
+	got := securityNotices(t, s)
+
+	// Assert
+	want := "CVE-2026-1111 (CRITICAL): stdlib – fixed in 0.2.0. Known vulnerabilities as of 2 Dec 2026, when this image was built."
+	if len(got) != 2 || got["security:CVE-2026-1111"].Body != want {
+		t.Fatalf("security notices = %v\nwant body %q", got, want)
+	}
+}
+
+func TestImageFindingsStayHiddenWithNeutralVisibility(t *testing.T) {
+	// Arrange
+	s, _ := service(VisibilityNeutral)
+	s.Updates = nil
+	s.Image = imageScan()
+
+	// Act
+	got := securityNotices(t, s)
+
+	// Assert
+	if len(got) != 0 {
+		t.Errorf("security notices = %v", got)
+	}
+}
+
+func TestImageFindingCanBeDismissed(t *testing.T) {
+	// Arrange
+	s, _ := service(VisibilityAll)
+	s.Updates = nil
+	s.Image = imageScan()
+
+	// Act
+	rest, err := s.Dismiss(context.Background(), []string{"security:CVE-2026-2222"})
+
+	// Assert
+	if err != nil || slices.Contains(ids(rest), "security:CVE-2026-2222") || !slices.Contains(ids(rest), "security:CVE-2026-1111") {
+		t.Fatalf("Dismiss = %v, %v", ids(rest), err)
+	}
+}
