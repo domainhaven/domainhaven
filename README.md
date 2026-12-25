@@ -754,8 +754,9 @@ The list shows every account, from `config.json` and detected, and for each
 referenced variable whether it is **set** or **not set**, never its value. A
 variable you set after the start needs a restart, because the environment of
 a container is fixed at start. **edit** changes an account (its id stays),
-**remove** takes it out of `config.json`; its domains disappear with the next
-sync. A detected account has **adopt into config.json** instead: it opens
+**remove** takes it out of `config.json`; its domains stay, marked *not
+configured*, until you archive them (see [Sync](#sync)).
+A detected account has **adopt into config.json** instead: it opens
 the form with the detected values, and saving writes the account to
 `config.json`, where its label can be changed. Nothing is ever changed at the
 registrar.
@@ -949,7 +950,27 @@ docker run --rm -v "$PWD:/src" -w /src -v domainhaven-data:/data \
 If an account fails, for example because of a wrong password, its error is
 shown on the overview, the registrars page and the account page, and its
 domains from the last successful sync are kept. The other accounts are synced
-as usual.
+as usual. A sync never empties your list because of one account:
+
+- **The account fails:** its domains stay as they were at the last
+  successful sync, marked *sync failed*.
+- **The account lists no domains at all**, although it had some: DomainHaven
+  treats this like a failure and keeps the domains, because an empty answer
+  is more likely a hiccup at the registrar. If the domains really left the
+  account, archive them on their pages.
+- **The account is no longer configured**, for example because a variable
+  was renamed or an account was removed on the Registrars page: its domains
+  stay, and the overview lists the account under `// needs a look` as
+  *not configured*. Set it up again under the same id and the next sync
+  brings its domains back to normal, without duplicates; or archive the
+  domains you no longer have.
+- **The account no longer lists a domain:** the domain moves to the archive
+  (see [Archive domains](#archive-domains)), with the date in its history,
+  and its detail page says the sync archived it. If the registrar lists it
+  again, the next sync restores it; a domain you archived yourself stays
+  archived. If another of your accounts lists it in the same sync, it has
+  moved, and only the new record stays. This also covers a renamed account:
+  once the new account lists the domains, the records under the old id go.
 
 If a registrar leaves the registration date, the expiry date or the status
 empty (IONOS, for example, returns no registration date), DomainHaven asks
@@ -1121,6 +1142,8 @@ An archived domain:
   and restoring appear in its history;
 - is no longer looked up through RDAP: its last RDAP data, contacts and name
   servers stay as they are;
+- is archived by the sync when its registrar account no longer lists it
+  (see [Sync](#sync));
 - stays archived when its registrar still returns it at the next sync. The
   sync keeps its data up to date in the background.
 

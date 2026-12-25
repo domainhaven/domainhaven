@@ -118,7 +118,7 @@ func TestContactsRecordRegistriesWithoutRDAPAndKeepDataAfterAPause(t *testing.T)
 	}
 }
 
-func TestContactsOfRemovedDomainsAreDropped(t *testing.T) {
+func TestContactsStayWithDomainsThatLeftTheirAccount(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"a.example": rdapAnswer("a.example"), "b.example": rdapAnswer("b.example")}}
@@ -138,8 +138,9 @@ func TestContactsOfRemovedDomainsAreDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	cache := loadContacts(t, contacts)
-	if _, ok := cache.Domains["b.example"]; ok || len(cache.Domains) != 1 {
-		t.Errorf("cache = %v, want only a.example", cache.Domains)
+	// b.example ist jetzt archiviert; seine Kontakte bleiben, werden aber nicht neu abgefragt
+	if _, ok := cache.Domains["b.example"]; !ok || len(cache.Domains) != 2 {
+		t.Errorf("cache = %v, want a.example and b.example", cache.Domains)
 	}
 }
 

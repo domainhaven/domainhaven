@@ -163,8 +163,12 @@ func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts [
 	b.WriteString("<ul class=\"dh-rows\" data-dh-attention>\n")
 	for _, st := range failed {
 		meta := fmt.Sprintf(msg.LastSuccess, lastSuccess(st))
+		tag, hint := msg.TagSyncFailed, fmt.Sprintf(msg.HintSyncFailed, Text(st.Error))
+		if st.NotConfigured {
+			tag, hint = msg.TagNotConfigured, fmt.Sprintf(msg.HintNotConfigured, countDomains(st.Domains), PageRegistrars)
+		}
 		fmt.Fprintf(b, "<li class=\"dh-row dh-row-problem\" data-dh-notice=\"sync:%s:\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
-			Text(st.ID), accountLink(st), mark("problem", "✕", msg.TagSyncFailed), meta, fmt.Sprintf(msg.HintSyncFailed, Text(st.Error)))
+			Text(st.ID), accountLink(st), mark("problem", "✕", tag), meta, hint)
 	}
 	for _, row := range attention {
 		writeAttentionRow(b, row, accounts)
