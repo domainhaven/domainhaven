@@ -27,11 +27,6 @@
 			}
 		},
 		{
-			// Noch nicht formatiert: an diesen Dateien wird parallel gearbeitet
-			"includes": ["web/assets/js/core*.js", "web/assets/js/domain-list.js", "web/tests/**"],
-			"formatter": { "enabled": false }
-		},
-		{
 			// Tests verketten Texte lesbar und schreiben Prüfungen aus
 			"includes": ["web/tests/**"],
 			"linter": { "rules": { "style": { "useTemplate": "off" }, "complexity": { "useOptionalChain": "off" } } }

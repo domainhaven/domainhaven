@@ -1,0 +1,5 @@
+# Commits that only change formatting; skip them in git blame:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format the remaining UI scripts and tests with Biome
+34618bf969a54bc33afff04b4e2e471c3e89926b
