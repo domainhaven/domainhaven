@@ -93,7 +93,8 @@ One sync works through the accounts one after the other, first those from
 1. Load the current `domains.json`.
 2. For each account, create its reader through the adapter registry. This
    resolves the account's secrets afresh, so a rotated secret file takes
-   effect at the next sync. Each account has a time limit of 2 minutes.
+   effect at the next sync. Each account has a time limit that grows
+   with its work (see [Time limits](#time-limits)).
 3. Replace the account's registrar records with the fresh list. If the
    account fails (missing secret, wrong password, timeout, API error), its
    error is recorded in the account status, and its records from the last
@@ -133,6 +134,27 @@ into their API errors (for example a rejected TOTP code at INWX), and
 secret, network). `domainhaven sync` runs
 the same sync once, prints one line per account and exits with code 1 if an
 account failed.
+
+#### Time limits
+
+Three limits keep one registrar from holding up the others:
+
+| Limit | Value | Ends |
+|-------|-------|------|
+| One request | 30 seconds | an account whose registrar stops answering: the first unanswered request fails the account |
+| One account | 6 minutes, plus 3 seconds for every domain that needs its own request (IONOS and OVHcloud) | an account whose registrar answers, but too slowly or with too many pauses |
+| One pause after `429` or `503` | 5 minutes | an account whose registrar asks for a longer `Retry-After` |
+
+Requests of one account are at least 500 ms apart, so 1000 domains at IONOS
+or OVHcloud take at least 8 minutes; their limit is 56 minutes. The 6 minutes
+cover the sign-in, the lists and one pause of the longest allowed length. An
+adapter that sends one request per domain announces them with
+`registrar.ExpectRequests` as soon as it knows their number.
+
+Before a pause the client checks that it fits (`registrar.CheckWait`). If it
+is longer than 5 minutes, or than the time the account has left, the account
+fails at once and the error says so, for example `the next try is due in
+1h0m0s, a sync waits at most 5m0s`. The next sync tries again.
 
 ### INWX adapter
 
@@ -178,8 +200,9 @@ are never kept, stored or logged, and responses are never logged at all.
 left empty. IONOS has no prices and no registration date in the API.
 
 The API allows 1200 requests per hour per key. After `429` or `503` the
-client waits for `Retry-After` (at most 5 minutes) or backs off 10, 20 and
-40 seconds, then gives up until the next sync. There is only one endpoint,
+client waits for `Retry-After` or backs off 10, 20 and 40 seconds, then gives
+up until the next sync; a pause that does not fit fails the account at once
+(see [Time limits](#time-limits)). There is only one endpoint,
 `production`, for every market: the per-country developer portals differ
 only in where the key is created, not in the API host. Field mapping,
 sources and open points are in

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -517,7 +518,9 @@ func TestRetryWait(t *testing.T) {
 		{"", 0, baseBackoff},
 		{"", 2, 4 * baseBackoff},
 		{"soon", 1, 2 * baseBackoff},
-		{"3600", 0, 0},
+		{"3600", 0, time.Hour},
+		{"-5", 0, time.Second},
+		{"99999999999", 0, math.MaxInt32 * time.Second},
 	}
 	for _, c := range cases {
 		// Act

@@ -23,8 +23,11 @@ import (
 )
 
 // DefaultAccountTimeout begrenzt die Zeit für ein Konto, damit ein hängender
-// Registrar die anderen nicht blockiert.
-const DefaultAccountTimeout = 2 * time.Minute
+// Registrar die anderen nicht blockiert. Sie deckt Anmeldung, Listen und die
+// längste Pause ab, die ein Registrar verlangen kann (5 Minuten). Fragt ein
+// Adapter jede Domain einzeln ab, wächst die Grenze mit ihrer Zahl
+// (registrar.ExpectRequests).
+const DefaultAccountTimeout = 6 * time.Minute
 
 // maxErrorLength hält Fehlermeldungen in domains.json und den Seiten kurz.
 const maxErrorLength = 500
@@ -87,10 +90,12 @@ type Syncer struct {
 	Contacts store.ContactStore
 	// ContactsTTL ist das Alter, ab dem ein Eintrag neu abgefragt wird; null
 	// heißt DefaultContactsTTL
-	ContactsTTL    time.Duration
-	Audit          audit.Emitter
-	Logger         *slog.Logger
-	Now            func() time.Time
+	ContactsTTL time.Duration
+	Audit       audit.Emitter
+	Logger      *slog.Logger
+	Now         func() time.Time
+	// AccountTimeout ist die Zeitgrenze eines Kontos ohne angekündigte
+	// Anfragen; null heißt DefaultAccountTimeout
 	AccountTimeout time.Duration
 	// Observer bekommt nach jedem gespeicherten Sync den neuen Bestand,
 	// etwa für Benachrichtigungen; optional
@@ -228,7 +233,7 @@ func (s *Syncer) fetch(ctx context.Context, account model.RegistrarAccount) ([]m
 	if timeout <= 0 {
 		timeout = DefaultAccountTimeout
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := registrar.WithTimeLimit(ctx, timeout)
 	defer cancel()
 
 	reader, err := s.Registry.New(ctx, account, s.Deps)
@@ -237,6 +242,9 @@ func (s *Syncer) fetch(ctx context.Context, account model.RegistrarAccount) ([]m
 	}
 	list, err := reader.ListDomains(ctx)
 	if err != nil {
+		if cause := context.Cause(ctx); errors.Is(cause, registrar.ErrTimeLimit) && !errors.Is(err, cause) {
+			return nil, fmt.Errorf("%w: %w", cause, err)
+		}
 		return nil, err
 	}
 	// Ein Adapter darf nur Datensätze seines eigenen Kontos liefern
@@ -445,6 +453,10 @@ func durationMillis(d time.Duration) float64 {
 func FailureHint(err error) string {
 	var netErr net.Error
 	switch {
+	case errors.Is(err, registrar.ErrWaitTooLong):
+		return "the registrar limits the number of requests; the next sync tries again. If it keeps happening, set a longer sync_interval"
+	case errors.Is(err, registrar.ErrTimeLimit):
+		return "the registrar answered too slowly or asked for long pauses; the next sync tries again. DOMAINHAVEN_LOG_LEVEL=debug logs the duration of every request"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "the registrar did not answer in time; check that the container can reach the registrar API over HTTPS"
 	case errors.Is(err, secret.ErrNotFound):
