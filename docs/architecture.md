@@ -1134,7 +1134,7 @@ their own.
 |---------|----------------|
 | `cmd/domainhaven/` | Entry point, subcommands, wiring of all components |
 | `model/` | Data types: `Domain`, `RegistrarAccount`, `Cost`, `Deadline` |
-| `registrar/` | `Reader` interface, the adapter registry, adapter descriptions (`Spec`) for the account form, and `AccountSet`, the account list that can be replaced at runtime |
+| `registrar/` | `Reader` interface, the adapter registry, adapter descriptions (`Spec`) for the account form, `AccountSet`, the account list that can be replaced at runtime, and the HTTP helpers the API adapters share (request guard, retry after `429`/`503`, cleaning of answer text, punycode name check) |
 | `registrar/inwx/` | INWX adapter (DomRobot API, optional TOTP) |
 | `registrar/ionos/` | IONOS adapter (Domains API, API key) |
 | `registrar/ovhcloud/` | OVHcloud adapter (OVHcloud API, signed requests) |

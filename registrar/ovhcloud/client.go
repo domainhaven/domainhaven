@@ -1,7 +1,6 @@
 package ovhcloud
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha1" //nolint:gosec // G505: OVHcloud schreibt SHA-1 für X-Ovh-Signature vor
 	"encoding/hex"
@@ -10,14 +9,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/domainhaven/domainhaven/registrar"
 	"github.com/domainhaven/domainhaven/secret"
@@ -30,16 +26,6 @@ const (
 	maxListBytes   = 8 << 20
 	maxDetailBytes = 1 << 20
 	maxTimeBytes   = 64
-	// maxErrorBytes begrenzt, was von einer Fehlerantwort gelesen wird.
-	maxErrorBytes = 64 << 10
-	// maxRetries ist die Zahl der Wiederholungen nach HTTP 429 oder 503.
-	maxRetries = 3
-	// maxRetryWait ist die längste Wartezeit, die ein Retry-After auslösen
-	// darf; verlangt der Server mehr, scheitert der Sync und läuft beim
-	// nächsten Termin erneut.
-	maxRetryWait = 5 * time.Minute
-	// baseBackoff ist die erste Wartezeit, wenn Retry-After fehlt.
-	baseBackoff = 10 * time.Second
 )
 
 // Pfade, die der Client mit GET aufruft. Das ist die vollständige
@@ -166,19 +152,9 @@ func (c *client) get(ctx context.Context, path string, signed bool, limit int64,
 		return fmt.Errorf("ovhcloud GET %s: path is not on the allowlist", logPath(path))
 	}
 	target := c.base + path
-	for attempt := 0; ; attempt++ {
-		wait, err := c.try(ctx, path, target, signed, limit, out, attempt)
-		if wait == 0 || attempt >= maxRetries {
-			return err
-		}
-		if waitErr := registrar.CheckWait(ctx, wait, maxRetryWait); waitErr != nil {
-			return fmt.Errorf("%w; %w", err, waitErr)
-		}
-		c.log.Warn("rate limited, waiting", "path", logPath(path), "wait", wait.String(), "attempt", attempt+1)
-		if err := c.sleep(ctx, wait); err != nil {
-			return err
-		}
-	}
+	return registrar.Retry(ctx, c.log, logPath(path), c.sleep, func(attempt int) (time.Duration, error) {
+		return c.try(ctx, path, target, signed, limit, out, attempt)
+	})
 }
 
 // try führt eine Anfrage aus. wait ist größer null, wenn sie nach dieser
@@ -211,7 +187,7 @@ func (c *client) try(ctx context.Context, path, target string, signed bool, limi
 	if resp.StatusCode != http.StatusOK {
 		apiErr := readError(resp, path)
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
-			return retryWait(resp.Header.Get("Retry-After"), time.Now(), attempt), apiErr
+			return registrar.RetryWait(resp.Header.Get("Retry-After"), time.Now(), attempt), apiErr
 		}
 		return 0, apiErr
 	}
@@ -236,75 +212,23 @@ func readError(resp *http.Response, path string) *APIError {
 	e := &APIError{
 		Path:    logPath(path),
 		Status:  resp.StatusCode,
-		QueryID: clean(resp.Header.Get("X-Ovh-Queryid"), 80),
+		QueryID: registrar.CleanText(resp.Header.Get("X-Ovh-Queryid"), 80),
 		Hint:    hint(resp.StatusCode),
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBytes))
+	body := registrar.ReadErrorBody(resp.Body)
 	var b struct {
 		Class     string `json:"class"`
 		ErrorCode string `json:"errorCode"`
 		Message   string `json:"message"`
 	}
-	if json.Unmarshal(bytes.TrimSpace(body), &b) == nil {
-		e.Class = clean(b.Class, 64)
+	if json.Unmarshal(body, &b) == nil {
+		e.Class = registrar.CleanText(b.Class, 64)
 		if e.Class == "" {
-			e.Class = clean(b.ErrorCode, 64)
+			e.Class = registrar.CleanText(b.ErrorCode, 64)
 		}
-		e.Message = clean(b.Message, 200)
+		e.Message = registrar.CleanText(b.Message, 200)
 	}
 	return e
-}
-
-// clean kürzt Text aus Antworten auf höchstens limit Bytes und ersetzt
-// Steuer- und Formatzeichen (auch C1 und Bidi-Overrides) durch Leerzeichen,
-// bevor er in Logs und domains.json landet. Gekürzt wird nur an einer
-// Zeichengrenze; ungültiges UTF-8 wird zu U+FFFD.
-func clean(s string, limit int) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return ' '
-		}
-		return r
-	}, strings.TrimSpace(s))
-	if len(s) > limit {
-		cut := limit
-		for cut > 0 && !utf8.RuneStart(s[cut]) {
-			cut--
-		}
-		s = s[:cut] + "…"
-	}
-	return s
-}
-
-// retryWait liest Retry-After (Sekunden oder HTTP-Datum). Fehlt der Header,
-// verdoppelt sich die Wartezeit mit jedem Versuch. Ob sich das Warten
-// lohnt, entscheidet registrar.CheckWait.
-func retryWait(header string, now time.Time, attempt int) time.Duration {
-	header = strings.TrimSpace(header)
-	if header == "" {
-		return baseBackoff << attempt
-	}
-	var d time.Duration
-	if secs, err := strconv.Atoi(header); err == nil {
-		// Die Obergrenze verhindert einen Überlauf von Duration
-		d = time.Duration(min(secs, math.MaxInt32)) * time.Second
-	} else if t, err := http.ParseTime(header); err == nil {
-		d = t.Sub(now)
-	} else {
-		return baseBackoff << attempt
-	}
-	return max(d, time.Second)
-}
-
-func sleep(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-t.C:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
 }
 
 // listNames liest GET /domain: eine Liste der Domainnamen ohne Paging.
