@@ -40,8 +40,8 @@ func AddDomainPage() []byte {
 		panic(err)
 	}
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "<h1 class=\"dh-visually-hidden\">%s</h1>\n\n", a.Title)
 	b.WriteString("<p class=\"dh-command\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">domainhaven add</span></p>\n\n")
+	fmt.Fprintf(&b, "<h1>%s</h1>\n\n", a.Title)
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">%s</p>\n\n", a.Intro)
 	writeDisclosure(&b, a.About, a.More)
 	fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n\n", a.SectionLookup)

@@ -77,11 +77,6 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 	var b bytes.Buffer
 	writeCommand(&b, Text(display), "domainhaven domain "+Text(name))
 
-	lead := "<span class=\"dh-detail-name\">" + Text(display) + "</span>"
-	if display != name {
-		lead += " <span class=\"dh-mono dh-muted\">" + Text(name) + "</span>"
-	}
-	fmt.Fprintf(&b, "<p class=\"dh-lead\">%s</p>\n\n", lead)
 	archivedAt, archived := archivedSince(records)
 	if archived {
 		fmt.Fprintf(&b, "<p class=\"dh-note dh-archived dh-prose\">"+t.ArchivedNote+"</p>\n\n", mono(dateTime(archivedAt)))

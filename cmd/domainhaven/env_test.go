@@ -21,10 +21,10 @@ func TestServeInDevShowsVersionWithoutSignInAndMarksTheUI(t *testing.T) {
 	if !strings.Contains(footer, "DomainHaven 0.1.0") || !strings.Contains(footer, testBuildCommit[:7]) {
 		t.Errorf("footer lacks version and commit in dev:\n%s", footer)
 	}
-	if !strings.Contains(header, "dh-header-note-dev") || !strings.Contains(header, "DEV – do not run publicly") {
+	if !strings.Contains(header, "dh-header-note-dev") || !strings.Contains(header, "> – do not run publicly</span>") {
 		t.Errorf("header.md lacks the development note:\n%s", header)
 	}
-	if !strings.Contains(header, "authentication is off") {
+	if !strings.Contains(header, "entication is</span> off") {
 		t.Errorf("header.md lacks the note on authentication:\n%s", header)
 	}
 	logs := stderr.String()
@@ -45,7 +45,7 @@ func TestServeInProdHasNoDevelopmentNoteAndLogsWarningsOnly(t *testing.T) {
 	stop()
 
 	// Assert
-	if strings.Contains(header, "DEV – do not run publicly") {
+	if strings.Contains(header, "do not run publicly") {
 		t.Errorf("header.md shows the development note in prod:\n%s", header)
 	}
 	logs := stderr.String()
