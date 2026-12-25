@@ -181,7 +181,9 @@ check_e2e() {
 		echo "Playwright image ($version) and @playwright/test in package.json differ; update both together." >&2
 		return 1
 	fi
-	go_run env CGO_ENABLED=0 go build -o .checkwork/e2e/domainhaven ./cmd/domainhaven
+	# Ohne VCS-Stempel: in CI gehört der Checkout nicht dem Benutzer des
+	# Containers, und git verweigert dort die Auskunft
+	go_run env CGO_ENABLED=0 go build -buildvcs=false -o .checkwork/e2e/domainhaven ./cmd/domainhaven
 	npm_run "$PLAYWRIGHT_IMAGE" dh-nodemodules-playwright \
 		"rc=0; for b in ${BROWSERS:-chromium firefox webkit}; do echo \"== \$b\"; npx playwright test -c e2e/playwright.config.mjs --project=\$b || rc=1; done; exit \$rc"
 }
