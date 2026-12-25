@@ -48,6 +48,9 @@ type messages struct {
 	NeedLook         string // %s: Anzahl Domains, z. B. "3 domains"
 	NeedLookSyncOnly string // %s: Anzahl fehlgeschlagener Konten
 	AreFine, IsFine  string // %d: Anzahl; IsFine für genau eine
+	NeedsLookOne     string
+	NoticeNeedsLook  string // Zeilen ohne Domain oder Konto, etwa ein Update
+	NoticesNeedLook  string // {n}: Anzahl
 	AllFine          string
 	NoDomains        string // %s: Link-Ziel der Seite "Add domain"
 	SectionAttention string
@@ -292,6 +295,9 @@ var enGB = messages{
 	NeedLookSyncOnly: "%s failed to sync.",
 	AreFine:          "%d are fine.",
 	IsFine:           "%d is fine.",
+	NeedsLookOne:     "1 domain needs a look.",
+	NoticeNeedsLook:  "1 notice needs a look.",
+	NoticesNeedLook:  "{n} notices need a look.",
 	AllFine:          "All domains are fine.",
 	NoDomains:        "No domains yet. They appear here after the first successful sync, or <a href=\"?page=%s\">add a domain by hand</a>.",
 	SectionAttention: "// needs a look",

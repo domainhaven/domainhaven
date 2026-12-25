@@ -23,3 +23,18 @@ test('counts, dismisses one and dismisses all notices', async ({ page }) => {
 	await expect(page.getByText(/^updated .* UTC$/)).toBeVisible();
 	await expect(dismiss).toHaveCount(0);
 });
+
+test('counts a reminder row in the summary sentence', async ({ page }) => {
+	await page.goto('/');
+	const summary = page.locator('main [data-dh-summary]');
+	await expect(summary).toContainText(/need a look/);
+	const before = Number((await summary.textContent()).match(/^\d+/)[0]);
+	const name = await page.locator('main [data-dh-good]').first().getAttribute('data-dh-good');
+
+	await page.route('**/api/notices', (route) =>
+		route.fulfill({ json: { notices: [{ id: `expiry:${name}:2099-01-01:60`, level: 'soon', title: `${name} expires soon` }], texts: {} } }),
+	);
+	await page.reload();
+
+	await expect(summary).toContainText(`${before + 1} domains need a look.`);
+});
