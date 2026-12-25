@@ -28,7 +28,7 @@ import (
 
 func serve(ctx context.Context, args []string, e env) error {
 	var noSync *bool
-	a, err := setup("serve", args, e, func(f *flag.FlagSet) {
+	a, err := setup(ctx, "serve", args, e, func(f *flag.FlagSet) {
 		noSync = f.Bool("no-sync", false, "do not sync; serve the pages rendered from domains.json (for example for a preview)")
 	})
 	if err != nil {

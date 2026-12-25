@@ -61,7 +61,7 @@ func limitFixture(t *testing.T, auth Authenticator) (http.Handler, *requestLimit
 	logs := &lockedLog{}
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	limit := newRequestLimit(MaxConcurrentRequests, log)
-	limit.busy.afterFunc = func(time.Duration, func()) {}
+	limit.busy.afterFunc = func(time.Duration, func()) func() { return func() {} }
 	st := newBlockingStore()
 	t.Cleanup(st.free)
 	h, err := newHandler(Options{

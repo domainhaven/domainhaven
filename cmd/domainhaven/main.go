@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -92,45 +93,33 @@ func run(ctx context.Context, args []string, e env) int {
 	}
 	switch args[0] {
 	case "serve":
-		if err := serve(ctx, args[1:], e); err != nil {
-			fmt.Fprintln(e.stderr, "domainhaven serve:", err)
-			return 1
-		}
-		return 0
+		return exitCode(e, args[0], serve(ctx, args[1:], e))
 	case "sync":
 		return syncOnce(ctx, args[1:], e)
 	case "healthcheck":
-		if err := healthcheck(ctx, args[1:], e); err != nil {
-			fmt.Fprintln(e.stderr, "domainhaven healthcheck:", err)
-			return 1
-		}
-		return 0
+		return exitCode(e, args[0], healthcheck(ctx, args[1:], e))
 	case "notify-test":
-		if err := notifyTest(ctx, args[1:], e); err != nil {
-			fmt.Fprintln(e.stderr, "domainhaven notify-test:", err)
-			return 1
-		}
-		return 0
+		return exitCode(e, args[0], notifyTest(ctx, args[1:], e))
 	case "calendar-reset":
-		if err := calendarReset(ctx, args[1:], e); err != nil {
-			fmt.Fprintln(e.stderr, "domainhaven calendar-reset:", err)
-			return 1
-		}
-		return 0
+		return exitCode(e, args[0], calendarReset(ctx, args[1:], e))
 	case summary.ResetCommand:
-		if err := summaryKeyReset(ctx, args[1:], e); err != nil {
-			fmt.Fprintln(e.stderr, "domainhaven "+summary.ResetCommand+":", err)
-			return 1
-		}
-		return 0
+		return exitCode(e, args[0], summaryKeyReset(ctx, args[1:], e))
 	case "version":
-		b := e.buildInfo()
-		fmt.Fprintf(e.stdout, "domainhaven %s (commit %s, built %s)\n", b.Version, b.Commit, b.Date)
-		return 0
+		return exitCode(e, args[0], printVersion(args[1:], e))
 	case "-h", "--help", "help":
 		fmt.Fprint(e.stdout, usage)
 		return 0
 	}
 	fmt.Fprintf(e.stderr, "unknown command %q\n\n%s", args[0], usage)
 	return 2
+}
+
+// printVersion gibt Version, Commit und Datum des Builds aus.
+func printVersion(args []string, e env) error {
+	if err := parseFlags(flag.NewFlagSet("version", flag.ContinueOnError), args, e); err != nil {
+		return err
+	}
+	b := e.buildInfo()
+	fmt.Fprintf(e.stdout, "domainhaven %s (commit %s, built %s)\n", b.Version, b.Commit, b.Date)
+	return nil
 }

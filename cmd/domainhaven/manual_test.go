@@ -250,7 +250,7 @@ func TestPreviewDataLoadsAndRenders(t *testing.T) {
 	e, _, stderr := fileEnv(map[string]string{"DOMAINHAVEN_DATA_DIR": dir}, nil)
 
 	// Act
-	a, err := setup("serve", nil, e, nil)
+	a, err := setup(context.Background(), "serve", nil, e, nil)
 	if err == nil {
 		err = a.repo.Republish(context.Background())
 	}

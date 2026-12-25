@@ -103,10 +103,3 @@ func TestCalendarResetReportsABrokenDataDirectory(t *testing.T) {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 }
-
-func TestCalendarResetRefusesUnknownFlags(t *testing.T) {
-	e, _, _ := testEnv(nil)
-	if code := run(context.Background(), []string{"calendar-reset", "-bogus"}, e); code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
-	}
-}

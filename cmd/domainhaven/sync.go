@@ -10,10 +10,9 @@ import (
 // syncOnce führt einen Sync aus. Der Exit-Code ist 1, wenn ein Konto oder
 // das Schreiben der Dateien fehlgeschlagen ist.
 func syncOnce(ctx context.Context, args []string, e env) int {
-	a, err := setup("sync", args, e, nil)
+	a, err := setup(ctx, "sync", args, e, nil)
 	if err != nil {
-		fmt.Fprintln(e.stderr, "domainhaven sync:", err)
-		return 1
+		return exitCode(e, "sync", err)
 	}
 	res, err := a.syncer.Run(ctx)
 	for _, st := range res.Accounts {

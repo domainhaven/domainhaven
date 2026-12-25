@@ -20,9 +20,8 @@ const healthTimeout = 3 * time.Second
 // Die Adresse kommt aus derselben Konfiguration wie bei serve.
 func healthcheck(ctx context.Context, args []string, e env) error {
 	flags := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
-	flags.SetOutput(e.stderr)
 	dataDirFlag := flags.String("data-dir", "", "data directory (env "+config.EnvDataDir+", default "+config.DefaultDataDir+")")
-	if err := flags.Parse(args); err != nil {
+	if err := parseFlags(flags, args, e); err != nil {
 		return err
 	}
 	cfg, err := config.Load(config.DataDir(*dataDirFlag, e.getenv), e.getenv, e.readFile)

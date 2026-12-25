@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -70,14 +71,13 @@ type app struct {
 
 // setup liest Flags und Konfiguration und baut alle Komponenten. extra
 // registriert zusätzliche Flags eines Unterbefehls.
-func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, error) {
+func setup(ctx context.Context, name string, args []string, e env, extra func(*flag.FlagSet)) (app, error) {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
-	flags.SetOutput(e.stderr)
 	dataDirFlag := flags.String("data-dir", "", "data directory (env "+config.EnvDataDir+", default "+config.DefaultDataDir+")")
 	if extra != nil {
 		extra(flags)
 	}
-	if err := flags.Parse(args); err != nil {
+	if err := parseFlags(flags, args, e); err != nil {
 		return app{}, err
 	}
 
@@ -158,7 +158,7 @@ func setup(name string, args []string, e env, extra func(*flag.FlagSet)) (app, e
 		syncer.Fill = rdapClient
 		syncer.Contacts = contacts
 	}
-	notifier, err := newNotifier(cfg.Notify, cfg.Mode, secrets, httpClient)
+	notifier, err := newNotifier(ctx, cfg.Notify, cfg.Mode, secrets, httpClient)
 	if err != nil {
 		return app{}, err
 	}

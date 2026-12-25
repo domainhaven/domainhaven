@@ -12,7 +12,7 @@ import (
 // sie kann in Logs landen. Den neuen Link zeigt die Seite Deadlines; ein
 // laufender Server liest das neue Token beim nächsten Abruf.
 func calendarReset(ctx context.Context, args []string, e env) error {
-	a, err := setup("calendar-reset", args, e, nil)
+	a, err := setup(ctx, "calendar-reset", args, e, nil)
 	if err != nil {
 		return err
 	}
@@ -29,7 +29,7 @@ func calendarReset(ctx context.Context, args []string, e env) error {
 // Ausgabe: sie kann in Logs landen. Den neuen zeigt die Statistik-Seite;
 // ein laufender Server liest ihn beim nächsten Abruf.
 func summaryKeyReset(ctx context.Context, args []string, e env) error {
-	a, err := setup(summary.ResetCommand, args, e, nil)
+	a, err := setup(ctx, summary.ResetCommand, args, e, nil)
 	if err != nil {
 		return err
 	}

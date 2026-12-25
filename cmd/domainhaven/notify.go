@@ -16,7 +16,7 @@ import (
 // kein Topic gesetzt ist. Das Token ist optional; eine Datei hinter _FILE,
 // die sich nicht lesen lässt, ist aber ein Fehler. http:// geht nur, wenn
 // mode es erlaubt; config.Load hat die URL schon danach geprüft.
-func newNotifier(cfg config.Notify, mode config.Mode, secrets secret.Backend, httpClient *registrar.HTTP) (notify.Notifier, error) {
+func newNotifier(ctx context.Context, cfg config.Notify, mode config.Mode, secrets secret.Backend, httpClient *registrar.HTTP) (notify.Notifier, error) {
 	if !cfg.Enabled() {
 		return nil, nil
 	}
@@ -24,7 +24,7 @@ func newNotifier(cfg config.Notify, mode config.Mode, secrets secret.Backend, ht
 	if err != nil {
 		return nil, fmt.Errorf("config: ntfy URL: %w", err)
 	}
-	token, err := secrets.Lookup(context.Background(), config.EnvNtfyToken)
+	token, err := secrets.Lookup(ctx, config.EnvNtfyToken)
 	if err != nil && !errors.Is(err, secret.ErrNotFound) {
 		return nil, fmt.Errorf("ntfy token: %w", err)
 	}
@@ -41,7 +41,7 @@ func newNotifier(cfg config.Notify, mode config.Mode, secrets secret.Backend, ht
 // mit docker exec, zeigt einen Fehler direkt an und braucht keinen neuen
 // Endpunkt in der API.
 func notifyTest(ctx context.Context, args []string, e env) error {
-	a, err := setup("notify-test", args, e, nil)
+	a, err := setup(ctx, "notify-test", args, e, nil)
 	if err != nil {
 		return err
 	}
