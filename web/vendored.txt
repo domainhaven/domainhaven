@@ -8,14 +8,14 @@
 # veröffentlichten Advisories des Repositorys bei GitHub.
 #
 # <Datei unter web/>                                       <SHA-256>                                                         <Quelle>                                  <Version>
-lib/markdown-pages/LICENSE                                 4e004685852d4060859fa2ae13584d8b273498ef4e3dee0cf7e89d22eb78dc02  github:schreibtischhelden/markdown-pages.js  2.3.0
-lib/markdown-pages/markdown-pages.js                       dde9fed3c3398caecb91920a08bd3fb30740f93ff4e614a691cd56b6c8907ee3  github:schreibtischhelden/markdown-pages.js  2.3.0
+lib/markdown-pages/LICENSE                                 4e004685852d4060859fa2ae13584d8b273498ef4e3dee0cf7e89d22eb78dc02  github:schreibtischhelden/markdown-pages.js  2.5.2
+lib/markdown-pages/markdown-pages.js                       28bef194fb53cfb3f74ba87de12c1e5d0d52507ab4b19fff516d30d5e794f753  github:schreibtischhelden/markdown-pages.js  2.5.2
 lib/markdown-pages/assets/vendor/showdown/LICENSE          56c14cb3c7835f93abce90f65b7ed58470981e2d768a8e60499ca34bae7764ad  npm:showdown                              2.1.0
 lib/markdown-pages/assets/vendor/showdown/showdown.min.js  88eb6fbbe0c270ddf3384aee0c9620d070e090a26e07c67421ae36c903b5d649  npm:showdown                              2.1.0
 lib/markdown-pages/assets/vendor/showdown-forms/LICENSE    556063fa06f24601d9ca93e128ba77e7e458eb223ecd0b86df4e07b50addc74b  github:schreibtischhelden/showdown-forms  1.0.0
 lib/markdown-pages/assets/vendor/showdown-forms/showdown-forms.js 795200ba3948ebaf4f710ff47b020328aa274189db0f06a385397d2428d23c44  github:schreibtischhelden/showdown-forms  1.0.0
-lib/markdown-pages/assets/vendor/dompurify/LICENSE         cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  npm:dompurify                             3.5.1
-lib/markdown-pages/assets/vendor/dompurify/purify.min.js   a13be6d8a4a810f42894a3112b219d642e403146100afee22d923a0ae9476d64  npm:dompurify                             3.5.1
+lib/markdown-pages/assets/vendor/dompurify/LICENSE         cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  npm:dompurify                             3.5.2
+lib/markdown-pages/assets/vendor/dompurify/purify.min.js   4393b00a2550753ce7ea2b54034f88d9a0759242af9d28c4315823ee52aaf4f9  npm:dompurify                             3.5.2
 
 # Bekannte, geprüfte Meldungen ohne korrigierte Version: lassen die Abfrage
 # nicht scheitern. Jede andere Meldung zu einer Version oben schon.

@@ -40,6 +40,7 @@
 	 * When languages are configured (MarkdownPages.languages, or the second
 	 * argument), a "lang" parameter selects the language and never the page:
 	 * "?lang=de" is the home page, "?lang=de&page=foo" is pages/foo.md.
+	 * With tags switched on, "?tag=foo" is no file either (null).
 	 */
 	function resolvePage(search, languages) {
 		var params = new URLSearchParams(search || '');
@@ -52,6 +53,9 @@
 		}
 		var key = first[0];
 		var value = first[1];
+		if (MarkdownPages.tags && key === 'tag' && value) {
+			return null; // tag page, see requestedTag
+		}
 		if (value && value.slice(-3) === '.md') {
 			value = value.slice(0, -3);
 		}
@@ -259,6 +263,115 @@
 	MarkdownPages.localizeHref = localizeHref;
 
 	// ---------------------------------------------------------------------
+	// Tags (pure, unit tested)
+	// ---------------------------------------------------------------------
+	//
+	// MarkdownPages.tags = true;
+	//
+	// "#tag" in the text of a page links to "?tag=tag", a list of all pages
+	// with that tag. {{tags}} or <nav data-mdp-tags></nav> lists all tags. The
+	// tags are collected in the browser from the pages in menu.json, see
+	// "Tags - DOM part" below.
+
+	/** true or { numeric: true } switches tags on; numeric also takes purely numeric ones such as #12 */
+	MarkdownPages.tags = false;
+	/** texts of the overview (accessible name) and of a tag page without pages */
+	MarkdownPages.tagLabels = { list: 'Tags', empty: 'No pages with this tag.' };
+
+	var MAX_TAG_LENGTH = 100;
+	// letters (with combining marks), digits, "_" and "-", ends with a letter or digit
+	var TAG_NAME = '[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}_-]*[\\p{L}\\p{M}\\p{N}])?';
+	var TAG = new RegExp('^' + TAG_NAME + '$', 'u');
+	var TAG_IN_TEXT = new RegExp('(^|\\s)#(' + TAG_NAME + ')', 'gu');
+	var NUMERIC_TAG = new RegExp('^\\p{N}+$', 'u');
+	var ESCAPED_TAG = /\\([\\#])/g;
+	// marks "\#" until the HTML is there, where the backslash is gone
+	var TAG_MARK = '\u0003';
+
+	/** lower-case form of a tag, or null if it is none */
+	function normalizeTag(name) {
+		var tag = String(name).normalize('NFC').toLowerCase();
+		if (tag.length > MAX_TAG_LENGTH || !TAG.test(tag)) {
+			return null;
+		}
+		return NUMERIC_TAG.test(tag) && !(MarkdownPages.tags && MarkdownPages.tags.numeric) ? null : tag;
+	}
+
+	/**
+	 * Tags in a plain text, at its start or after whitespace, as
+	 * { index, length, tag }; index is the position of the "#".
+	 */
+	function findTags(text) {
+		var result = [];
+		var match;
+		TAG_IN_TEXT.lastIndex = 0;
+		while ((match = TAG_IN_TEXT.exec(text)) !== null) {
+			var tag = normalizeTag(match[2]);
+			if (tag !== null) {
+				result.push({ index: match.index + match[1].length, length: match[2].length + 1, tag: tag });
+			}
+		}
+		return result;
+	}
+
+	/** the tag of "?tag=foo", or null for other pages, invalid tags and with tags switched off */
+	function requestedTag(search, languages) {
+		if (!MarkdownPages.tags) {
+			return null;
+		}
+		var params = new URLSearchParams(search || '');
+		if (languageList(languages === undefined ? MarkdownPages.languages : languages).length) {
+			params.delete('lang');
+		}
+		var first = params.entries().next().value;
+		return first && first[0] === 'tag' ? normalizeTag(first[1]) : null;
+	}
+
+	/**
+	 * Groups entries { page, tags } by tag: { tag, pages } sorted by name,
+	 * the pages in the order of the entries.
+	 */
+	function groupTags(entries) {
+		var pages = new Map();
+		entries.forEach(function (entry) {
+			entry.tags.forEach(function (tag) {
+				if (!pages.has(tag)) {
+					pages.set(tag, []);
+				}
+				if (pages.get(tag).indexOf(entry.page) < 0) {
+					pages.get(tag).push(entry.page);
+				}
+			});
+		});
+		return Array.from(pages.keys()).sort(function (a, b) {
+			return a.localeCompare(b);
+		}).map(function (tag) {
+			return { tag: tag, pages: pages.get(tag) };
+		});
+	}
+
+	MarkdownPages.findTags = findTags;
+	MarkdownPages.requestedTag = requestedTag;
+	MarkdownPages.groupTags = groupTags;
+
+	/** marks "\#" outside of code before the conversion */
+	function markEscapedTags(markdown) {
+		return mapLines(markdown.split(TAG_MARK).join(''), function (line) {
+			return replaceOutsideCode(line, ESCAPED_TAG, function (all, character) {
+				return character === '#' ? TAG_MARK + all : all;
+			});
+		});
+	}
+
+	/** wraps a marked "#" in the text in an element that linkTags skips, and removes the other marks */
+	function unmarkEscapedTags(html) {
+		return html.split(/(<[^<>]*>)/).map(function (part, index) {
+			var text = index % 2 ? part : part.split(TAG_MARK + '#').join('<span data-mdp-raw>#</span>');
+			return text.split(TAG_MARK).join('');
+		}).join('');
+	}
+
+	// ---------------------------------------------------------------------
 	// Conversion + sanitizing
 	// ---------------------------------------------------------------------
 
@@ -268,6 +381,10 @@
 		ghCompatibleHeaderId: true,
 		// "### Title {#id}" sets the id
 		customizedHeaderId: true,
+		// "#text" without a space is text, not a heading
+		requireSpaceBeforeHeadingText: true,
+		// foo_bar_baz is not emphasis
+		literalMidWordUnderscores: true,
 		simpleLineBreaks: true,
 		strikethrough: true,
 		tasklists: true,
@@ -278,6 +395,13 @@
 
 	// Showdown extensions (by name) registered by add-ons, e.g. forms
 	MarkdownPages.extensions = [];
+
+	/**
+	 * Expand {{menu:...}}, {{toc}}, {{languages}} and {{tags}} placeholders in the page.
+	 * Set to false to leave them as text. Single regions are excluded with the
+	 * attribute data-mdp-raw.
+	 */
+	MarkdownPages.placeholders = true;
 
 	// extra DOMPurify settings, add-ons may extend these
 	MarkdownPages.sanitizeConfig = {
@@ -497,9 +621,80 @@
 		}).join('');
 	}
 
+	/** Link plain http(s) URLs in the text. Set to false to leave them as text. */
+	MarkdownPages.autoLinks = true;
+
+	// may end inside a code span placeholder of Showdown ("¨C12C"), which is cut off
+	var URL_IN_TEXT = /\bhttps?:\/\/[a-z0-9\u00c0-\uffff](?:(?!¨C)[^\s<>"])*/gi;
+
+	/** length of a URL without the punctuation after it; brackets stay when they are opened in the URL */
+	function urlLength(url) {
+		var end = url.length;
+		// closing minus opening brackets
+		var surplus = { ')': 0, ']': 0 };
+		for (var i = 0; i < end; i++) {
+			var character = url.charAt(i);
+			if (character === ')' || character === ']') {
+				surplus[character]++;
+			} else if (character === '(' || character === '[') {
+				surplus[character === '(' ? ')' : ']']--;
+			}
+		}
+		while (end > 0) {
+			var last = url.charAt(end - 1);
+			if (last === ';') {
+				var entity = /&#?[a-z0-9]{1,31};$/i.exec(url.slice(Math.max(0, end - 34), end));
+				end -= entity ? entity[0].length : 1;
+			} else if ('.,:!?\'*_~'.indexOf(last) >= 0) {
+				end--;
+			} else if (surplus[last] > 0) {
+				surplus[last]--;
+				end--;
+			} else {
+				break;
+			}
+		}
+		return end;
+	}
+
+	/**
+	 * Links URLs in text, not inside tags, links or code. Showdown's own
+	 * simplifiedAutoLink also replaces URLs in attributes (alt, title) and in
+	 * the text of links, which breaks the HTML.
+	 */
+	function autoLinks(html) {
+		var depth = 0;
+		return html.split(/(<[^<>]*>)/).map(function (part, index) {
+			if (index % 2) {
+				var tag = /^<(\/?)(a|code|pre|script|style|textarea)\b/i.exec(part);
+				if (tag) {
+					depth += tag[1] ? -1 : 1;
+				}
+				return part;
+			}
+			if (depth > 0) {
+				return part;
+			}
+			return part.replace(URL_IN_TEXT, function (match) {
+				var length = urlLength(match);
+				// Showdown's escape sequence, so that no emphasis or emoji is found in the URL
+				var url = match.slice(0, length).replace(/[*_~:]/g, function (character) {
+					return '¨E' + character.charCodeAt(0) + 'E';
+				});
+				return '<a href="' + url + '">' + url + '</a>' + match.slice(length);
+			});
+		}).join('');
+	}
+
 	MarkdownPages.extendedSyntax = [
 		{ type: 'lang', filter: function (text) { return definitions(footnotes(text)); } },
 		{ type: 'output', filter: function (html) { return inlineMarks(finishDefinitions(html)); } },
+		{
+			type: 'listener',
+			listeners: {
+				'autoLinks.after': function (event, text) { return MarkdownPages.autoLinks ? autoLinks(text) : text; },
+			},
+		},
 	];
 
 	function toHtml(markdown) {
@@ -508,7 +703,9 @@
 		Object.keys(MarkdownPages.showdownOptions).forEach(function (key) {
 			converter.setOption(key, MarkdownPages.showdownOptions[key]);
 		});
-		var html = converter.makeHtml(markdown);
+		var html = MarkdownPages.tags
+			? unmarkEscapedTags(converter.makeHtml(markEscapedTags(markdown)))
+			: converter.makeHtml(markdown);
 		configurePurify(global.DOMPurify);
 		return global.DOMPurify.sanitize(html, MarkdownPages.sanitizeConfig);
 	}
@@ -586,6 +783,7 @@
 		merged.afterRender = function (element, editor) {
 			restoreFormNames(element);
 			enhanceMedia(element);
+			linkTags(element);
 			return Promise.resolve(element).then(applyMenus).catch(function () {
 				// a missing menu.json only leaves the placeholder empty
 			}).then(function () {
@@ -622,9 +820,12 @@
 
 	MarkdownPages.menuUrl = 'menu.json';
 
-	var PLACEHOLDER = /\{\{\s*(?:menu:(main|tree|current|sub:([A-Za-z0-9_-]+))|(toc))\s*\}\}/g;
-	// with languages configured, {{languages}} (the language switch) is a placeholder too
-	var PLACEHOLDER_LANGUAGES = /\{\{\s*(?:menu:(main|tree|current|sub:([A-Za-z0-9_-]+))|(toc)|(languages))\s*\}\}/g;
+	/** {{languages}} and {{tags}} are placeholders only when languages or tags are switched on */
+	function placeholderPattern() {
+		var names = ['toc'].concat(languageState ? 'languages' : [], MarkdownPages.tags ? 'tags' : []);
+		return new RegExp('\\{\\{\\s*(?:menu:(main|tree|current|sub:[A-Za-z0-9_-]+)|(' + names.join('|') + '))\\s*\\}\\}', 'g');
+	}
+
 	var SAFE_HREF = /^(https?:|mailto:|[^:]*$)/i; // absolute http(s)/mailto, or no scheme at all
 	var MAX_DEPTH = 5;
 
@@ -677,9 +878,12 @@
 	/**
 	 * Validates and normalises the parsed menu.json. Invalid entries are
 	 * dropped instead of breaking the whole menu.
+	 * "search": false leaves an entry out of the search and the tags, "tags"
+	 * sets the latter on its own. A group without a link passes both on to its
+	 * children, which may set them to true.
 	 */
 	function normalizeMenu(data) {
-		function items(list, depth) {
+		function items(list, depth, searchable, taggable) {
 			if (!Array.isArray(list) || depth > MAX_DEPTH) {
 				return [];
 			}
@@ -687,14 +891,23 @@
 				if (!raw || typeof raw !== 'object' || typeof raw.title !== 'string' || !raw.title.trim()) {
 					return result;
 				}
+				var href = menuItemHref(raw);
+				var search = typeof raw.search === 'boolean' ? raw.search : searchable;
+				var tags = [raw.tags, raw.search, taggable].filter(function (value) {
+					return typeof value === 'boolean';
+				})[0];
 				var item = {
 					title: raw.title.trim(),
 					id: typeof raw.id === 'string' && /^[A-Za-z0-9_-]+$/.test(raw.id)
 						? raw.id
 						: slug(typeof raw.page === 'string' ? raw.page : raw.title),
-					href: menuItemHref(raw),
+					href: href,
 					file: menuItemFile(raw),
-					children: items(raw.children, depth + 1),
+					search: search,
+					tags: tags,
+					children: href === null
+						? items(raw.children, depth + 1, search, tags)
+						: items(raw.children, depth + 1, searchable, taggable),
 				};
 				if (item.href !== null || item.children.length) {
 					result.push(item);
@@ -702,11 +915,11 @@
 				return result;
 			}, []);
 		}
-		return { main: items(data && data.main, 0) };
+		return { main: items(data && data.main, 0, true, true) };
 	}
 
 	function containsFile(item, file) {
-		return item.file === file || item.children.some(function (child) {
+		return (file !== null && item.file === file) || item.children.some(function (child) {
 			return containsFile(child, file);
 		});
 	}
@@ -752,14 +965,22 @@
 	/**
 	 * All items with a link in menu order (depth first) - used for
 	 * previous/next navigation and search. "section" is the title of the
-	 * top-level item an entry belongs to (null for top-level items).
+	 * top-level item an entry belongs to (null for top-level items), "search"
+	 * and "tags" are false for entries that a search or the tags leave out.
 	 */
 	function flattenMenu(menu) {
 		var result = [];
 		(function walk(items, section) {
 			items.forEach(function (item) {
 				if (item.href !== null) {
-					result.push({ title: item.title, href: item.href, file: item.file, section: section });
+					result.push({
+						title: item.title,
+						href: item.href,
+						file: item.file,
+						section: section,
+						search: item.search !== false,
+						tags: item.tags !== false,
+					});
 				}
 				walk(item.children, section === null ? item.title : section);
 			});
@@ -778,6 +999,8 @@
 					id: item.id,
 					href: localizeHref(item.href, lang),
 					file: item.file,
+					search: item.search,
+					tags: item.tags,
 					children: items(item.children),
 				};
 			});
@@ -849,10 +1072,13 @@
 	 * <nav data-mdp-menu="..."> elements, then fills all such elements.
 	 */
 	function applyMenus(root) {
-		var pattern = languageState ? PLACEHOLDER_LANGUAGES : PLACEHOLDER;
+		var pattern = placeholderPattern();
 		var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
 			acceptNode: function (node) {
-				return node.parentNode.closest('code, pre, script, style, textarea')
+				if (MarkdownPages.placeholders === false) {
+					return NodeFilter.FILTER_REJECT;
+				}
+				return node.parentNode.closest('code, pre, script, style, textarea, [data-mdp-raw]')
 					? NodeFilter.FILTER_REJECT
 					: NodeFilter.FILTER_ACCEPT;
 			},
@@ -874,10 +1100,8 @@
 			while ((match = pattern.exec(text)) !== null) {
 				fragment.appendChild(document.createTextNode(text.slice(last, match.index)));
 				var nav = document.createElement('nav');
-				if (match[3]) {
-					nav.setAttribute('data-mdp-toc', '');
-				} else if (match[4]) {
-					nav.setAttribute('data-mdp-languages', '');
+				if (match[2]) {
+					nav.setAttribute('data-mdp-' + match[2], '');
 				} else {
 					nav.setAttribute('data-mdp-menu', match[1]);
 				}
@@ -895,7 +1119,10 @@
 		});
 
 		fillLanguages(root.querySelectorAll('[data-mdp-languages]'));
-		return fillMenus(root.querySelectorAll('[data-mdp-menu]'), root);
+		return Promise.all([
+			fillMenus(root.querySelectorAll('[data-mdp-menu]'), root),
+			fillTags(root.querySelectorAll('[data-mdp-tags]')),
+		]);
 	}
 
 	/** fills the given <nav data-mdp-menu> elements from menu.json */
@@ -949,7 +1176,12 @@
 		fillLanguages(Array.prototype.filter.call(document.querySelectorAll('[data-mdp-languages]'), function (nav) {
 			return !nav.closest('header, main, footer');
 		}));
-		return fillMenus(navs, sidebar).catch(function (error) {
+		return Promise.all([
+			fillMenus(navs, sidebar),
+			fillTags(Array.prototype.filter.call(document.querySelectorAll('[data-mdp-tags]'), function (nav) {
+				return !nav.closest('header, main, footer');
+			})),
+		]).catch(function (error) {
 			console.error('markdown-pages.js: menu', error);
 		});
 	}
@@ -1083,6 +1315,195 @@
 			return text !== null ? { text: text, lang: state.lang } : fallback();
 		});
 	}
+
+	// ---------------------------------------------------------------------
+	// Tags - DOM part
+	// ---------------------------------------------------------------------
+
+	var NO_TAGS = 'a, button, code, kbd, pre, samp, script, select, style, svg, textarea, [data-mdp-raw]';
+	var INLINE = /^(A|ABBR|B|CITE|CODE|DEL|EM|FONT|I|INS|KBD|MARK|Q|S|SAMP|SMALL|SPAN|STRONG|SUB|SUP|U|VAR)$/;
+
+	/** whether a word ends directly before a text node, as in foo<b>#bar</b> */
+	function followsText(node) {
+		var current = node;
+		while (current) {
+			var previous = current.previousSibling;
+			if (!previous) {
+				current = current.parentNode;
+				if (!current || !INLINE.test(current.tagName)) {
+					return false;
+				}
+			} else if (previous.nodeType !== 3 && !INLINE.test(previous.tagName)) {
+				return false;
+			} else if (previous.textContent) {
+				return /\S$/.test(previous.textContent);
+			} else {
+				current = previous;
+			}
+		}
+		return false;
+	}
+
+	/** text nodes below root that contain tags, as { node, tags } */
+	function tagNodes(root) {
+		var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+			acceptNode: function (node) {
+				return node.nodeValue.indexOf('#') < 0 || node.parentNode.closest(NO_TAGS)
+					? NodeFilter.FILTER_REJECT
+					: NodeFilter.FILTER_ACCEPT;
+			},
+		});
+		var result = [];
+		while (walker.nextNode()) {
+			var node = walker.currentNode;
+			var tags = findTags(node.nodeValue);
+			if (tags.length && tags[0].index === 0 && followsText(node)) {
+				tags.shift();
+			}
+			if (tags.length) {
+				result.push({ node: node, tags: tags });
+			}
+		}
+		return result;
+	}
+
+	function tagLink(tag, text) {
+		var a = document.createElement('a');
+		a.className = 'mdp-tag';
+		a.setAttribute('href', localizeHref('?tag=' + encodeURIComponent(tag), linkLanguage()));
+		a.textContent = text;
+		return a;
+	}
+
+	/** links the tags in the text below root; does nothing with tags switched off */
+	function linkTags(root) {
+		if (!MarkdownPages.tags) {
+			return;
+		}
+		tagNodes(root).forEach(function (entry) {
+			var text = entry.node.nodeValue;
+			var fragment = document.createDocumentFragment();
+			var last = 0;
+			entry.tags.forEach(function (found) {
+				var end = found.index + found.length;
+				fragment.appendChild(document.createTextNode(text.slice(last, found.index)));
+				fragment.appendChild(tagLink(found.tag, text.slice(found.index, end)));
+				last = end;
+			});
+			fragment.appendChild(document.createTextNode(text.slice(last)));
+			entry.node.parentNode.replaceChild(fragment, entry.node);
+		});
+	}
+
+	var tagsPromise = null;
+
+	/** the tags of a page of the menu, [] if it cannot be loaded */
+	function pageTags(page) {
+		return fetchLocalized(pageSource(page.file, MarkdownPages.homeUrl), true).then(function (result) {
+			if (result.text === null || result.text.indexOf('#') < 0) {
+				return [];
+			}
+			// a separate document: no images are loaded, nothing runs
+			var body = new DOMParser().parseFromString(toHtml(result.text), 'text/html').body;
+			return tagNodes(body).reduce(function (tags, entry) {
+				return tags.concat(entry.tags.map(function (found) { return found.tag; }));
+			}, []);
+		}).catch(function () {
+			return [];
+		});
+	}
+
+	/** loads the pages in menu.json (without "tags": false) once and resolves to their tags, see groupTags */
+	function loadTags() {
+		if (!tagsPromise) {
+			tagsPromise = loadMenu().then(function (menu) {
+				var files = [];
+				var pages = flattenMenu(menu).filter(function (page) {
+					if (page.file === null || !page.tags || files.indexOf(page.file) >= 0) {
+						return false;
+					}
+					files.push(page.file);
+					return true;
+				});
+				return Promise.all(pages.map(function (page) {
+					return pageTags(page).then(function (tags) {
+						return { page: page, tags: tags };
+					});
+				}));
+			}).then(groupTags);
+		}
+		return tagsPromise;
+	}
+
+	/** fills <nav data-mdp-tags> elements with all tags and their number of pages; hidden without tags */
+	function fillTags(navs) {
+		if (!navs.length) {
+			return Promise.resolve();
+		}
+		return (MarkdownPages.tags ? loadTags() : Promise.resolve([])).then(function (tags) {
+			Array.prototype.forEach.call(navs, function (nav) {
+				nav.textContent = '';
+				nav.hidden = !tags.length;
+				if (!tags.length) {
+					return;
+				}
+				nav.className = 'mdp-tags';
+				if (!nav.hasAttribute('aria-label')) {
+					nav.setAttribute('aria-label', MarkdownPages.tagLabels.list);
+				}
+				var ul = document.createElement('ul');
+				tags.forEach(function (entry) {
+					var li = document.createElement('li');
+					li.appendChild(tagLink(entry.tag, '#' + entry.tag));
+					var count = document.createElement('span');
+					count.className = 'mdp-tag-count';
+					count.textContent = ' (' + entry.pages.length + ')';
+					li.appendChild(count);
+					ul.appendChild(li);
+				});
+				nav.appendChild(ul);
+			});
+		});
+	}
+
+	/** shows the pages with a tag in <main>, built with DOM APIs only */
+	function renderTagPage(tag) {
+		var main = document.querySelector('main');
+		if (!main) {
+			return Promise.resolve();
+		}
+		var h1 = document.createElement('h1');
+		h1.textContent = '#' + tag;
+		main.textContent = '';
+		main.appendChild(h1);
+		document.title = h1.textContent + ' | ' + document.title;
+		var languageDetail = applyLanguage(main, 'main', languageState && languageState.lang);
+		return loadTags().then(function (tags) {
+			var entry = tags.filter(function (candidate) { return candidate.tag === tag; })[0];
+			var content = document.createElement(entry ? 'ul' : 'p');
+			if (entry) {
+				content.className = 'mdp-tag-pages';
+				entry.pages.forEach(function (page) {
+					var li = document.createElement('li');
+					var a = document.createElement('a');
+					a.setAttribute('href', page.href);
+					a.textContent = page.title;
+					li.appendChild(a);
+					content.appendChild(li);
+				});
+			} else {
+				content.textContent = MarkdownPages.tagLabels.empty;
+			}
+			main.appendChild(content);
+			buildToc();
+			watchToc();
+			dispatchRendered({ region: 'main', page: null, tag: tag }, languageDetail);
+		});
+	}
+
+	MarkdownPages.linkTags = linkTags;
+	MarkdownPages.loadTags = loadTags;
+	MarkdownPages.fillTags = fillTags;
 
 	// ---------------------------------------------------------------------
 	// Table of contents
@@ -1635,6 +2056,9 @@
 		element.innerHTML = toHtml(markdown);
 		restoreFormNames(element);
 		enhanceMedia(element);
+		if (selector === 'main') {
+			linkTags(element);
+		}
 		var languageDetail = applyLanguage(element, selector, lang);
 		return applyMenus(element).catch(function (error) {
 			console.error('markdown-pages.js: menu', error);
@@ -1643,19 +2067,26 @@
 				buildToc();
 			}
 			watchToc();
-			var detail = { region: selector, page: page };
-			if (languageDetail) {
-				detail.lang = languageDetail.lang;
-				detail.requestedLang = languageDetail.requestedLang;
-				detail.fallback = languageDetail.fallback;
-			}
-			document.dispatchEvent(new CustomEvent('mdp:rendered', {
-				detail: detail,
-			}));
+			dispatchRendered({ region: selector, page: page }, languageDetail);
 		});
 	}
 
+	function dispatchRendered(detail, languageDetail) {
+		if (languageDetail) {
+			detail.lang = languageDetail.lang;
+			detail.requestedLang = languageDetail.requestedLang;
+			detail.fallback = languageDetail.fallback;
+		}
+		document.dispatchEvent(new CustomEvent('mdp:rendered', {
+			detail: detail,
+		}));
+	}
+
 	function renderMain(page) {
+		var tag = requestedTag(global.location.search);
+		if (tag !== null) {
+			return renderTagPage(tag);
+		}
 		var lang = null;
 		var request = page
 			? fetchLocalized(pageSource(page, MarkdownPages.homeUrl), true)

@@ -1,7 +1,7 @@
 # Upstream
 
 Vendored copy of [markdown-pages.js](https://github.com/schreibtischhelden/markdown-pages.js)
-release `v2.3.0` (commit `26f368b`), with its MIT licence.
+release `v2.5.2` (commit `8c366ca`), with its MIT licence.
 
 Only the files DomainHaven needs are copied:
 
