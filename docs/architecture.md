@@ -571,8 +571,8 @@ Classic scripts rather than ES modules let the same file run in the browser
 and under Node.js for the tests, without a build step.
 
 The tests in `web/tests/*.test.mjs` use the test runner and assertions built
-into Node.js (`node --test`, `node:assert`) and need no packages and no
-`package.json`. They cover every line, branch and function of `core*.js`,
+into Node.js (`node --test`, `node:assert`) and need no packages; the
+`package.json` of the [UI tooling](#ui-tooling) plays no part in them. They cover every line, branch and function of `core*.js`,
 including the time limit of `request`; the run fails below 100 %. A further
 test runs `node --check` on every `.js` file
 under `web/`, the vendored libraries included. `dashboard.test.mjs` checks
@@ -580,8 +580,33 @@ that the filter links of the dashboard on the overview
 (`?page=deadlines&status=…`, written by `render/dashboard.go`) open the
 list with the matching filter. The tests sit outside the
 `go:embed` patterns of `web/web.go`, so they are not part of the binary.
-How the page scripts use the page is checked by hand in the browser (see
-[Ideas](#ideas) for end-to-end tests).
+How the page scripts use the page is checked by the browser tests in
+`e2e/` (see [UI tooling](#ui-tooling)).
+
+### UI tooling
+
+Three development tools check the scripts of the UI (maintainer's decision,
+25 December 2026). Their exact versions are in `package.json` and
+`package-lock.json`; they run in containers through `scripts/check.sh`, and
+nothing of them goes into the binary or the image.
+
+- **Biome** lints and formats `web/assets/js/`, `e2e/`, `scripts/*.mjs` and
+  the tool configuration (`biome.jsonc`), and lints `web/tests/`. The scripts
+  stay classic scripts without a build step, so the rules that only ask for
+  newer syntax are off for them: `useArrowFunction`, `useOptionalChain`,
+  `noInnerDeclarations`, `noUnusedVariables` (unused `catch` bindings),
+  `useTemplate`, `noGlobalIsFinite`, `noPrototypeBuiltins`,
+  `noRedundantUseStrict` and `noShadowRestrictedNames`. The formatter is not
+  yet on for `core*.js`, `domain-list.js` and `web/tests/`.
+- **`tsc --noEmit`** with `allowJs` and `checkJs` (`tsconfig.json`, not
+  `strict`) checks `web/assets/js/`. `web/globals.d.ts` declares what the
+  scripts find outside their files: the `core` namespace and the events of
+  markdown-pages.js.
+- **Playwright** runs the specs in `e2e/`, one per page script, in Chromium,
+  Firefox and WebKit against the built program with the data of
+  `examples/preview/`, without sign-in, sync or RDAP (`e2e/server.sh`). Each
+  browser gets a fresh instance. The specs find elements by role and name,
+  and every test fails on an uncaught script error.
 
 ### Transfer size
 
@@ -2154,16 +2179,18 @@ request and on pushes to `main`; it can also be started by hand
 
 | Job | Steps |
 |-----|-------|
-| Detect code changes | [`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh) compares the pull request with its base, or a push with the previous state of `main`, and reports whether code or the image changed (Go files, `go.mod`/`go.sum`, `web/`, `Dockerfile`, `.dockerignore`, `examples/preview/`, `.github/workflows/`, `.github/scripts/`, `scripts/`, `.golangci.yml`). Without a usable base, everything counts as changed |
+| Detect code changes | [`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh) compares the pull request with its base, or a push with the previous state of `main`, and reports whether code or the image changed (Go files, `go.mod`/`go.sum`, `web/`, `Dockerfile`, `.dockerignore`, `examples/preview/`, `.github/workflows/`, `.github/scripts/`, `scripts/`, `.golangci.yml`, `e2e/`, `package.json`, `package-lock.json`, `biome.jsonc`, `tsconfig.json`). Without a usable base, everything counts as changed |
 | Format, vet, test | `gofmt -l`, `go vet ./...`, `go test -race ./...` |
 | golangci-lint | `scripts/check.sh lint`: golangci-lint with `gosec` and the linters in [`.golangci.yml`](../.golangci.yml) |
 | Workflows (actionlint, zizmor) | `scripts/check.sh workflows`: actionlint and zizmor on `.github/`; on `main` the zizmor findings go to code scanning |
 | govulncheck | `govulncheck ./...` (pinned version) |
 | JavaScript tests | Node.js 26 (LTS) from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core*.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
+| Biome and type check | `scripts/check.sh biome types` (see [UI tooling](#ui-tooling)) |
+| Browser tests (Playwright) | `scripts/check.sh e2e` in Chromium, Firefox and WebKit (see [UI tooling](#ui-tooling)) |
 | Container image | `docker build` with the build cache of GitHub Actions, then a smoke test ([`.github/scripts/smoke-test.sh`](../.github/scripts/smoke-test.sh)): start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it. Then Trivy on the image and the `Dockerfile` (`scripts/check.sh image`): fixable `CRITICAL`/`HIGH` vulnerabilities or serious misconfigurations fail the job |
 
 When only documentation changed, *Format, vet, test*, *golangci-lint*,
-*Workflows*, *JavaScript tests* and *Container image* are skipped (shown as skipped, not failed);
+*Workflows*, *JavaScript tests*, *Biome and type check*, *Browser tests* and *Container image* are skipped (shown as skipped, not failed);
 `govulncheck` always runs, since new advisories appear without code
 changes. Started by hand, every job runs.
 
@@ -2188,7 +2215,8 @@ labels work is described in [Releases](releases.md). The workflow:
    ([`.github/scripts/image-tag-exists.sh`](../.github/scripts/image-tag-exists.sh)):
    a version is published once. Runs for the same tag never overlap
    (`concurrency`); a second run waits and then stops at this check;
-2. runs the same checks as CI, golangci-lint, `govulncheck` and the JavaScript tests included;
+2. runs the same checks as CI, golangci-lint, `govulncheck`, the JavaScript tests, Biome, the type check
+   and the browser tests included;
 3. builds the image for the runner's platform and scans it and the
    `Dockerfile` with Trivy, in a job of its own that can only read and signs
    in nowhere; a fixable `CRITICAL` or `HIGH` finding stops the release
@@ -2239,7 +2267,7 @@ The job *Publish edge image* of [`ci.yml`](../.github/workflows/ci.yml)
 runs only for a push to `main` of `domainhaven/domainhaven` whose changes
 include code (`code-changed.sh`, the same paths as the other CI jobs), and
 only after every other job of the run has passed: tests, golangci-lint,
-JavaScript tests, govulncheck, actionlint and zizmor, and the image job with
+JavaScript tests, Biome, the type check, the browser tests, govulncheck, actionlint and zizmor, and the image job with
 its smoke test and Trivy gate. Pull requests, forks and runs started by hand
 never publish. It
 
@@ -2345,11 +2373,6 @@ sketched in [ui-design.md](ui-design.md#views).
   contacts sit with the registrar's RDAP service, linked from the registry's
   answer. Following that link needs a separate allowlist of registrar RDAP
   servers, because URLs from an RDAP answer are not requested today.
-- **End-to-end tests of the UI.** Drive the pages in a headless browser
-  against `serve -no-sync` with the sample data, for example with
-  Playwright or chromedp, to cover what the unit tests of `core*.js` leave
-  out: how the page scripts read and change the page. Recorded 3 December
-  2026, not built; today this is a manual check in the browser.
 - **DNS view.** Show the DNS zones of a registrar account, for
   OVHcloud through `GET /domain/zone` and `GET /domain/zone/*`; the
   recommended OVHcloud key already has these rights.

@@ -13,6 +13,14 @@ docs/
 !web/**/*.md
 # JavaScript-Tests laufen nur in CI und lokal, nicht im Image
 web/tests/
+# Werkzeuge und Browser-Tests der Oberfläche
+web/globals.d.ts
+e2e/
+node_modules/
+package.json
+package-lock.json
+biome.jsonc
+tsconfig.json
 *.out
 coverage.*
 compose.yaml

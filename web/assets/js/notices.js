@@ -15,17 +15,20 @@
 	// ohne die Route) bleibt beides versteckt
 	function load() {
 		if (!pending) {
-			pending = core.request('GET', 'api/notices').then(function (res) {
-				return res.ok ? noticesCore.parseNotices(res.data) : null;
-			}, function () {
-				return null;
-			});
+			pending = core.request('GET', 'api/notices').then(
+				function (res) {
+					return res.ok ? noticesCore.parseNotices(res.data) : null;
+				},
+				function () {
+					return null;
+				},
+			);
 		}
 		return pending;
 	}
 
 	function showCount(state) {
-		var el = document.querySelector('header [data-dh-notice-count]');
+		var el = /** @type {HTMLElement | null} */ (document.querySelector('header [data-dh-notice-count]'));
 		if (!el) {
 			return;
 		}
@@ -103,18 +106,21 @@
 		function dismiss(ids, button) {
 			button.disabled = true;
 			status.textContent = core.translate(texts, 'saving');
-			core.request('POST', 'api/notices/dismiss', noticesCore.dismissBody(ids)).then(function (res) {
-				var next = res.ok ? noticesCore.parseNotices(res.data) : null;
-				if (next) {
-					update(next);
-					return;
-				}
-				status.textContent = core.responseError(texts, res);
-				button.disabled = false;
-			}, function () {
-				status.textContent = core.translate(texts, 'unreachable');
-				button.disabled = false;
-			});
+			core.request('POST', 'api/notices/dismiss', noticesCore.dismissBody(ids)).then(
+				function (res) {
+					var next = res.ok ? noticesCore.parseNotices(res.data) : null;
+					if (next) {
+						update(next);
+						return;
+					}
+					status.textContent = core.responseError(texts, res);
+					button.disabled = false;
+				},
+				function () {
+					status.textContent = core.translate(texts, 'unreachable');
+					button.disabled = false;
+				},
+			);
 		}
 
 		var ul = document.createElement('ul');
@@ -132,9 +138,12 @@
 			all.className = 'dh-notice-dismiss';
 			all.textContent = core.translate(texts, 'dismissAll');
 			all.addEventListener('click', function () {
-				dismiss(state.notices.map(function (n) {
-					return n.id;
-				}), all);
+				dismiss(
+					state.notices.map(function (n) {
+						return n.id;
+					}),
+					all,
+				);
 			});
 			actions.appendChild(all);
 		}

@@ -28,17 +28,20 @@
 		button.addEventListener('click', function () {
 			button.disabled = true;
 			status.textContent = core.translate(texts, 'saving');
-			core.request('POST', archiveCore.archivePath(data.domain, data.archived), {}).then(function (res) {
-				if (res.ok) {
-					location.reload();
-					return;
-				}
-				status.textContent = core.responseError(texts, res);
-				button.disabled = false;
-			}, function () {
-				status.textContent = core.translate(texts, 'unreachable');
-				button.disabled = false;
-			});
+			core.request('POST', archiveCore.archivePath(data.domain, data.archived), {}).then(
+				function (res) {
+					if (res.ok) {
+						location.reload();
+						return;
+					}
+					status.textContent = core.responseError(texts, res);
+					button.disabled = false;
+				},
+				function () {
+					status.textContent = core.translate(texts, 'unreachable');
+					button.disabled = false;
+				},
+			);
 		});
 
 		root.textContent = '';

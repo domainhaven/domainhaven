@@ -93,10 +93,7 @@ async function githubAdvisories(repo, version) {
 	if (process.env.GH_TOKEN) headers.authorization = `Bearer ${process.env.GH_TOKEN}`;
 	const out = [];
 	for (let page = 1; ; page++) {
-		const data = await fetchJSON(
-			`https://api.github.com/repos/${repo}/security-advisories?state=published&per_page=100&page=${page}`,
-			{ headers },
-		);
+		const data = await fetchJSON(`https://api.github.com/repos/${repo}/security-advisories?state=published&per_page=100&page=${page}`, { headers });
 		for (const adv of data) {
 			const vulns = adv.vulnerabilities ?? [];
 			const affected = vulns.length === 0 || vulns.some((x) => inRange(version, x.vulnerable_version_range));

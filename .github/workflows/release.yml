@@ -99,7 +99,7 @@ jobs:
   js-test:
     name: JavaScript tests
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     needs: guard
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,6 +115,7 @@ jobs:
           --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
           'web/tests/*.test.mjs'
       - run: scripts/check.sh vendored
+      - run: scripts/check.sh biome types e2e
 
   # Gate: nichts wird gepusht, solange das Image behebbare CRITICAL/HIGH-
   # Schwachstellen hat oder das Dockerfile schwer fehlkonfiguriert ist. Der

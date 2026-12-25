@@ -1,0 +1,40 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": ["web/assets/js/**", "web/tests/**", "e2e/**", "scripts/*.mjs", "*.json", "*.mjs", "!package-lock.json"]
+	},
+	"formatter": { "indentStyle": "tab", "lineWidth": 160 },
+	"javascript": { "formatter": { "quoteStyle": "single", "trailingCommas": "all" } },
+	"linter": { "rules": { "preset": "recommended" } },
+	"assist": { "enabled": false },
+	"overrides": [
+		{
+			// Klassische Skripte ohne Build-Schritt (var, function): Regeln, die
+			// nur eine Umschreibung auf neuere Syntax verlangen, sind aus
+			"includes": ["web/assets/js/**"],
+			"linter": {
+				"rules": {
+					"complexity": { "useArrowFunction": "off", "useOptionalChain": "off" },
+					"correctness": { "noInnerDeclarations": "off", "noUnusedVariables": "off" },
+					"style": { "useTemplate": "off" },
+					"suspicious": {
+						"noGlobalIsFinite": "off",
+						"noPrototypeBuiltins": "off",
+						"noRedundantUseStrict": "off",
+						"noShadowRestrictedNames": "off"
+					}
+				}
+			}
+		},
+		{
+			// Noch nicht formatiert: an diesen Dateien wird parallel gearbeitet
+			"includes": ["web/assets/js/core*.js", "web/assets/js/domain-list.js", "web/tests/**"],
+			"formatter": { "enabled": false }
+		},
+		{
+			// Tests verketten Texte lesbar und schreiben Prüfungen aus
+			"includes": ["web/tests/**"],
+			"linter": { "rules": { "style": { "useTemplate": "off" }, "complexity": { "useOptionalChain": "off" } } }
+		}
+	]
+}
