@@ -301,11 +301,10 @@ func TestServeSyncsAtStartServesPagesAndAcceptsTrigger(t *testing.T) {
 
 	// Act
 	var overview string
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if _, overview = get("/pages/overview.md"); strings.Contains(overview, "fixture&#46;example") {
-			break
-		}
-	}
+	poll(func() bool {
+		_, overview = get("/pages/overview.md")
+		return strings.Contains(overview, "fixture&#46;example")
+	})
 	req, _ := http.NewRequest(http.MethodPost, base+"/api/sync", strings.NewReader("{}"))
 	req.SetBasicAuth("admin", "test-only-password")
 	req.Header.Set("Content-Type", "application/json")
@@ -448,11 +447,10 @@ func TestServeLogsJSONWithStartupSummaryAccessLogAndShutdown(t *testing.T) {
 		t.Fatalf("GET /healthz = %d", status)
 	}
 	// 202 erst, wenn der erste Lauf samt Logzeile fertig ist; vorher 409
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if status, _ := call(t, http.MethodPost, base+"/api/sync", ""); status == http.StatusAccepted || time.Now().After(deadline) {
-			break
-		}
-	}
+	poll(func() bool {
+		status, _ := call(t, http.MethodPost, base+"/api/sync", "{}")
+		return status == http.StatusAccepted
+	})
 	stop()
 
 	// Assert

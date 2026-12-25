@@ -7,6 +7,7 @@ import (
 )
 
 func TestFooterRelease(t *testing.T) {
+	t.Parallel()
 	// Act
 	got := Footer(FooterInfo{
 		Version:    "0.1.0",
@@ -25,6 +26,7 @@ func TestFooterRelease(t *testing.T) {
 }
 
 func TestFooterLocalBuildWithoutCommit(t *testing.T) {
+	t.Parallel()
 	got := Footer(FooterInfo{Version: "dev"})
 
 	if got != `<p class="footer-build"><span>DomainHaven dev</span></p>` {
@@ -33,6 +35,7 @@ func TestFooterLocalBuildWithoutCommit(t *testing.T) {
 }
 
 func TestFooterEdgeLinksCommit(t *testing.T) {
+	t.Parallel()
 	got := Footer(FooterInfo{Version: "edge", Commit: "abcdef0", CommitURL: "https://github.com/domainhaven/domainhaven/commit/abcdef0"})
 
 	if !strings.Contains(got, `<span>DomainHaven edge</span>`) || !strings.Contains(got, `title="Commit of this build"><code>abcdef0</code></a>`) {
@@ -41,6 +44,7 @@ func TestFooterEdgeLinksCommit(t *testing.T) {
 }
 
 func TestFooterEscapesValues(t *testing.T) {
+	t.Parallel()
 	got := Footer(FooterInfo{Version: `<b>`, Commit: `"x`, CommitURL: `https://x/"onmouseover="y`, ReleaseURL: `https://x/<`})
 
 	for _, bad := range []string{"<b>", `"onmouseover`, `"x`, "x/<"} {

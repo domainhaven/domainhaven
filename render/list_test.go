@@ -47,6 +47,7 @@ func listTexts(t *testing.T, page string) (texts map[string]any, raw string, ok 
 }
 
 func TestDomainsAndDeadlinesCarryTheListTexts(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(sampleDataset(), fixedNow)
 
@@ -70,6 +71,7 @@ func TestDomainsAndDeadlinesCarryTheListTexts(t *testing.T) {
 }
 
 func TestListControlsStayOffOtherPages(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(sampleDataset(), fixedNow)
 
@@ -82,6 +84,7 @@ func TestListControlsStayOffOtherPages(t *testing.T) {
 }
 
 func TestEmptyDomainsPageHasNoListControls(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(model.NewDataset(), fixedNow)[PageDomains])
 
@@ -92,6 +95,7 @@ func TestEmptyDomainsPageHasNoListControls(t *testing.T) {
 }
 
 func TestDomainTableHeadersNameTheSortKeys(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(sampleDataset(), fixedNow)
 
@@ -113,6 +117,7 @@ func TestDomainTableHeadersNameTheSortKeys(t *testing.T) {
 }
 
 func TestDomainTableKeepsItsAlignment(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(sampleDataset(), fixedNow)[PageDomains])
 
@@ -123,6 +128,7 @@ func TestDomainTableKeepsItsAlignment(t *testing.T) {
 }
 
 func TestRowDataCarriesFiltersAndSortValues(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := sampleDataset()
 	ds.Domains[0].Prices = []model.Price{{Kind: model.PriceRenewal, Amount: "12.5", Currency: "EUR", VAT: model.VATIncluded}}
@@ -159,6 +165,7 @@ func TestRowDataCarriesFiltersAndSortValues(t *testing.T) {
 }
 
 func TestRowDataOfManualDomainsHasNotesAndRDAPSource(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(manualDataset(), fixedNow)
 
@@ -177,6 +184,7 @@ func TestRowDataOfManualDomainsHasNotesAndRDAPSource(t *testing.T) {
 }
 
 func TestRowDataCannotInjectHTML(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	input := `"><img src=x onerror=alert(1)> | **b** data-x="1`
 	ds := model.NewDataset()

@@ -37,6 +37,7 @@ func loadContacts(t *testing.T, c *store.ContactsJSON) model.ContactCache {
 }
 
 func TestContactsAreFetchedAndCachedWithNameservers(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	answer := rdapAnswer("a.example")
 	answer.Nameservers = []string{"ns1.example-net.test"}
@@ -61,6 +62,7 @@ func TestContactsAreFetchedAndCachedWithNameservers(t *testing.T) {
 }
 
 func TestContactsAreNotAskedAgainWithinTheTTL(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"a.example": rdapAnswer("a.example")}}
 	s, _ := newContactsSyncer(t, []string{"a.example"}, lookup)
@@ -84,6 +86,7 @@ func TestContactsAreNotAskedAgainWithinTheTTL(t *testing.T) {
 }
 
 func TestContactsRecordRegistriesWithoutRDAPAndKeepDataAfterAPause(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	lookup := &fakeRDAP{
 		results: map[string]rdap.Result{"kept.example": rdapAnswer("kept.example")},
@@ -116,6 +119,7 @@ func TestContactsRecordRegistriesWithoutRDAPAndKeepDataAfterAPause(t *testing.T)
 }
 
 func TestContactsOfRemovedDomainsAreDropped(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"a.example": rdapAnswer("a.example"), "b.example": rdapAnswer("b.example")}}
 	s, contacts := newContactsSyncer(t, []string{"a.example", "b.example"}, lookup)
@@ -140,6 +144,7 @@ func TestContactsOfRemovedDomainsAreDropped(t *testing.T) {
 }
 
 func TestContactsNeedRDAP(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, contacts := newContactsSyncer(t, []string{"a.example"}, nil)
 	s.Fill = nil

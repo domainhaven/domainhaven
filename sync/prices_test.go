@@ -21,6 +21,7 @@ func registrarDomain(renewal string, expires time.Time) model.Domain {
 }
 
 func TestTrackPricesRecordsTheFirstSeenPrice(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.Dataset{Domains: []model.Domain{registrarDomain("12.9", priceT1.AddDate(1, 0, 0))}}
 
@@ -37,6 +38,7 @@ func TestTrackPricesRecordsTheFirstSeenPrice(t *testing.T) {
 }
 
 func TestTrackPricesRecordsNothingWhenThePriceIsUnchanged(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	expires := priceT1.AddDate(1, 0, 0)
 	before := []model.Domain{registrarDomain("12.90", expires)}
@@ -55,6 +57,7 @@ func TestTrackPricesRecordsNothingWhenThePriceIsUnchanged(t *testing.T) {
 }
 
 func TestTrackPricesRecordsAChangeOnlyWithTheSwitchOn(t *testing.T) {
+	t.Parallel()
 	for _, on := range []bool{false, true} {
 		// Arrange
 		expires := priceT1.AddDate(1, 0, 0)
@@ -79,6 +82,7 @@ func TestTrackPricesRecordsAChangeOnlyWithTheSwitchOn(t *testing.T) {
 }
 
 func TestTrackPricesRecordsTheRenewalPriceWhenTheExpiryMovesForward(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	oldExpiry := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
 	newExpiry := oldExpiry.AddDate(1, 0, 0)
@@ -104,6 +108,7 @@ func TestTrackPricesRecordsTheRenewalPriceWhenTheExpiryMovesForward(t *testing.T
 }
 
 func TestTrackPricesIgnoresSmallExpiryCorrections(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	expires := priceT1.AddDate(1, 0, 0)
 	before := []model.Domain{registrarDomain("12.90", expires)}
@@ -122,6 +127,7 @@ func TestTrackPricesIgnoresSmallExpiryCorrections(t *testing.T) {
 }
 
 func TestTrackPricesRecordsAManualCostAsAdded(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	d := model.Domain{Name: "example.de", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "5", Currency: "EUR"}}
 	ds := model.Dataset{Domains: []model.Domain{d}}
@@ -137,6 +143,7 @@ func TestTrackPricesRecordsAManualCostAsAdded(t *testing.T) {
 }
 
 func TestTrackPricesKeepsTheHistoryBounded(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	history := make([]model.PriceSnapshot, maxSnapshotsPerDomain)
 	history[0] = model.PriceSnapshot{Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "1.00", Currency: "EUR"}
@@ -159,6 +166,7 @@ func TestTrackPricesKeepsTheHistoryBounded(t *testing.T) {
 }
 
 func TestTrackPricesRecordsASwitchFromGrossToNetAsAChange(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	expires := priceT1.AddDate(1, 0, 0)
 	d := registrarDomain("12.90", expires)

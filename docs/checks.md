@@ -125,6 +125,29 @@ value, so it catches a clear drop and not every small change. Raise it when
 the coverage has grown for good. The JavaScript tests keep their own rule:
 100 % of `web/assets/js/core*.js`.
 
+## Benchmarks
+
+The paths that grow with the portfolio have benchmarks with 100 and 1,000
+generated domains: the pages (`render`), the domain list `GET /api/domains`
+(`httpapi`), the JSON file (`store`), the calendar feed (`calendar`) and the
+change history (`sync`). They are not part of the checks; run them before and
+after a change to one of these paths, on an otherwise idle machine:
+
+```bash
+docker run --rm -v "$PWD:/src" -v dh-gocache:/root/.cache/go-build -v dh-gomod:/go/pkg/mod -w /src golang:1.27 go test -run '^$' -bench . ./...
+```
+
+In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` and use `$(pwd -W)` instead
+of `$PWD`.
+
+## Tests in parallel
+
+Tests call `t.Parallel()`. A package in which tests change something the whole
+process shares, such as an environment variable (`t.Setenv`), the working
+directory or a package variable, runs its tests one after another. This is the
+case for `cmd/domainhaven`, where tests point the path of the image scan to
+files of their own.
+
 ## Fuzzing
 
 Fuzz tests feed random input to the code that handles text from outside:

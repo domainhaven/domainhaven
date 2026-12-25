@@ -12,6 +12,7 @@ import (
 )
 
 func TestDomainPageAcceptsOnlySafePunycodeNames(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	cases := map[string]bool{
 		"example-com.test":  true,
@@ -45,6 +46,7 @@ func TestDomainPageAcceptsOnlySafePunycodeNames(t *testing.T) {
 }
 
 func TestEveryDomainGetsADetailPage(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(manualDataset(), fixedNow)
 
@@ -57,6 +59,7 @@ func TestEveryDomainGetsADetailPage(t *testing.T) {
 }
 
 func TestDomainNamesInTablesLinkToTheirDetailPage(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(manualDataset(), fixedNow)
 
@@ -82,6 +85,7 @@ func TestDomainNamesInTablesLinkToTheirDetailPage(t *testing.T) {
 }
 
 func TestUnsafeNamesAreShownWithoutALink(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.NewDataset()
 	ds.Domains = []model.Domain{{Name: "../x", Source: model.SourceManual}}
@@ -101,6 +105,7 @@ func TestUnsafeNamesAreShownWithoutALink(t *testing.T) {
 }
 
 func TestDetailPageShowsDatesStatusAndProvenance(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := sampleDataset()
 	d := &ds.Domains[0]
@@ -132,6 +137,7 @@ func TestDetailPageShowsDatesStatusAndProvenance(t *testing.T) {
 }
 
 func TestProvenanceLabels(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	cases := map[model.Source]string{
 		model.SourceRegistrar: "registrar API",
@@ -152,6 +158,7 @@ func TestProvenanceLabels(t *testing.T) {
 }
 
 func TestDetailPageOfAManualDomainShowsNotesNameserversAndRDAP(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(manualDataset(), fixedNow)["domain-manual.example"])
 
@@ -171,6 +178,7 @@ func TestDetailPageOfAManualDomainShowsNotesNameserversAndRDAP(t *testing.T) {
 }
 
 func TestDetailPageShowsPricesAndHistoryNewestFirst(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := manualDataset()
 	added := time.Date(2025, 1, 10, 0, 0, 0, 0, time.UTC)
@@ -213,6 +221,7 @@ func contactsFor(name string, rec model.ContactRecord) map[string]model.ContactR
 }
 
 func TestContactsShowPublishedRedactedAndMissingRoles(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec := model.ContactRecord{CheckedAt: fixedNow, LastSuccess: ptr(fixedNow), Server: "rdap.example", Contacts: []model.Contact{
 		{Role: model.RoleRegistrant, Redacted: []string{model.ContactName, model.ContactEmail}},
@@ -241,6 +250,7 @@ func TestContactsShowPublishedRedactedAndMissingRoles(t *testing.T) {
 }
 
 func TestContactsExplainRegistriesWithoutContactData(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := manualDataset()
 	contacts := map[string]model.ContactRecord{
@@ -268,6 +278,7 @@ func TestContactsExplainRegistriesWithoutContactData(t *testing.T) {
 }
 
 func TestCheckToolLinksAreExternalLinksWithoutReferrer(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(sampleDataset(), fixedNow)["domain-late.example"])
 
@@ -285,6 +296,7 @@ func TestCheckToolLinksAreExternalLinksWithoutReferrer(t *testing.T) {
 }
 
 func TestDetailPageCannotBeInjected(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	input := `"><img src=x onerror=alert(1)> [x](javascript:alert(1)) | **b**`
 	ds := model.NewDataset()
@@ -305,6 +317,7 @@ func TestDetailPageCannotBeInjected(t *testing.T) {
 }
 
 func TestPublishWritesDetailPagesAndRemovesStaleOnes(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	stale := filepath.Join(dir, "domain-removed.example.md")
@@ -329,6 +342,7 @@ func TestPublishWritesDetailPagesAndRemovesStaleOnes(t *testing.T) {
 }
 
 func TestDuplicateNamesShareOneDetailPage(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := sampleDataset()
 	ds.Domains = append(ds.Domains, model.Domain{Name: "late.example", Account: "Hetzner", Source: model.SourceManual})

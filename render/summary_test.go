@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummarizeCountsLikeOverviewAndStats(t *testing.T) {
+	t.Parallel()
 	// Arrange: statsDataset am 28.11.2026, dazu eine archivierte Domain, die
 	// sonst bald abliefe
 	ds := statsDataset()
@@ -52,6 +53,7 @@ func TestSummarizeCountsLikeOverviewAndStats(t *testing.T) {
 }
 
 func TestSummarizeNextExpiry(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		domains []model.Domain
@@ -98,6 +100,7 @@ func TestSummarizeNextExpiry(t *testing.T) {
 }
 
 func TestSummarizeSync(t *testing.T) {
+	t.Parallel()
 	early := time.Date(2026, 11, 28, 6, 0, 0, 0, time.UTC)
 	late := time.Date(2026, 11, 28, 7, 0, 30, 0, time.FixedZone("CET", 3600)) // 06:00:30 UTC
 	lateUTC := late.UTC()
@@ -151,6 +154,7 @@ func TestSummarizeSync(t *testing.T) {
 }
 
 func TestSummaryJSONHasEveryFieldAlsoWhenEmpty(t *testing.T) {
+	t.Parallel()
 	// Act
 	data, err := json.Marshal(Summarize(model.NewDataset(), fixedNow))
 
@@ -166,6 +170,7 @@ func TestSummaryJSONHasEveryFieldAlsoWhenEmpty(t *testing.T) {
 }
 
 func TestDecimal(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		units int64
 		want  string
@@ -187,6 +192,7 @@ func TestDecimal(t *testing.T) {
 var summaryKeyAttr = regexp.MustCompile(`data-dh-summary-key="([^"]*)"`)
 
 func TestStatsPageOffersTheDashboardKeyAtTheEnd(t *testing.T) {
+	t.Parallel()
 	for name, ds := range map[string]model.Dataset{"with domains": statsDataset(), "empty": model.NewDataset()} {
 		t.Run(name, func(t *testing.T) {
 			// Act

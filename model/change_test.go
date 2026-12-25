@@ -12,6 +12,7 @@ var (
 )
 
 func TestAppendChangesDoesNothingBeforeTheHistoryStarts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := NewDataset()
 
@@ -25,6 +26,7 @@ func TestAppendChangesDoesNothingBeforeTheHistoryStarts(t *testing.T) {
 }
 
 func TestAppendChangesKeepsTheFirstEntryWhenCapped(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	since := histT0
 	ds := Dataset{HistorySince: &since}
@@ -46,6 +48,7 @@ func TestAppendChangesKeepsTheFirstEntryWhenCapped(t *testing.T) {
 }
 
 func TestFormatHelpers(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	at := time.Date(2027, 3, 1, 1, 0, 0, 0, time.FixedZone("CET", 3600))
 	yes, no := true, false
@@ -64,6 +67,7 @@ func TestFormatHelpers(t *testing.T) {
 }
 
 func TestDomainHistoryMergesChangesAndPricesNewestFirst(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := Dataset{
 		Changes: map[string][]Change{"example-org.test": {
@@ -95,6 +99,7 @@ func TestDomainHistoryMergesChangesAndPricesNewestFirst(t *testing.T) {
 }
 
 func TestRecentChangesLeavesOutOldChangesAndPrices(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := Dataset{
 		Changes: map[string][]Change{

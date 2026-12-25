@@ -9,6 +9,7 @@ import (
 )
 
 func TestHeaderPageLinksToTheAddDomainPageAndKeepsTheMenu(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(HeaderPage())
 
@@ -24,6 +25,7 @@ func TestHeaderPageLinksToTheAddDomainPageAndKeepsTheMenu(t *testing.T) {
 }
 
 func TestFooterPageShowsTheNote(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(FooterPage())
 
@@ -34,6 +36,7 @@ func TestFooterPageShowsTheNote(t *testing.T) {
 }
 
 func TestAddDomainPageFieldNamesMatchTheScript(t *testing.T) {
+	t.Parallel()
 	// Arrange: wie fieldName in showdown-forms
 	clean := regexp.MustCompile(`[^\p{L}\p{N}_-]`)
 	name := func(label string) string {
@@ -51,6 +54,7 @@ func TestAddDomainPageFieldNamesMatchTheScript(t *testing.T) {
 }
 
 func TestAddDomainPageHandsTheScriptItsTexts(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(AddDomainPage())
 

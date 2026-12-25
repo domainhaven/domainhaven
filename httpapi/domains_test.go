@@ -83,6 +83,7 @@ func do(h http.Handler, r request) *httptest.ResponseRecorder {
 }
 
 func TestLookupReturnsTheResultAsJSON(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	stub := &stubDomains{}
 	h, _ := domainsHandler(t, stub)
@@ -101,6 +102,7 @@ func TestLookupReturnsTheResultAsJSON(t *testing.T) {
 }
 
 func TestAddReturnsCreated(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	stub := &stubDomains{}
 	h, _ := domainsHandler(t, stub)
@@ -118,6 +120,7 @@ func TestAddReturnsCreated(t *testing.T) {
 }
 
 func TestDomainRoutesRefuseUnsafeRequests(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		req  request
 		want int
@@ -154,6 +157,7 @@ func TestDomainRoutesRefuseUnsafeRequests(t *testing.T) {
 }
 
 func TestDomainErrorsAreMappedAndInternalDetailsHidden(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		err       error
 		want      int
@@ -186,6 +190,7 @@ func TestDomainErrorsAreMappedAndInternalDetailsHidden(t *testing.T) {
 }
 
 func TestDomainRoutesAreAbsentWithoutService(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := domainsHandler(t, nil)
 

@@ -110,6 +110,7 @@ func ids(ns []Notice) []string {
 }
 
 func TestListShowsEverythingWithVisibilityAll(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := service(VisibilityAll)
 
@@ -153,6 +154,7 @@ func TestListShowsEverythingWithVisibilityAll(t *testing.T) {
 }
 
 func TestListWithVisibilityNeutralHasNothingAboutTheInstance(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := service(VisibilityNeutral)
 
@@ -178,6 +180,7 @@ func TestListWithVisibilityNeutralHasNothingAboutTheInstance(t *testing.T) {
 }
 
 func TestVisibilityForFollowsSignInAndEnv(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		cfg  config.Config
@@ -203,6 +206,7 @@ func TestVisibilityForFollowsSignInAndEnv(t *testing.T) {
 }
 
 func TestDismissHidesUntilTheNextThreshold(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, st := service(VisibilityAll)
 	ctx := context.Background()
@@ -227,6 +231,7 @@ func TestDismissHidesUntilTheNextThreshold(t *testing.T) {
 }
 
 func TestDismissRefusesNoticesTheInstanceDoesNotShow(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, st := service(VisibilityNeutral)
 
@@ -240,6 +245,7 @@ func TestDismissRefusesNoticesTheInstanceDoesNotShow(t *testing.T) {
 }
 
 func TestDismissLimitsTheNumberOfIDs(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := service(VisibilityAll)
 
@@ -253,6 +259,7 @@ func TestDismissLimitsTheNumberOfIDs(t *testing.T) {
 }
 
 func TestDismissForgetsOldIDsThatNoLongerOccur(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, st := service(VisibilityAll)
 	st.st.Dismissed = map[string]time.Time{
@@ -270,6 +277,7 @@ func TestDismissForgetsOldIDsThatNoLongerOccur(t *testing.T) {
 }
 
 func TestErrorsArePassedOn(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("boom")
 	cases := map[string]func(s *Service, st *memState){
 		"load dataset": func(s *Service, _ *memState) { s.Domains = fakeDatasets{err: boom} },
@@ -307,6 +315,7 @@ func TestErrorsArePassedOn(t *testing.T) {
 }
 
 func TestWithoutUpdatesOrDaysThereAreFewerNotices(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := service(VisibilityAll)
 	s.Updates = nil
@@ -328,6 +337,7 @@ func TestWithoutUpdatesOrDaysThereAreFewerNotices(t *testing.T) {
 }
 
 func TestNoUpdateNoticeWithoutANewerRelease(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := service(VisibilityAll)
 	s.Updates = fakeUpdates{}
@@ -359,6 +369,7 @@ func buildNotices(t *testing.T, s *Service) []Notice {
 }
 
 func TestOldBuildWithoutAVersionNumberGetsANotice(t *testing.T) {
+	t.Parallel()
 	day := 24 * time.Hour
 	cases := map[string]struct {
 		build      update.Build
@@ -402,6 +413,7 @@ func TestOldBuildWithoutAVersionNumberGetsANotice(t *testing.T) {
 }
 
 func TestDismissedOldBuildNoticeComesBackAfterAnother30Days(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := service(VisibilityAll)
 	s.Build = edgeBuild(45 * 24 * time.Hour)
@@ -459,6 +471,7 @@ func securityNotices(t *testing.T, s *Service) map[string]Notice {
 }
 
 func TestImageFindingsShowWithoutUpdateCheck(t *testing.T) {
+	t.Parallel()
 	// Arrange: Update-Check aus, das Image bringt seine Funde mit
 	s, _ := service(VisibilityAll)
 	s.Updates = nil
@@ -484,6 +497,7 @@ func TestImageFindingsShowWithoutUpdateCheck(t *testing.T) {
 }
 
 func TestImageFindingsWithoutBuildDate(t *testing.T) {
+	t.Parallel()
 	// Arrange: SBOM ohne Zeitpunkt
 	s, _ := service(VisibilityAll)
 	s.Updates = nil
@@ -500,6 +514,7 @@ func TestImageFindingsWithoutBuildDate(t *testing.T) {
 }
 
 func TestUpdateCheckNoticeWinsOverImageFinding(t *testing.T) {
+	t.Parallel()
 	// Arrange: der Update-Check meldet denselben Fund mit "behoben in"
 	s, _ := service(VisibilityAll)
 	s.Image = imageScan()
@@ -517,6 +532,7 @@ func TestUpdateCheckNoticeWinsOverImageFinding(t *testing.T) {
 }
 
 func TestImageFindingsStayHiddenWithNeutralVisibility(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := service(VisibilityNeutral)
 	s.Updates = nil
@@ -532,6 +548,7 @@ func TestImageFindingsStayHiddenWithNeutralVisibility(t *testing.T) {
 }
 
 func TestImageFindingCanBeDismissed(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := service(VisibilityAll)
 	s.Updates = nil

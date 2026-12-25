@@ -7,6 +7,7 @@ import (
 )
 
 func TestString(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, in, want string
 	}{
@@ -29,6 +30,7 @@ func TestString(t *testing.T) {
 }
 
 func TestStrings(t *testing.T) {
+	t.Parallel()
 	got := Strings([]string{"Accept", "X-Evil\nHeader"})
 	want := []string{"Accept", `X-Evil\nHeader`}
 	if !slices.Equal(got, want) {
@@ -37,6 +39,7 @@ func TestStrings(t *testing.T) {
 }
 
 func TestErr(t *testing.T) {
+	t.Parallel()
 	if got := Err(nil); got != "" {
 		t.Errorf("Err(nil) = %q, want empty", got)
 	}

@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/domainhaven/domainhaven/config"
@@ -48,6 +53,8 @@ func TestSimilarName(t *testing.T) {
 		"DOMAINHAVEN_LISTEN":         "DOMAINHAVEN_LISTEN_ADDR",
 		"DOMAINHAVEN_NTFY_URl":       "DOMAINHAVEN_NTFY_URL",
 		"DOMAINHAVEN_LOG_LEVEL_FILE": "DOMAINHAVEN_LOG_LEVEL",
+		"DOMAINHAVEN_SYNC_INTERVALL": "DOMAINHAVEN_SYNC_INTERVAL",
+		"DOMAINHAVEN_PRICE_WITH_VAT": "DOMAINHAVEN_PRICES_WITH_VAT",
 		"DOMAINHAVEN_AUTH_PASSWORT":  "DOMAINHAVEN_AUTH_PASSWORD",
 		"DOMAINHAVEN_LIST":           "DOMAINHAVEN_LISTEN_ADDR",
 	}
@@ -76,6 +83,8 @@ func TestServeWarnsAboutEveryUnknownVariableAtTheDefaultLevel(t *testing.T) {
 		"DOMAINHAVEN_LISTEN":         "DOMAINHAVEN_LISTEN_ADDR",
 		"DOMAINHAVEN_NTFY_URl":       "DOMAINHAVEN_NTFY_URL",
 		"DOMAINHAVEN_LOG_LEVEL_FILE": "DOMAINHAVEN_LOG_LEVEL",
+		"DOMAINHAVEN_SYNC_INTERVALL": "DOMAINHAVEN_SYNC_INTERVAL",
+		"DOMAINHAVEN_PRICE_WITH_VAT": "DOMAINHAVEN_PRICES_WITH_VAT",
 	}
 	vars := map[string]string{
 		"DOMAINHAVEN_DATA_DIR": t.TempDir(), "DOMAINHAVEN_LOG_LEVEL": "",
@@ -190,13 +199,12 @@ func TestServeReportsAnOldBuildWithoutAVersionNumber(t *testing.T) {
 		wantLog    string // leer: keine Zeile
 		wantNotice bool
 	}{
-		"edge, 45 days":                {buildOf("edge", 45*day), signedIn, "version=edge", true},
-		"edge, 45 days, sign-in off":   {buildOf("edge", 45*day), map[string]string{"DOMAINHAVEN_AUTH": "none"}, "version=edge", false},
-		"edge, 3 days":                 {buildOf("edge", 3*day), signedIn, "", false},
-		"release, 400 days":            {buildOf("0.1.0", 400*day), signedIn, "", false},
-		"local build with a date":      {buildOf("dev", 31*day), signedIn, "version=dev", true},
-		"local build without a date":   {nil, signedIn, "", false},
-		"edge, gets old while it runs": {buildOf("edge", 30*day-300*time.Millisecond), signedIn, "version=edge", true},
+		"edge, 45 days":              {buildOf("edge", 45*day), signedIn, "version=edge", true},
+		"edge, 45 days, sign-in off": {buildOf("edge", 45*day), map[string]string{"DOMAINHAVEN_AUTH": "none"}, "version=edge", false},
+		"edge, 3 days":               {buildOf("edge", 3*day), signedIn, "", false},
+		"release, 400 days":          {buildOf("0.1.0", 400*day), signedIn, "", false},
+		"local build with a date":    {buildOf("dev", 31*day), signedIn, "version=dev", true},
+		"local build without a date": {nil, signedIn, "", false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -206,8 +214,6 @@ func TestServeReportsAnOldBuildWithoutAVersionNumber(t *testing.T) {
 				vars[k] = v
 			}
 			base, stop, stderr := startServeWith(t, vars, newOfflineInternet(t), tc.build, "-no-sync")
-			// Länger als die 300 ms, nach denen der junge Build alt wird
-			time.Sleep(600 * time.Millisecond)
 
 			// Act
 			status, body := call(t, http.MethodGet, base+"/api/notices", "")
@@ -233,4 +239,70 @@ func TestServeReportsAnOldBuildWithoutAVersionNumber(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWarnOldBuildWarnsWhenTheBuildGetsOldWhileRunning(t *testing.T) {
+	cases := map[string]struct {
+		stop     bool // der Server endet, bevor der Build alt ist
+		wantLine bool
+	}{
+		"keeps running": {false, true},
+		"stopped first": {true, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				// Arrange: in einer Stunde ist der Build alt
+				var e env
+				buildOf("edge", update.StaleAfter-time.Hour)(&e)
+				out := &lockedBuffer{}
+				log := slog.New(slog.NewTextHandler(out, nil))
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				var wg sync.WaitGroup
+				warnOldBuild(ctx, &wg, log, e.build, time.Now)
+				synctest.Wait()
+				if out.String() != "" {
+					t.Fatalf("warned before the build was old: %s", out.String())
+				}
+
+				// Act
+				if tc.stop {
+					cancel()
+				}
+				// Virtuelle Zeit von synctest, kein echtes Warten
+				time.Sleep(time.Hour)
+				synctest.Wait()
+
+				// Assert
+				if got := strings.Contains(out.String(), "it does not check for updates"); got != tc.wantLine {
+					t.Errorf("warned = %v, want %v: %s", got, tc.wantLine, out.String())
+				}
+				if tc.wantLine && !strings.Contains(out.String(), "age_days=30") {
+					t.Errorf("line lacks age_days=30: %s", out.String())
+				}
+				cancel()
+				wg.Wait()
+			})
+		})
+	}
+}
+
+// lockedBuffer ist ein Log im Speicher, in das der Timer schreibt, während
+// der Test es liest.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }

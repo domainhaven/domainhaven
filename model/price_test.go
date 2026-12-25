@@ -6,6 +6,7 @@ import (
 )
 
 func TestNormalizeAmountGivesOneFormPerValue(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{"12": "12.00", "12.5": "12.50", "12.500": "12.50", "012.34": "12.34", "0.1": "0.10", "9.9900": "9.99", "1.2345": "1.2345", " 7.10 ": "7.10"} //nolint:gocritic // Leerzeichen um " 7.10 " sind Absicht: Eingaben werden getrimmt
 	for in, want := range cases {
 		// Act
@@ -19,6 +20,7 @@ func TestNormalizeAmountGivesOneFormPerValue(t *testing.T) {
 }
 
 func TestNormalizeAmountRejectsWhatIsNotAPlainAmount(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"", "-5", "1,50", "abc", ".5", "1e3", "1.23456", "NaN", "1234567890"} {
 		// Act
 		_, ok := NormalizeAmount(in)
@@ -31,6 +33,7 @@ func TestNormalizeAmountRejectsWhatIsNotAPlainAmount(t *testing.T) {
 }
 
 func TestAmountUnitsSumWithoutFloatRounding(t *testing.T) {
+	t.Parallel()
 	// Arrange: 0.1 + 0.2 ist mit float64 nicht 0.3
 	a, _ := AmountUnits("0.1")
 	b, _ := AmountUnits("0.20")
@@ -45,6 +48,7 @@ func TestAmountUnitsSumWithoutFloatRounding(t *testing.T) {
 }
 
 func TestCurrentPricesPrefersTheManualCostAndDropsInvalidOnes(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	d := Domain{
 		Cost: &Cost{Renewal: "9.9", Currency: "EUR"},
@@ -66,6 +70,7 @@ func TestCurrentPricesPrefersTheManualCostAndDropsInvalidOnes(t *testing.T) {
 }
 
 func TestSummarizePricesFindsFirstAddedAndLastRenewal(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	history := []PriceSnapshot{
 		{Event: PriceAdded, Kind: PriceTransfer, Amount: "1.00"},

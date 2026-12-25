@@ -10,6 +10,7 @@ import (
 )
 
 func TestEmbeddedUIContainsRequiredFiles(t *testing.T) {
+	t.Parallel()
 	files := []string{
 		"index.html", "header.md", "footer.md", "menu.json",
 		"404.md", "pages/add-domain.md",
@@ -34,6 +35,7 @@ func TestEmbeddedUIContainsRequiredFiles(t *testing.T) {
 }
 
 func TestWithHeaderNoteAddsTheNoteInsideTheHeader(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	note := `<span class="dh-header-note">note</span>`
 
@@ -58,6 +60,7 @@ func TestWithHeaderNoteAddsTheNoteInsideTheHeader(t *testing.T) {
 }
 
 func TestWithHeaderNoteServesOtherFilesUnchanged(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ui, err := WithHeaderNote(FS(), "<span>note</span>")
 	if err != nil {
@@ -75,6 +78,7 @@ func TestWithHeaderNoteServesOtherFilesUnchanged(t *testing.T) {
 }
 
 func TestWithHeaderNoteFileIsARegularSeekableFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ui, err := WithHeaderNote(FS(), "<span>note</span>")
 	if err != nil {
@@ -99,6 +103,7 @@ func TestWithHeaderNoteFileIsARegularSeekableFile(t *testing.T) {
 }
 
 func TestWithFooterAddsFreshLinesOnEveryOpen(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	line := "<p>one</p>"
 	ui, err := WithFooter(FS(), func() string { return line })
@@ -124,6 +129,7 @@ func TestWithFooterAddsFreshLinesOnEveryOpen(t *testing.T) {
 }
 
 func TestWithFooterAndHeaderNoteStack(t *testing.T) {
+	t.Parallel()
 	ui, err := WithHeaderNote(FS(), "<span>note</span>")
 	if err == nil {
 		ui, err = WithFooter(ui, func() string { return "<p>build</p>" })
@@ -139,6 +145,7 @@ func TestWithFooterAndHeaderNoteStack(t *testing.T) {
 }
 
 func TestNotFoundPageLinksToTheOverviewAndTheDomainList(t *testing.T) {
+	t.Parallel()
 	page, err := fs.ReadFile(FS(), "404.md")
 	if err != nil {
 		t.Fatal(err)

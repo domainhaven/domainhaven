@@ -75,6 +75,7 @@ const exampleURL = "https://rdap.registry.test/com/v1/domain/example-com.test"
 // .org, .kg, .xx und .de bleiben echte Endungen: Die Fixture ordnet ihnen
 // je einen eigenen Fall des Bootstraps zu (HTTPS-Vorzug, kein Server).
 func TestBootstrapUsesHTTPSServersAndTheLongestMatch(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	b, err := ParseBootstrap(fixture(t, "dns.json"))
 	if err != nil {
@@ -107,6 +108,7 @@ func TestBootstrapUsesHTTPSServersAndTheLongestMatch(t *testing.T) {
 }
 
 func TestParseBootstrapRejectsAFileWithoutServices(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := ParseBootstrap([]byte(`{"services": [[["kg"], ["http://rdap.only-http.test/"]]]}`))
 
@@ -117,6 +119,7 @@ func TestParseBootstrapRejectsAFileWithoutServices(t *testing.T) {
 }
 
 func TestDomainReadsDatesStatusRegistrarAndNameservers(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c, _ := newClient(t, map[string]*http.Response{exampleURL: ok(fixture(t, "domain-example-com.test.json"))})
 
@@ -148,6 +151,7 @@ func TestDomainReadsDatesStatusRegistrarAndNameservers(t *testing.T) {
 }
 
 func TestDomainReportsNotFoundAndMissingServer(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c, servers := newClient(t, nil)
 
@@ -168,6 +172,7 @@ func TestDomainReportsNotFoundAndMissingServer(t *testing.T) {
 }
 
 func TestDomainNeverPutsAnUnvalidatedNameIntoAURL(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c, servers := newClient(t, nil)
 
@@ -188,6 +193,7 @@ func TestDomainNeverPutsAnUnvalidatedNameIntoAURL(t *testing.T) {
 }
 
 func TestDomainRejectsAnAnswerForAnotherDomain(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c, _ := newClient(t, map[string]*http.Response{
 		"https://rdap.registry.test/com/v1/domain/other.com": ok(fixture(t, "domain-example-com.test.json")),
@@ -203,6 +209,7 @@ func TestDomainRejectsAnAnswerForAnotherDomain(t *testing.T) {
 }
 
 func TestDomainDoesNotFollowRedirectsToOtherHosts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	redirect := &http.Response{StatusCode: http.StatusFound, Body: io.NopCloser(strings.NewReader("")),
 		Header: http.Header{"Location": {"https://evil.test/domain/example-com.test"}}}
@@ -223,6 +230,7 @@ func TestDomainDoesNotFollowRedirectsToOtherHosts(t *testing.T) {
 }
 
 func TestDomainAnswersARepeatedQueryFromMemory(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c, servers := newClient(t, map[string]*http.Response{exampleURL: ok(fixture(t, "domain-example-com.test.json"))})
 	if _, err := c.Domain(context.Background(), "example-com.test"); err != nil {
@@ -239,6 +247,7 @@ func TestDomainAnswersARepeatedQueryFromMemory(t *testing.T) {
 }
 
 func TestParseIgnoresOtherObjectsAndBrokenDates(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, wrongClass := Parse([]byte(`{"objectClassName": "entity"}`), "example-com.test")
 	r, err := Parse([]byte(`{"objectClassName": "domain", "events": [{"eventAction": "expiration", "eventDate": "soon"}]}`), "example-com.test")
@@ -253,6 +262,7 @@ func TestParseIgnoresOtherObjectsAndBrokenDates(t *testing.T) {
 }
 
 func TestDomainLogsServerStatusDurationAndCacheHitsAtDebug(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	servers := &fakeServers{responses: map[string]*http.Response{
 		BootstrapURL: ok(fixture(t, "dns.json")),
@@ -285,6 +295,7 @@ func TestDomainLogsServerStatusDurationAndCacheHitsAtDebug(t *testing.T) {
 }
 
 func TestDomainPausesAServerAfterTooManyRequests(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	servers := &fakeServers{responses: map[string]*http.Response{
 		BootstrapURL: ok(fixture(t, "dns.json")),
@@ -313,6 +324,7 @@ func TestDomainPausesAServerAfterTooManyRequests(t *testing.T) {
 }
 
 func TestRetryAfterReadsSecondsAndDatesWithinLimits(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	cases := map[string]time.Duration{
 		"30": 30 * time.Second,

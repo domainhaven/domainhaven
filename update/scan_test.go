@@ -25,6 +25,7 @@ const trivySARIF = `{
 }`
 
 func TestParseSARIF(t *testing.T) {
+	t.Parallel()
 	// Act
 	got, err := ParseSARIF([]byte(trivySARIF))
 
@@ -43,6 +44,7 @@ func TestParseSARIF(t *testing.T) {
 }
 
 func TestParseSARIFWithoutResults(t *testing.T) {
+	t.Parallel()
 	got, err := ParseSARIF([]byte(`{"version": "2.1.0", "runs": [{"results": []}]}`))
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("ParseSARIF = %v, %v; want an empty list", got, err)
@@ -53,6 +55,7 @@ func TestParseSARIFWithoutResults(t *testing.T) {
 }
 
 func TestReadImageScan(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ScanFile), []byte(trivySARIF), 0o600); err != nil {
@@ -73,6 +76,7 @@ func TestReadImageScan(t *testing.T) {
 }
 
 func TestReadImageScanWithoutFiles(t *testing.T) {
+	t.Parallel()
 	for name, dir := range map[string]string{"no directory": "", "empty directory": t.TempDir(), "missing directory": filepath.Join(t.TempDir(), "none")} {
 		scan, err := ReadImageScan(dir)
 		if err != nil || len(scan.Findings) != 0 || !scan.Built.IsZero() {
@@ -82,6 +86,7 @@ func TestReadImageScanWithoutFiles(t *testing.T) {
 }
 
 func TestReadImageScanWithoutDate(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ScanFile), []byte(trivySARIF), 0o600); err != nil {
 		t.Fatal(err)
@@ -98,6 +103,7 @@ func TestReadImageScanWithoutDate(t *testing.T) {
 }
 
 func TestReadImageScanErrors(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, ScanFile)
 	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
@@ -124,6 +130,7 @@ func TestReadImageScanErrors(t *testing.T) {
 }
 
 func TestParseFindingsBlock(t *testing.T) {
+	t.Parallel()
 	body := "## Highlights\n\nText\n\n" + FindingsMarker + "\nCVE-2026-0001   stdlib\n\n  CVE-2026-0002 busybox \n-->\nmore"
 	keys, ok := ParseFindingsBlock(body)
 	if !ok || !slices.Equal(keys, []string{"CVE-2026-0001 stdlib", "CVE-2026-0002 busybox"}) {

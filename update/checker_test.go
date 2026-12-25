@@ -117,6 +117,7 @@ func release(tag string) string {
 }
 
 func TestCheckFindsNewerRelease(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	gh := &fakeGitHub{body: release("v0.2.0")}
 	c, _, _ := newChecker(t, gh, "0.1.0", "")
@@ -138,6 +139,7 @@ func TestCheckFindsNewerRelease(t *testing.T) {
 }
 
 func TestCheckShowsNothingWhenUpToDateOrOlder(t *testing.T) {
+	t.Parallel()
 	for _, tag := range []string{"v0.2.0", "v0.1.9", "v0.2.0-rc.1"} {
 		t.Run(tag, func(t *testing.T) {
 			// Arrange
@@ -156,6 +158,7 @@ func TestCheckShowsNothingWhenUpToDateOrOlder(t *testing.T) {
 }
 
 func TestCheckOnPreReleaseBuildOffersFinalRelease(t *testing.T) {
+	t.Parallel()
 	gh := &fakeGitHub{body: release("v0.2.0")}
 	c, _, _ := newChecker(t, gh, "0.2.0-rc.1", "")
 
@@ -167,6 +170,7 @@ func TestCheckOnPreReleaseBuildOffersFinalRelease(t *testing.T) {
 }
 
 func TestCheckWithoutReleaseIsQuiet(t *testing.T) {
+	t.Parallel()
 	// Arrange: GitHub antwortet 404, solange es kein Release gibt
 	gh := &fakeGitHub{status: http.StatusNotFound, body: `{"message": "Not Found"}`}
 	c, _, logs := newChecker(t, gh, "0.1.0", "")
@@ -184,6 +188,7 @@ func TestCheckWithoutReleaseIsQuiet(t *testing.T) {
 }
 
 func TestCheckIgnoresUnexpectedReleases(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"draft":       `{"tag_name": "v9.0.0", "draft": true}`,
 		"pre-release": `{"tag_name": "v9.0.0-rc.1", "prerelease": true}`,
@@ -204,6 +209,7 @@ func TestCheckIgnoresUnexpectedReleases(t *testing.T) {
 }
 
 func TestCheckFailureKeepsLastResultAndWarnsOnce(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	gh := &fakeGitHub{body: release("v0.2.0")}
 	c, clk, logs := newChecker(t, gh, "0.1.0", "")
@@ -231,6 +237,7 @@ func TestCheckFailureKeepsLastResultAndWarnsOnce(t *testing.T) {
 }
 
 func TestCheckUsesETag(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	gh := &fakeGitHub{body: release("v0.2.0"), etag: `"abc"`}
 	c, _, _ := newChecker(t, gh, "0.1.0", "")
@@ -249,6 +256,7 @@ func TestCheckUsesETag(t *testing.T) {
 }
 
 func TestCachePersistsAcrossRestarts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	path := filepath.Join(t.TempDir(), "cache", "update-check.json")
 	gh := &fakeGitHub{body: release("v0.2.0")}
@@ -274,6 +282,7 @@ func TestCachePersistsAcrossRestarts(t *testing.T) {
 }
 
 func TestNextCheckAfterFailureWaitsForRetryInterval(t *testing.T) {
+	t.Parallel()
 	gh := &fakeGitHub{status: http.StatusBadGateway}
 	c, _, _ := newChecker(t, gh, "0.1.0", "")
 	if wait := c.nextIn(); wait > 0 {
@@ -288,6 +297,7 @@ func TestNextCheckAfterFailureWaitsForRetryInterval(t *testing.T) {
 }
 
 func TestBrokenCacheStartsAfresh(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	path := filepath.Join(t.TempDir(), "update-check.json")
 	if err := os.WriteFile(path, []byte(`{"latest": "<script>", "checked_at": "2026-12-04T09:00:00Z"}`), 0o600); err != nil {
@@ -313,6 +323,7 @@ func TestBrokenCacheStartsAfresh(t *testing.T) {
 }
 
 func TestOnNewOncePerVersion(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	path := filepath.Join(t.TempDir(), "update-check.json")
 	gh := &fakeGitHub{body: release("v0.2.0")}
@@ -346,6 +357,7 @@ func TestOnNewOncePerVersion(t *testing.T) {
 }
 
 func TestRunChecksAndStopsWithContext(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	gh := &fakeGitHub{body: release("v0.2.0")}
 	c, _, _ := newChecker(t, gh, "0.1.0", "")
@@ -379,6 +391,7 @@ func TestRunChecksAndStopsWithContext(t *testing.T) {
 }
 
 func TestAvailableOnNilChecker(t *testing.T) {
+	t.Parallel()
 	var c *Checker
 	if _, ok := c.Available(); ok {
 		t.Fatal("nil checker offered an update")
@@ -392,6 +405,7 @@ func (f *fakeGitHub) request(i int) *http.Request {
 }
 
 func TestNoUpdateNoticeWithoutVersionCheck(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	gh := &fakeGitHub{status: http.StatusOK, body: `{"tag_name": "v0.2.0", "draft": false, "prerelease": false}`}
 	c, _, _ := newChecker(t, gh, "0.1.0", "")
@@ -412,6 +426,7 @@ func TestNoUpdateNoticeWithoutVersionCheck(t *testing.T) {
 }
 
 func TestURLs(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c := &Checker{Current: Version{Minor: 1}}
 
