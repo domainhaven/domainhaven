@@ -942,8 +942,8 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   month, and `// next to expire` lists the next five domains with a link to
   their detail pages. Archived domains are left out. Below the dashboard
   follow the sync state of each registrar, then `// needs attention` with every
-  domain that is expired, due within 30 days, unlocked or has no known expiry
-  date, each with a hint what to do at the registrar. Domains without a
+  domain that is expired, due within 30 days, being transferred, unlocked or has
+  no known expiry date, each with a hint what to do at the registrar. Domains without a
   finding are collapsed under `// all good`. Last, `// recent changes`
   lists what changed in the last 30 days (see
   [Change history](#change-history)).
@@ -1023,13 +1023,14 @@ browser; without JavaScript the pages show the full table.
 ### Domain details
 
 Every domain name in the overview, the domain tables, the stats and the
-account pages links to the domain's own page. It shows, each with the
-source of the value in a *From* column (*registrar API*, *RDAP* or *entered
-by hand*):
+account pages links to the domain's own page. Under the name, a summary shows
+the expiry date with days left, the transfer lock, auto-renew, the account
+and, when the domain needs a look, the next step. Below it, each section names
+its source once; a value from another source is marked *rdap* or *by hand*.
+What is not known is listed in one quiet line instead of as empty rows.
 
-- **Registration:** account, expiry date with days left, registration date,
-  last change, last fetch and last RDAP check, transfer lock and
-  auto-renew.
+- **Registration:** registration date, last change, last fetch and last RDAP
+  check.
 - **Status codes**, each with a short explanation, for example
   `clientTransferProhibited`: "The registrar blocks transfers to another
   registrar (transfer lock)."
@@ -1378,7 +1379,7 @@ page; archived domains are left out.
 | `expired` | Domains past their expiry date |
 | `no_expiry` | Domains without a known expiry date |
 | `unlocked` | Domains with the transfer lock off |
-| `needs_attention` | Domains under `// needs attention` on the overview: expired, due within 30 days, unlocked or without expiry date |
+| `needs_attention` | Domains under `// needs attention` on the overview: expired, due within 30 days, being transferred, unlocked or without expiry date |
 | `next_expiry` | `domain` (in Unicode), `expires` and `days_left` of the next domain to expire; `null` if there is none |
 | `sync.state` | `ok`, `failed` (at least one account failed at its last sync) or `none` (no registrar account, for example only domains entered by hand) |
 | `sync.last_attempt` | Time of the last sync; `null` before the first one |

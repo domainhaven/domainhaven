@@ -337,15 +337,19 @@ name in the overview, the domain tables, the account pages, the stats and on
 the manual page links to its detail page. If a name occurs in more than one
 record (for example in two accounts), its page shows each record.
 
-The page shows the registrar account, expiry with days left, registration,
+The page starts with a summary per record: expiry with days left, lock,
+auto-renew and account, plus, for a domain that needs a look, the next step
+(the same classification and hint as on the overview, `classify` and
+`attention` in `render/overview.go`). Below follow registration,
 last change, last fetch and the last RDAP check, the status codes with a
-short explanation each (RFC 5731 and RFC 8056 names; EPP and RDAP spelling
-are matched), lock, auto-renew, name servers, the current prices, the price
-when the domain was added and at the last renewal, the change history with
-the price history in one timeline (newest first, see
-[Change history](#change-history)) and, for manual domains, the notes. A *From* column names the
-source of each value: *registrar API*, *RDAP* or *entered by hand*, taken
-from the record's source and its `filled_from` map.
+short explanation each (RFC 5731 and RFC 8056 names and the registrars' own
+states; EPP and RDAP spelling are matched), name servers, the current prices,
+the price when the domain was added and at the last renewal, the change
+history with the price history in one timeline (newest first, see
+[Change history](#change-history)) and, for manual domains, the notes. Each
+section names its source once (the record's source and its `filled_from`
+map); only values from another source are marked *rdap* or *by hand*. Empty
+rows and sections are left out and listed in one line.
 
 **Contacts and name servers** come from the same RDAP answer that the
 fill and the manual lookups use (package `rdap`, `contacts.go`): the
@@ -915,7 +919,7 @@ numbers match the UI:
 | Field | Source |
 |-------|--------|
 | `domains`, `expiring_soon`, `expired`, `no_expiry`, `unlocked` | Active domains; `expiring_soon` is `0 ≤ days_left ≤ SoonDays` (30) |
-| `needs_attention` | Domains with a finding under `// needs attention` (expired, due soon, unlocked, unknown expiry); failed accounts are counted under `sync` |
+| `needs_attention` | Domains with a finding under `// needs attention` (expired, due soon, transfer in progress, unlocked, unknown expiry); failed accounts are counted under `sync` |
 | `next_expiry` | The domain that expires next and is not expired, earliest first, then by name; `domain` in Unicode, `expires`, `days_left`; `null` if there is none |
 | `sync` | From `accounts` in `domains.json`: `state` (`ok`, `failed`, `none` without accounts), `last_attempt` (the latest attempt of any account, `null` without accounts), `accounts`, `failed`, and `failed_accounts` with `id`, `name` and `last_success`, sorted by name. The error text stays on the account page: a dashboard may be seen by more people than the UI |
 | `renewal_cost`, `renewal_cost_known` | Current renewal prices summed per currency in 1/10,000 like the stats page, written as decimal strings without rounding (`"123.40"`), and the number of domains with a price |
@@ -1362,7 +1366,7 @@ The pages:
 
 | Page | URL in the UI | Content |
 |------|---------------|---------|
-| `overview.md` | home page (`.`) | One-sentence summary, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline, `// next to expire` with the next five domains; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), sync state per registrar, `// needs attention` (expired, due soon, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed, `// recent changes` (up to eight changes of the last 30 days, left out when there are none) |
+| `overview.md` | home page (`.`) | One-sentence summary, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline, `// next to expire` with the next five domains; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), sync state per registrar, `// needs attention` (expired, due soon, transfer in progress, unlocked, no expiry date, failed syncs) with a hint what to do, `// all good` collapsed, `// recent changes` (up to eight changes of the last 30 days, left out when there are none) |
 | `domains.md` | `?page=domains` | Table of all domains |
 | `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last. Below the list, `// calendar` with the subscription link (filled in by `keys.js`) |
 | `manual.md` | `?page=manual` | Every manual domain with its input, its RDAP data and the source of its expiry date |

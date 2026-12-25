@@ -23,18 +23,21 @@ const (
 // writeHistory schreibt die Zeitleiste einer Domain, neueste zuerst.
 func writeHistory(b *bytes.Buffer, ds model.Dataset, name string) {
 	t := msg.History
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.Section)
 	entries := ds.DomainHistory(name)
-	if ds.HistorySince == nil {
-		fmt.Fprintf(b, "<p class=\"dh-note\">%s</p>\n\n", t.NotStarted)
-	} else {
-		fmt.Fprintf(b, "<p class=\"dh-note\">"+t.Since+"</p>\n\n", mono(date(ds.HistorySince)))
-	}
+	// Ohne Eintrag genügt eine gedämpfte Zeile ohne Überschrift
 	if len(entries) == 0 {
-		if ds.HistorySince != nil {
-			fmt.Fprintf(b, "<p class=\"dh-empty\">%s</p>\n\n", t.None)
+		if ds.HistorySince == nil {
+			fmt.Fprintf(b, "<p class=\"dh-empty dh-prose dh-missing\">%s</p>\n\n", t.NotStarted)
+		} else {
+			fmt.Fprintf(b, "<p class=\"dh-empty dh-prose dh-missing\">"+t.NoneSince+"</p>\n\n", mono(date(ds.HistorySince)))
 		}
 		return
+	}
+	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.Section)
+	if ds.HistorySince == nil {
+		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.NotStarted)
+	} else {
+		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">"+t.Since+"</p>\n\n", mono(date(ds.HistorySince)))
 	}
 	b.WriteString("<ul class=\"dh-rows dh-rows-plain dh-history\">\n")
 	for _, e := range entries {

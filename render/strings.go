@@ -81,6 +81,8 @@ type messages struct {
 	TagUnlocked    string
 	TagUnknown     string
 	TagSyncFailed  string
+	TagTransfer    string
+	HintTransfer   string // %s: Registrar
 	HintExpired    string // %s: Datum, %s: Registrar
 	HintSoonOff    string // %s: Registrar
 	HintSoonOn     string
@@ -286,6 +288,8 @@ var enGB = messages{
 	TagUnlocked:    "unlocked",
 	TagUnknown:     "no expiry date",
 	TagSyncFailed:  "sync failed",
+	TagTransfer:    "transfer in progress",
+	HintTransfer:   "A transfer of this domain is in progress. If you did not start it, stop it at %s.",
 	HintExpired:    "Expired on %s. Renew it at %s if you still need it.",
 	HintSoonOff:    "Auto-renew is off. Turn it on at %s or renew by hand.",
 	HintSoonOn:     "Auto-renew is on. Check that the payment method at the registrar is valid.",
@@ -511,7 +515,7 @@ var enGB = messages{
 		Section:       "// history",
 		Since:         "What changed at each sync, newest first, with the value before and after. DomainHaven keeps track of changes since %s.",
 		NotStarted:    "DomainHaven starts keeping track of changes at the next sync.",
-		None:          "No changes since then.",
+		NoneSince:     "No changes since %s.",
 		SectionRecent: "// recent changes",
 		RecentLead:    "Changes from the last %d days, newest first. Each domain page shows its full history.",
 		Unknown:       "–",
@@ -545,22 +549,28 @@ var enGB = messages{
 		SectionPrices:       "// prices",
 		SectionContacts:     "// contacts (RDAP)",
 		SectionTools:        "// check with external tools",
-		ColItem:             "Item", ColValue: "Value", ColFrom: "From",
+		ColItem:             "Item", ColValue: "Value",
 		ColCode: "Code", ColMeaning: "Meaning", ColNameserver: "Name server",
 		ColRole: "Role", ColContact: "Contact",
-		RowRegistrarRDAP: "Registrar (RDAP)",
-		RowLastChanged:   "Last changed",
-		RowFetched:       "Last fetched",
-		RowEntered:       "Entered",
-		RowRDAPChecked:   "RDAP checked",
-		FromRegistrar:    "registrar API",
-		FromRDAP:         "RDAP",
-		FromManual:       "entered by hand",
-		NoNotes:          "No notes.",
-		NoStatus:         "No status codes known.",
-		StatusUnknown:    "No explanation for this code yet.",
-		NoNameservers:    "No name servers known. The registrar APIs DomainHaven uses don't return them, and RDAP has none for this domain yet.",
-		PriceKinds:       map[string]string{"renewal": "Renewal price", "registration": "Registration price", "transfer": "Transfer price"},
+		RowRegistrarRDAP:  "Registrar (RDAP)",
+		RowLastChanged:    "Last changed",
+		RowFetched:        "Last fetched",
+		RowEntered:        "Entered",
+		RowRDAPChecked:    "RDAP checked",
+		NextStep:          "Next step:",
+		RowTransfer:       "Transfer",
+		FromRegistrar:     "the registrar API",
+		FromRDAP:          "RDAP",
+		FromManual:        "the entry by hand",
+		MarkManual:        "by hand",
+		SourceNote:        "From %s.",
+		SourceNoteMarked:  "From %s unless marked.",
+		Missing:           "No data for: %s.",
+		MissingRegistered: "registration date", MissingChanged: "last change",
+		MissingLock: "lock", MissingAutoRenew: "auto-renew", MissingStatus: "status codes",
+		MissingNotes: "notes", MissingNameservers: "name servers", MissingPrices: "prices",
+		StatusUnknown: "No explanation for this code yet.",
+		PriceKinds:    map[string]string{"renewal": "Renewal price", "registration": "Registration price", "transfer": "Transfer price"},
 		Roles: map[string]string{
 			"registrant": "Registrant", "administrative": "Admin", "technical": "Tech",
 		},
@@ -620,6 +630,11 @@ var enGB = messages{
 			"pendingrenew":             "A renewal is in progress.",
 			"pendingrestore":           "A restore from the redemption period is in progress.",
 			"pendingtransfer":          "A transfer to another registrar is in progress.",
+			"transferpending":          "A transfer of the domain is waiting to be completed.",
+			"transferoutinprogress":    "A transfer to another registrar is in progress.",
+			"outgoingtransfer":         "A transfer to another registrar is in progress.",
+			"expired":                  "The expiry date has passed. Renew the domain at the registrar if you still need it.",
+			"suspended":                "The registrar has suspended the domain; it may not resolve until the cause is settled.",
 			"pendingupdate":            "A change to the domain's data is in progress.",
 			"redemptionperiod":         "The domain has expired and is being deleted; it can still be restored, usually for a fee.",
 			"renewperiod":              "The domain was renewed recently.",
@@ -782,14 +797,20 @@ type detailUI struct {
 	SectionNotes, SectionNameservers       string
 	SectionPrices                          string
 	SectionContacts, SectionTools          string
-	ColItem, ColValue, ColFrom             string
+	ColItem, ColValue                      string
 	ColCode, ColMeaning, ColNameserver     string
 	ColRole, ColContact                    string
 	RowRegistrarRDAP, RowLastChanged       string
 	RowFetched, RowEntered, RowRDAPChecked string
 	FromRegistrar, FromRDAP, FromManual    string
-	NoNotes, NoStatus, StatusUnknown       string
-	NoNameservers                          string
+	MarkManual, NextStep, RowTransfer      string
+	SourceNote, SourceNoteMarked           string // %s: Quelle
+	Missing                                string // %s: Liste
+	MissingRegistered, MissingChanged      string
+	MissingLock, MissingAutoRenew          string
+	MissingStatus, MissingNotes            string
+	MissingNameservers, MissingPrices      string
+	StatusUnknown                          string
 	PriceKinds                             map[string]string
 	Roles, ContactFields                   map[string]string
 	NotPublished, Redacted                 string
@@ -817,7 +838,7 @@ type historyUI struct {
 	Section       string
 	Since         string // %s: Beginn des Verlaufs
 	NotStarted    string
-	None          string
+	NoneSince     string // %s: Beginn des Verlaufs
 	SectionRecent string
 	RecentLead    string // %d: Tage
 	Unknown       string // Wert, der vorher oder nachher fehlt
