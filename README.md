@@ -809,6 +809,11 @@ use the `_FILE` variants with container secrets.
 | `password` | yes | INWX password |
 | `totp_secret` | no | Base32 seed of the two-factor authentication, only for accounts that use it |
 
+If the account page shows `Error_2faSetupRequired`, INWX wants two-factor
+authentication for the user before it answers: set it up at INWX and add its
+seed as `totp_secret`. [docs/registrars/inwx.md](docs/registrars/inwx.md#troubleshooting)
+explains this and the other INWX errors.
+
 A separate INWX API user for DomainHaven is a good idea. To try it against the INWX test system (OTE) with an OTE account, add
 `"endpoint": "ote"` to the account, or set
 `DOMAINHAVEN_INWX_<NAME>_ENDPOINT=ote` for a detected one. Accounts from

@@ -42,8 +42,10 @@ type fakeDomRobot struct {
 	pricesFile string
 	// pricesVAT ist der Parameter vat der letzten Anfrage von domain.getPrices
 	pricesVAT any
-	status    int
-	totp      string
+	// listFile ersetzt die Antwort auf domain.list, etwa durch einen Fehler
+	listFile string
+	status   int
+	totp     string
 
 	mu       sync.Mutex
 	methods  []string
@@ -122,6 +124,10 @@ func (f *fakeDomRobot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		locked := f.loginFile == "account.login.tfa.json" && !f.unlocked
 		f.mu.Unlock()
+		if f.listFile != "" {
+			f.serveFile(w, f.listFile)
+			return
+		}
 		if !f.hasSession(r) || locked {
 			f.serveFile(w, "session.invalid.json")
 			return
@@ -725,5 +731,51 @@ func TestResponseWithinTheLimitIsRead(t *testing.T) {
 	// Assert
 	if err != nil || len(domains) != 4 {
 		t.Fatalf("domains = %d, err = %v", len(domains), err)
+	}
+}
+
+func TestTwoFactorSetupRequiredNamesTheTOTPSecret(t *testing.T) {
+	t.Parallel()
+	// Arrange: Benutzer und Passwort stimmen, INWX verlangt aber eine
+	// Zwei-Faktor-Anmeldung, die noch nicht eingerichtet ist
+	fake := newFake(t)
+	fake.listFile = "2fa.setup.required.json"
+	h := newHarness(t, fake, Options{})
+
+	// Act
+	_, err := h.reader.ListDomains(context.Background())
+
+	// Assert
+	if !errors.Is(err, ErrTwoFactorSetupRequired) {
+		t.Fatalf("err = %v, want ErrTwoFactorSetupRequired", err)
+	}
+	for _, want := range []string{"Error_2faSetupRequired", "TOTP_SECRET", "docs/registrars/inwx.md"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err lacks %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "check the user and password") {
+		t.Errorf("err points at user and password: %v", err)
+	}
+}
+
+func TestRejectedTANSaysTheTOTPSecretNoLongerMatches(t *testing.T) {
+	t.Parallel()
+	// Arrange: INWX kennt ein anderes Secret als das konfigurierte
+	fake := newFake(t)
+	fake.loginFile = "account.login.tfa.json"
+	fake.totp = "JBSWY3DPEHPK3PXP"
+	h := newHarness(t, fake, Options{TOTPSecret: secret.NewValue(testTOTPSecret)})
+
+	// Act
+	_, err := h.reader.ListDomains(context.Background())
+
+	// Assert
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Method != "account.unlock" || !strings.Contains(err.Error(), "no longer matches the one registered at INWX") {
+		t.Fatalf("err = %v", err)
+	}
+	if errors.Is(err, ErrTwoFactorSetupRequired) {
+		t.Errorf("rejected TAN reported as missing setup: %v", err)
 	}
 }

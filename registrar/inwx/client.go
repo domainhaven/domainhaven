@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
+	"strings"
 	"time"
 
 	"github.com/domainhaven/domainhaven/secret"
@@ -27,6 +28,11 @@ const maxResponseBytes = 8 << 20
 // maxListBytes begrenzt alle Seiten von domain.list zusammen, damit nicht
 // erst viele volle Seiten den Speicher füllen.
 const maxListBytes = 8 << 20
+
+// ErrTwoFactorSetupRequired meldet einen INWX-Benutzer, für den INWX eine
+// Zwei-Faktor-Anmeldung verlangt, die noch nicht eingerichtet ist (reason
+// Error_2faSetupRequired). Benutzer und Passwort stimmen dann.
+var ErrTwoFactorSetupRequired = errors.New("inwx: two-factor authentication is required for this user but not set up")
 
 // errTooLarge meldet eine Antwort über der Grenze.
 var errTooLarge = errors.New("response too large")
@@ -68,6 +74,19 @@ type APIError struct {
 	Hint   string
 }
 
+// Unwrap liefert ErrTwoFactorSetupRequired, wenn INWX die Einrichtung der
+// Zwei-Faktor-Anmeldung verlangt.
+func (e *APIError) Unwrap() error {
+	if twoFactorSetupRequired(e.Reason) {
+		return ErrTwoFactorSetupRequired
+	}
+	return nil
+}
+
+func twoFactorSetupRequired(reason string) bool {
+	return strings.Contains(strings.ToLower(reason), "2fasetuprequired")
+}
+
 func (e *APIError) Error() string {
 	s := fmt.Sprintf("inwx %s: code %d: %s", e.Method, e.Code, e.Msg)
 	if e.Reason != "" {
@@ -81,12 +100,14 @@ func (e *APIError) Error() string {
 
 // hint erklärt einen Code anhand der Einstellungen des Kontos. Die Codes
 // stehen in Kapitel 4 der INWX-API-Dokumentation.
-func hint(method string, code int, url string) string {
+func hint(method string, code int, reason, url string) string {
 	switch {
+	case twoFactorSetupRequired(reason):
+		return "two-factor authentication is required for this INWX user but not set up: set it up at INWX and add its TOTP secret as the account's totp_secret, for example DOMAINHAVEN_INWX_MAIN_TOTP_SECRET (see docs/registrars/inwx.md, Troubleshooting); user and password are fine"
 	case code == 1200:
 		return "check the account's password secret"
 	case code == 2200 && method == "account.unlock":
-		return "the TAN was rejected: check the totp_secret secret and the system clock"
+		return "the TAN was rejected: the totp_secret no longer matches the one registered at INWX, for example after two-factor authentication was set up again; or the system clock is off"
 	case code == 2200 || code == 2501:
 		return "check the user and password secrets, and that the account belongs to " + url +
 			" (production and OTE accounts are separate)"
@@ -181,7 +202,7 @@ func (c *client) callLimit(ctx context.Context, method string, params map[string
 			Code:   code,
 			Msg:    toString(raw["msg"]),
 			Reason: toString(raw["reason"]),
-			Hint:   hint(method, code, c.url),
+			Hint:   hint(method, code, toString(raw["reason"]), c.url),
 		}
 	}
 	res, _ = raw["resData"].(map[string]any)
