@@ -93,6 +93,35 @@
 		return li;
 	}
 
+	function setCount(el, n) {
+		if (el) {
+			el.textContent = noticesCore.countText(el.getAttribute('data-dh-one'), el.getAttribute('data-dh-other'), n);
+		}
+	}
+
+	// Domains mit eigener Erinnerungszeile stehen nicht auch unter "All good";
+	// nach dem Wegklicken kommen sie zurück
+	function showGood(rowless) {
+		var good = document.querySelector('main .dh-good');
+		if (!good) {
+			return;
+		}
+		var items = Array.prototype.slice.call(good.querySelectorAll('[data-dh-good]'));
+		var result = noticesCore.leaveOutReminded(items.map(function (li) {
+			return li.getAttribute('data-dh-good');
+		}), rowless);
+		items.forEach(function (li, i) {
+			li.hidden = result.hidden[i];
+		});
+		good.hidden = !result.count;
+		setCount(good.querySelector('[data-dh-good-count]'), result.count);
+		setCount(document.querySelector('main [data-dh-fine]'), result.count);
+		if (result.next >= 0) {
+			good.querySelector('[data-dh-good-name]').textContent = items[result.next].getAttribute('data-dh-name');
+			good.querySelector('[data-dh-good-date]').textContent = items[result.next].getAttribute('data-dh-date');
+		}
+	}
+
 	// Eine Liste für alles, was einen Blick braucht: Hinweise zu einer Domain
 	// oder einem Konto bekommen an deren Zeile den Knopf zum Wegklicken, die
 	// übrigen eine eigene Zeile. Ohne Zeilen bleibt der Abschnitt versteckt.
@@ -144,6 +173,7 @@
 			list.appendChild(row(n, texts, dismiss));
 		});
 		section.hidden = !list.children.length;
+		showGood(placed.before.concat(placed.after));
 		if (!state.notices.length) {
 			return;
 		}

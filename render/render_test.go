@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,8 @@ func TestOverviewLinksAccountsAndFlagsFailures(t *testing.T) {
 		`<a href="?page=account-inwx-main">INWX</a>`,
 		`<a href="?page=account-inwx-ote">inwx&#45;ote</a>`,
 		"sync failed",
-		`<strong class="dh-alarm">3 domains need a look.</strong> 1 is fine.`,
+		`<strong class="dh-alarm">3 domains need a look.</strong> `,
+		">1 is fine.</span>",
 		`<a href="?page=domains">`,
 	} {
 		if !strings.Contains(page, want) {
@@ -104,7 +106,7 @@ func TestOverviewOrdersFindingsAndCollapsesTheRest(t *testing.T) {
 		"gone&#46;example", "expired 3 days ago",
 		"soon&#46;example", "10 days left", "unlocked", "Auto-renew is off",
 		"unknown&#46;example", "no expiry date",
-		"<details", "All good: 1 domain", "late&#46;example",
+		"<details", "All good: ", ">1 domain</span>", "late&#46;example",
 		"// expiry",
 	}
 	last := -1
@@ -494,5 +496,30 @@ func TestOverviewWithNothingToDoIsShort(t *testing.T) {
 	}
 	if !strings.Contains(page, `<ul class="dh-rows" data-dh-attention>`+"\n</ul>") {
 		t.Errorf("list of what needs a look is not empty:\n%s", page)
+	}
+}
+
+func TestOverviewNeverListsADomainAsBothNeedingALookAndGood(t *testing.T) {
+	t.Parallel()
+	// Act
+	page := string(Pages(manualDataset(), fixedNow)[PageOverview])
+
+	// Assert
+	rows := regexp.MustCompile(`data-dh-notice="expiry:([^:"]+):"`).FindAllStringSubmatch(page, -1)
+	good := regexp.MustCompile(`data-dh-good="([^"]+)"`).FindAllStringSubmatch(page, -1)
+	if len(rows) == 0 || len(good) == 0 {
+		t.Fatalf("rows = %v, good = %v", rows, good)
+	}
+	for _, g := range good {
+		for _, r := range rows {
+			if g[1] == r[1] {
+				t.Errorf("%s is in both places", g[1])
+			}
+		}
+	}
+	for _, want := range []string{"data-dh-fine", "data-dh-good-count", "data-dh-good-name", "data-dh-good-date"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("overview lacks %s", want)
+		}
 	}
 }

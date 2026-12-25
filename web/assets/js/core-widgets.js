@@ -204,6 +204,33 @@
 		return { matched: matched, before: before, after: after };
 	}
 
+	// Die eingeklappte Zeile "All good" ohne die Domains, die durch einen
+	// Hinweis eine eigene Zeile haben (rowless: die Hinweise ohne Zeile der
+	// Seite). names sind die Namen der Zeilen in "All good"; das Ergebnis
+	// sagt je Zeile, ob sie ausgeblendet wird, wie viele bleiben und welche
+	// als erste abläuft (-1, wenn keine bleibt).
+	function leaveOutReminded(names, rowless) {
+		var reminded = rowless.map(function (n) {
+			var match = /^expiry:([^:]+):/.exec(n.id);
+			return match ? match[1] : '';
+		});
+		var hidden = names.map(function (name) {
+			return reminded.indexOf(name) >= 0;
+		});
+		return {
+			hidden: hidden,
+			count: hidden.filter(function (h) {
+				return !h;
+			}).length,
+			next: hidden.indexOf(false),
+		};
+	}
+
+	// Ein Text mit Anzahl aus data-dh-one und data-dh-other ({n})
+	function countText(one, other, n) {
+		return n === 1 ? one : other.replace('{n}', String(n));
+	}
+
 	return {
 		archive: {
 			parseArchive: parseArchive,
@@ -220,6 +247,8 @@
 			noticesNeedAction: noticesNeedAction,
 			dismissBody: dismissBody,
 			placeNotices: placeNotices,
+			leaveOutReminded: leaveOutReminded,
+			countText: countText,
 		},
 		calendar: {
 			parseCalendarTexts: parseCalendarTexts,

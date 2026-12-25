@@ -123,7 +123,7 @@ with four items it needs no menu yet.
 
 | View | Content | Status |
 | --- | --- | --- |
-| Overview | One-sentence summary, then `// needs a look`: one row per failed sync and per domain that needs action (expired, due soon, transfer in progress, unlocked, no expiry date), each with a hint, and the notices (see below). Then the domains that are fine as one collapsed line, the sync state as one line, the dashboard (see below) and `// recent changes`. Each domain appears once | built |
+| Overview | One-sentence summary, then `// needs a look`: one row per failed sync and per domain that needs action (expired, due soon, transfer in progress, unlocked, no expiry date), each with a hint, and the notices (see below). Then the domains that are fine as one collapsed line (without those that have a reminder row), the sync state as one line, the dashboard (see below) and `// recent changes`. Each domain appears once | built |
 | Domains | List of all domains: name with the top-level domain set apart, registrar account, expiry date, days-left badge, what needs attention (lock off, auto-renew off, unusual status codes), cost per year; search, filters behind one button and sort, as a table or a compact list (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
 | Domains: calendar | Above the by-expiry list, `// calendar` with the subscription link for calendar apps (iCal feed, one all-day event per expiry date with reminders), a *Copy link* button, *Open in calendar app* and *Create new link*; before the first link there is only *Create link* | built |
 | Domains: export | Export as CSV and JSON | planned |
