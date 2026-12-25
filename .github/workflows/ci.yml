@@ -172,11 +172,39 @@ jobs:
         run: |
           CHROME_BIN=$(command -v google-chrome) node --test 'web/tests/browser/*.test.mjs'
 
+  ui-checks:
+    name: Biome and type check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Images mit Digest in scripts/tools.Dockerfile, Pakete aus
+      # package-lock.json; lokal derselbe Aufruf
+      - name: Biome and tsc
+        run: scripts/check.sh biome types
+
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Playwright in Chromium, Firefox and WebKit
+        run: scripts/check.sh e2e
+
   image:
     name: Container image
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [changes, test, lint, js-test]
+    needs: [changes, test, lint, js-test, ui-checks, e2e]
     if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read

@@ -8,13 +8,15 @@
 	var core = window.DomainHavenCore;
 
 	function load() {
-		return fetch(core.apiUrl('pages/updated.md', location), { credentials: 'same-origin' }).then(function (response) {
-			// Eine Anmeldeseite eines Proxys antwortet mit HTML
-			var type = response.headers.get('Content-Type') || '';
-			return response.ok && type.indexOf('text/markdown') === 0 ? response.text() : '';
-		}).catch(function () {
-			return '';
-		});
+		return fetch(core.apiUrl('pages/updated.md', location), { credentials: 'same-origin' })
+			.then(function (response) {
+				// Eine Anmeldeseite eines Proxys antwortet mit HTML
+				var type = response.headers.get('Content-Type') || '';
+				return response.ok && type.indexOf('text/markdown') === 0 ? response.text() : '';
+			})
+			.catch(function () {
+				return '';
+			});
 	}
 
 	document.addEventListener('mdp:rendered', function (event) {

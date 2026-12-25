@@ -110,6 +110,7 @@ function harness(samples, rules) {
 					}
 					for (const attr of el.attributes) {
 						const key = attr.name.toLowerCase();
+						// biome-ignore lint/suspicious/noControlCharactersInRegex: Browser lassen diese Zeichen in URLs weg
 						const value = attr.value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '').toLowerCase();
 						if (key.startsWith('on')) {
 							problems.push('attribute ' + key + ' on <' + tag + '>');
