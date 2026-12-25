@@ -29,7 +29,7 @@ func TestNewDomainAcceptsAValidEntry(t *testing.T) {
 	in := Input{Account: "  Hetzner  Online ", Expires: "2027-03-01", Renewal: "12,5", Currency: "eur", Notes: "Billing\r\nyearly"}
 
 	// Act
-	d, err := NewDomain("beispiel.de", in, fixedNow)
+	d, err := NewDomain("beispiel.test", in, fixedNow)
 
 	// Assert
 	if err != nil {
@@ -52,7 +52,7 @@ func TestNewDomainReportsEveryInvalidField(t *testing.T) {
 	in := Input{Account: "", Expires: "01.03.2027", Renewal: "12.505", Notes: "bell\a"}
 
 	// Act
-	_, err := NewDomain("beispiel.de", in, fixedNow)
+	_, err := NewDomain("beispiel.test", in, fixedNow)
 
 	// Assert
 	for _, field := range []string{"account:", "expires:", "renewal:", "notes:"} {
@@ -69,7 +69,7 @@ func TestNewDomainReportsEveryInvalidField(t *testing.T) {
 func TestNewDomainRequiresACurrencyForACost(t *testing.T) {
 	t.Parallel()
 	// Act
-	_, err := NewDomain("beispiel.de", Input{Account: "Hetzner", Renewal: "10", Currency: "€"}, fixedNow)
+	_, err := NewDomain("beispiel.test", Input{Account: "Hetzner", Renewal: "10", Currency: "€"}, fixedNow)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "currency:") {
@@ -138,7 +138,7 @@ func TestEnrichExplainsATLDWithoutRDAP(t *testing.T) {
 	e := Enricher{RDAP: &fakeRDAP{err: rdap.ErrNoServer}}
 
 	// Act
-	info := e.Enrich(context.Background(), model.Domain{Name: "beispiel.de"})
+	info := e.Enrich(context.Background(), model.Domain{Name: "beispiel.test"})
 
 	// Assert
 	if !strings.Contains(info.Error, "offers no RDAP service") {
@@ -304,7 +304,7 @@ func TestAddAcceptsTheLastFreePlace(t *testing.T) {
 
 	// Act
 	_, err := svc.Add(context.Background(), Input{Domain: "example-com.test", Account: "Hetzner"})
-	_, again := svc.Add(context.Background(), Input{Domain: "beispiel.de", Account: "Hetzner"})
+	_, again := svc.Add(context.Background(), Input{Domain: "beispiel.test", Account: "Hetzner"})
 
 	// Assert
 	if err != nil {
@@ -377,13 +377,13 @@ func TestAddRefusesADomainThatIsAlreadyThere(t *testing.T) {
 	// Arrange
 	svc, st, _, _ := newService(t)
 	ds := model.NewDataset()
-	ds.Domains = []model.Domain{{Name: "xn--mnchen-3ya.de", Account: "inwx-main", Source: model.SourceRegistrar, Expires: ptr(fixedNow)}}
+	ds.Domains = []model.Domain{{Name: "xn--mnchen-3ya.test", Account: "inwx-main", Source: model.SourceRegistrar, Expires: ptr(fixedNow)}}
 	if err := st.Save(context.Background(), ds); err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	_, err := svc.Add(context.Background(), Input{Domain: "münchen.de", Account: "Hetzner"})
+	_, err := svc.Add(context.Background(), Input{Domain: "münchen.test", Account: "Hetzner"})
 
 	// Assert
 	if !errors.Is(err, ErrExists) {
@@ -401,7 +401,7 @@ func TestAddRefusesTheIDOfARegistrarAccountAsAccount(t *testing.T) {
 	svc, _, _, _ := newService(t, "inwx-main")
 
 	// Act
-	_, err := svc.Add(context.Background(), Input{Domain: "beispiel.de", Account: "INWX-MAIN"})
+	_, err := svc.Add(context.Background(), Input{Domain: "beispiel.test", Account: "INWX-MAIN"})
 
 	// Assert
 	var verr *ValidationError

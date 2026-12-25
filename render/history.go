@@ -33,19 +33,25 @@ func writeHistory(b *bytes.Buffer, ds model.Dataset, name string) {
 		}
 		return
 	}
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.Section)
+	var body bytes.Buffer
 	if ds.HistorySince == nil {
-		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.NotStarted)
+		fmt.Fprintf(&body, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.NotStarted)
 	} else {
-		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">"+t.Since+"</p>\n\n", mono(date(ds.HistorySince)))
+		fmt.Fprintf(&body, "<p class=\"dh-note dh-prose\">"+t.Since+"</p>\n\n", mono(date(ds.HistorySince)))
 	}
-	b.WriteString("<ul class=\"dh-rows dh-rows-plain dh-history\">\n")
+	body.WriteString("<ul class=\"dh-rows dh-rows-plain dh-history\">\n")
 	for _, e := range entries {
 		at := e.At()
-		fmt.Fprintf(b, "<li class=\"dh-row\"><div class=\"dh-row-line\"><span>%s</span><span class=\"dh-row-meta\">%s</span></div></li>\n",
+		fmt.Fprintf(&body, "<li class=\"dh-row\"><div class=\"dh-row-line\"><span>%s</span><span class=\"dh-row-meta\">%s</span></div></li>\n",
 			historyText(e, ds.Accounts), historyMeta(e, at, ds.Accounts))
 	}
-	b.WriteString("</ul>\n\n")
+	body.WriteString("</ul>\n\n")
+	latest := entries[0].At()
+	hint := fmt.Sprintf(msg.Detail.HintChanges, len(entries), date(&latest))
+	if len(entries) == 1 {
+		hint = fmt.Sprintf(msg.Detail.HintChange, date(&latest))
+	}
+	writeSection(b, t.Section, hint, false, &body)
 }
 
 // writeRecentChanges schreibt die jüngsten Änderungen aller Domains. Ohne

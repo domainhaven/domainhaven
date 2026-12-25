@@ -329,7 +329,7 @@ so `domains.json` holds only what the registrars return.
 
 Every domain has a generated detail page, `pages/domain-<name>.md`, opened
 with `?page=domain-<name>`. `<name>` is always the Punycode form, for example
-`domain-xn--mnchen-3ya.de`; the page shows the Unicode name. A name becomes a
+`domain-xn--mnchen-3ya.example`; the page shows the Unicode name. A name becomes a
 file name only if it matches `^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.…)+$` and is at
 most 180 characters long (`render.DomainPage`), the same rule as the path
 check in `httpapi` and `markdown-pages.js`: no slash, no leading dot, no `..`.
@@ -1393,7 +1393,7 @@ The pages:
 
 | Page | URL in the UI | Content |
 |------|---------------|---------|
-| `overview.md` | home page (`.`) | One-sentence summary, `// needs a look` (failed syncs, then expired, due soon, transfer in progress, unlocked, no expiry date, each with a hint what to do; `notices.js` adds the notices, see [Notices in the UI](#notices-in-the-ui)), the domains without a finding as one collapsed line, the sync state as one line, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), `// recent changes` (up to eight changes of the last 30 days, left out when there are none) |
+| `overview.md` | home page (`.`) | One-sentence summary, `// needs a look` (failed syncs, then expired, due soon, transfer in progress, unlocked, no expiry date, each with a hint what to do; `notices.js` adds the notices, see [Notices in the UI](#notices-in-the-ui)), the domains without a finding as one collapsed line (`notices.js` leaves out those with a reminder row), the sync state as one line, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), `// recent changes` (up to eight changes of the last 30 days, left out when there are none) |
 | `domains.md` | `?page=domains` | Table of all domains |
 | `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last. Below the list, `// calendar` with the subscription link (filled in by `keys.js`) |
 | `manual.md` | `?page=manual` | Every manual domain with its input, its RDAP data and the source of its expiry date |
@@ -1649,10 +1649,10 @@ at most 8 KiB (`413`), unknown fields and trailing data are refused (`400`).
 
 ```json
 POST /api/domains/lookup
-{"domain": "münchen.de"}
+{"domain": "münchen.example"}
 
 POST /api/domains
-{"domain": "münchen.de", "account": "Hetzner", "expires": "2027-03-01",
+{"domain": "münchen.example", "account": "Hetzner", "expires": "2027-03-01",
  "renewal": "12.50", "currency": "EUR", "notes": "Invoice number in the customer area"}
 ```
 

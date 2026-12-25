@@ -966,7 +966,7 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   domain that is expired, due within 30 days, being transferred, unlocked
   or has no known expiry date, each with a hint what to do at the registrar, and the
   [notices](#notifications) with a **Dismiss** button. Each domain appears
-  once. Below it, the domains without a finding as one collapsed line, the
+  once. Below it, the domains without a finding or reminder as one collapsed line, the
   sync state as one line with a link to the registrars, and the dashboard:
   `// expiry` is one bar with the domains grouped by expiry (expired, within
   30 days, in 31–90 days, after 90 days) and the count of each group as
@@ -1003,8 +1003,10 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   change, remove and adopt them (see
   [Manage accounts on the Registrars page](#manage-accounts-on-the-registrars-page)).
 - **Domain details** (`?page=domain-<name>`, for example
-  `?page=domain-xn--mnchen-3ya.de`): one page per domain, reached by
+  `?page=domain-xn--mnchen-3ya.example`): one page per domain, reached by
   clicking a domain name anywhere; see [Domain details](#domain-details).
+  The summary is always visible; the sections below are folded, each with a
+  line on what it holds. Status codes open by themselves during a transfer.
   Its `// archive` section hides a domain you have let go; see
   [Archive domains](#archive-domains).
 
@@ -1435,7 +1437,7 @@ page; archived domains are left out.
 {
   "domains": 42, "expiring_soon": 3, "expired": 0, "no_expiry": 1,
   "unlocked": 1, "needs_attention": 5,
-  "next_expiry": {"domain": "münchen.de", "expires": "2027-01-02T00:00:00Z", "days_left": 18},
+  "next_expiry": {"domain": "münchen.example", "expires": "2027-01-02T00:00:00Z", "days_left": 18},
   "sync": {"state": "failed", "last_attempt": "2026-12-15T06:00:12Z", "accounts": 3, "failed": 1,
            "failed_accounts": [{"id": "ionos-main", "name": "IONOS", "last_success": "2026-12-14T18:00:09Z"}]},
   "renewal_cost": {"EUR": "123.40", "USD": "12.00"},
@@ -1477,13 +1479,15 @@ takes precedence over the one you entered. Some registries, for example
 those of `.de` and `.eu`, offer no RDAP; for them the date you entered is
 used.
 
-The same works through the API, with `Content-Type: application/json`:
+The same works through the API, with `Content-Type: application/json`. The name
+below is a placeholder: use a domain of your own, because reserved names such
+as `.example` are refused:
 
 ```sh
 curl -u "admin:$password" -H 'Content-Type: application/json' \
-  -d '{"domain": "münchen.de"}' http://localhost:8080/api/domains/lookup
+  -d '{"domain": "münchen.example"}' http://localhost:8080/api/domains/lookup
 curl -u "admin:$password" -H 'Content-Type: application/json' \
-  -d '{"domain": "münchen.de", "account": "Hetzner", "expires": "2027-03-01", "renewal": "12.50", "currency": "EUR"}' \
+  -d '{"domain": "münchen.example", "account": "Hetzner", "expires": "2027-03-01", "renewal": "12.50", "currency": "EUR"}' \
   http://localhost:8080/api/domains
 ```
 

@@ -72,7 +72,7 @@ describe('lookupTitle', () => {
 	});
 
 	test('shows the Unicode name with the ASCII name', () => {
-		assert.equal(lookup.lookupTitle({ domain: 'xn--bcher-kva.de', unicode: 'bücher.de' }), 'bücher.de (xn--bcher-kva.de)');
+		assert.equal(lookup.lookupTitle({ domain: 'xn--bcher-kva.test', unicode: 'bücher.test' }), 'bücher.test (xn--bcher-kva.test)');
 	});
 });
 
@@ -162,12 +162,12 @@ describe('lookupPrefill', () => {
 	test('offers the Unicode name, or the ASCII name, for a new domain', () => {
 		// Act
 		const got = [
-			lookup.lookupPrefill({ domain: 'xn--bcher-kva.de', unicode: 'bücher.de' }),
+			lookup.lookupPrefill({ domain: 'xn--bcher-kva.test', unicode: 'bücher.test' }),
 			lookup.lookupPrefill({ domain: 'example-com.test', existing: [] }),
 		];
 
 		// Assert
-		assert.deepEqual(got, ['bücher.de', 'example-com.test']);
+		assert.deepEqual(got, ['bücher.test', 'example-com.test']);
 	});
 
 	test('offers nothing for a domain that is already there', () => {

@@ -119,7 +119,8 @@ func overview(ds model.Dataset, now time.Time) []byte {
 		if len(good) == 1 {
 			fine = msg.IsFine
 		}
-		fmt.Fprintf(&b, fine, len(good))
+		// notices.js zieht Domains mit Erinnerungszeile wieder ab
+		writeCounted(&b, "data-dh-fine", fmt.Sprintf(msg.IsFine, 1), strings.Replace(msg.AreFine, "%d", "{n}", 1), fmt.Sprintf(fine, len(good)))
 	case len(failed) > 0:
 		fmt.Fprintf(&b, "<strong class=\"dh-alarm\">"+msg.NeedLookSyncOnly+"</strong> ", countAccounts(len(failed)))
 		b.WriteString(msg.AllFine)
@@ -172,21 +173,34 @@ func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts [
 }
 
 // writeGood schreibt die Domains ohne Befund als eine eingeklappte Zeile,
-// ohne Hervorhebung.
+// ohne Hervorhebung. Erinnerungen an einen Ablauf in mehr als SoonDays Tagen
+// kennt nur der Server der Hinweise; notices.js blendet deren Domains hier
+// aus, damit keine doppelt erscheint. Die data-Attribute dienen dafür.
 func writeGood(b *bytes.Buffer, good []overviewRow, accounts []model.AccountStatus) {
 	if len(good) == 0 {
 		return
 	}
 	next := good[0]
 	b.WriteString("<details class=\"dh-collapsed dh-good\"><summary>")
-	fmt.Fprintf(b, msg.GoodSummary, countDomains(len(good)), Text(DisplayName(next.domain.Name)), mono(date(&next.deadline.Expires)))
+	var count bytes.Buffer
+	writeCounted(&count, "data-dh-good-count", countDomains(1), "{n} "+msg.Domains, countDomains(len(good)))
+	fmt.Fprintf(b, msg.GoodSummary, count.String(),
+		"<span data-dh-good-name>"+Text(DisplayName(next.domain.Name))+"</span>",
+		"<span data-dh-good-date>"+date(&next.deadline.Expires)+"</span>")
 	b.WriteString("</summary>\n<ul class=\"dh-rows dh-rows-plain\">\n")
 	for _, row := range good {
-		fmt.Fprintf(b, "<li class=\"dh-row\"><div class=\"dh-row-line\">%s<span class=\"dh-row-meta\">%s · %s · %s</span></div></li>\n",
+		fmt.Fprintf(b, "<li class=\"dh-row\" data-dh-good=\"%s\" data-dh-name=\"%s\" data-dh-date=\"%s\"><div class=\"dh-row-line\">%s<span class=\"dh-row-meta\">%s · %s · %s</span></div></li>\n",
+			Text(row.domain.Name), Text(DisplayName(row.domain.Name)), date(&row.deadline.Expires),
 			domainLink(row.domain.Name), mono(date(&row.deadline.Expires)),
 			mono(fmt.Sprintf(msg.DaysLeft, countDays(row.deadline.DaysLeft))), accountRef(row.domain.Account, accounts))
 	}
 	b.WriteString("</ul>\n</details>\n")
+}
+
+// writeCounted schreibt text mit den Texten für eine und für mehrere in
+// data-Attributen, mit denen notices.js die Anzahl nachführt.
+func writeCounted(b *bytes.Buffer, attr, one, other, text string) {
+	b.WriteString("<span " + attr + " data-dh-one=\"" + one + "\" data-dh-other=\"" + other + "\">" + text + "</span>")
 }
 
 // writeSyncLine fasst den Sync-Stand in einer Zeile zusammen. Fehlgeschlagene

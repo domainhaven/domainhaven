@@ -44,9 +44,9 @@ func FuzzParseResponses(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Add(list, prices)
-	f.Add([]byte(`{"code":1000,"resData":{"domain":[{"domain-ace":"XN--BCHER-KVA.DE.","status":"OK","transferLock":"1","renewalMode":"AUTORENEW","exDate":"2027-01-01 00:00:00","crDate":1700000000}]}}`),
+	f.Add([]byte(`{"code":1000,"resData":{"domain":[{"domain-ace":"XN--BCHER-KVA.TEST.","status":"OK","transferLock":"1","renewalMode":"AUTORENEW","exDate":"2027-01-01 00:00:00","crDate":1700000000}]}}`),
 		[]byte(`{"code":1000,"resData":{"price":[{"tld":".DE","currency":"eur","renewalPrice":"0012.500","createPrice":1e2,"transferPrice":-1}]}}`))
-	f.Add([]byte(`{"resData":{"domain":[{"domain":"<b>x</b>.de"},{"domainAce":"-a.de"},null,1,{"exDate":{"x":1}}]}}`),
+	f.Add([]byte(`{"resData":{"domain":[{"domain":"<b>x</b>.de"},{"domainAce":"-a.test"},null,1,{"exDate":{"x":1}}]}}`),
 		[]byte(`{"resData":{"price":[{"tld":"","currency":"EUR"},{"tld":"com","currency":"EURO","renewalPrice":"1"}]}}`))
 	r := &Reader{log: slog.New(slog.DiscardHandler)}
 	f.Fuzz(func(t *testing.T, listData, priceData []byte) {
