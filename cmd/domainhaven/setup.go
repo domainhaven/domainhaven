@@ -155,6 +155,8 @@ func setup(ctx context.Context, name string, args []string, e env, extra func(*f
 		Audit:    auditLog,
 		Logger:   log,
 		Now:      now,
+
+		AccountTimeout: cfg.AccountTimeLimit,
 	}
 	// Ein nil-Zeiger in einem Interface wäre nicht nil; deshalb nur bei Bedarf setzen
 	if enricher != nil {
