@@ -32,7 +32,7 @@ when nothing arrives.
 
 | Event | When | ntfy | UI notice |
 | --- | --- | --- | --- |
-| **Expiry soon** | A domain's expiry date reaches one of the days in `DOMAINHAVEN_NOTIFY_DAYS` (default 30, 14, 7 and 1 days before), and once more after it has expired | "example.com expires in 14 days", high priority from 7 days on | Same title, `▲ due soon`; after expiry `✕ needs a look` |
+| **Expiry soon** | A domain's expiry date reaches one of the days in `DOMAINHAVEN_NOTIFY_DAYS` (default 30, 14, 7 and 1 days before), and once more after it has expired | "portfolio.example expires in 14 days", high priority from 7 days on | Same title, `▲ due soon`; after expiry `✕ needs a look` |
 | **Sync failed** | A registrar account fails to sync | "Sync failed: INWX", high priority; "Sync working again: INWX" once it recovers | Same title, `✕ needs a look`, linked to the account page; it goes away when the sync works again |
 | **Update available** | A newer release is out (release images only, daily check) | "DomainHaven 0.2.0 is available", low priority, linked to the release notes | Same title, `i for your information` |
 | **Security notice** | An advisory, or a `HIGH` or `CRITICAL` vulnerability, covers the running version (release images only, daily check) | "Security notice for DomainHaven 0.1.0", high priority, all findings in one message | One notice per finding, `✕ needs a look`, linked to the details |
@@ -162,7 +162,7 @@ With `docker run`:
 docker run ... \
   -e DOMAINHAVEN_NTFY_TOPIC=domainhaven-<your topic> \
   -e DOMAINHAVEN_NTFY_TOKEN_FILE=/run/secrets/ntfy_token \
-  -e DOMAINHAVEN_BASE_URL=https://domains.example.com \
+  -e DOMAINHAVEN_BASE_URL=https://domains.portfolio.example \
   ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
@@ -172,10 +172,10 @@ With Docker Compose, in `compose.yaml`:
 services:
   domainhaven:
     environment:
-      DOMAINHAVEN_NTFY_URL: https://ntfy.example.com   # leave out for ntfy.sh
+      DOMAINHAVEN_NTFY_URL: https://ntfy.portfolio.example   # leave out for ntfy.sh
       DOMAINHAVEN_NTFY_TOPIC: domainhaven-<your topic>
       DOMAINHAVEN_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
-      DOMAINHAVEN_BASE_URL: https://domains.example.com
+      DOMAINHAVEN_BASE_URL: https://domains.portfolio.example
     secrets:
       - ntfy_token
 
@@ -211,7 +211,7 @@ All settings are environment variables; most can also be set in
 | Variable | `config.json` key | Default | Purpose |
 | --- | --- | --- | --- |
 | `DOMAINHAVEN_NTFY_TOPIC` | `ntfy_topic` | – | Topic to post to. Without it, ntfy is off; the UI notices stay on |
-| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | ntfy server; `https://` only, `http://` also with `DOMAINHAVEN_ENV=dev`. A path such as `https://example.com/ntfy` works behind a reverse proxy |
+| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | ntfy server; `https://` only, `http://` also with `DOMAINHAVEN_ENV=dev`. A path such as `https://portfolio.example/ntfy` works behind a reverse proxy |
 | `DOMAINHAVEN_NTFY_TOKEN` | – | – | Access token (`tk_...`), also as `DOMAINHAVEN_NTFY_TOKEN_FILE` |
 | `DOMAINHAVEN_NTFY_PRIORITY` | `ntfy_priority` | by message | One priority for every message: `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | `ntfy_tags` | – | Extra tags for every message, comma-separated |

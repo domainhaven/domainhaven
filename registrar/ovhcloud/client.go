@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/domainhaven/domainhaven/registrar"
 	"github.com/domainhaven/domainhaven/secret"
 )
 
@@ -169,6 +171,9 @@ func (c *client) get(ctx context.Context, path string, signed bool, limit int64,
 		if wait == 0 || attempt >= maxRetries {
 			return err
 		}
+		if waitErr := registrar.CheckWait(ctx, wait, maxRetryWait); waitErr != nil {
+			return fmt.Errorf("%w; %w", err, waitErr)
+		}
 		c.log.Warn("rate limited, waiting", "path", logPath(path), "wait", wait.String(), "attempt", attempt+1)
 		if err := c.sleep(ctx, wait); err != nil {
 			return err
@@ -272,8 +277,8 @@ func clean(s string, limit int) string {
 }
 
 // retryWait liest Retry-After (Sekunden oder HTTP-Datum). Fehlt der Header,
-// verdoppelt sich die Wartezeit mit jedem Versuch. Verlangt der Server mehr
-// als maxRetryWait, wird nicht gewartet.
+// verdoppelt sich die Wartezeit mit jedem Versuch. Ob sich das Warten
+// lohnt, entscheidet registrar.CheckWait.
 func retryWait(header string, now time.Time, attempt int) time.Duration {
 	header = strings.TrimSpace(header)
 	if header == "" {
@@ -281,19 +286,14 @@ func retryWait(header string, now time.Time, attempt int) time.Duration {
 	}
 	var d time.Duration
 	if secs, err := strconv.Atoi(header); err == nil {
-		d = time.Duration(secs) * time.Second
+		// Die Obergrenze verhindert einen Überlauf von Duration
+		d = time.Duration(min(secs, math.MaxInt32)) * time.Second
 	} else if t, err := http.ParseTime(header); err == nil {
 		d = t.Sub(now)
 	} else {
 		return baseBackoff << attempt
 	}
-	switch {
-	case d > maxRetryWait:
-		return 0
-	case d <= 0:
-		return time.Second
-	}
-	return d
+	return max(d, time.Second)
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

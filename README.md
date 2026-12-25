@@ -109,7 +109,7 @@ to `127.0.0.1` on purpose and the proxy is the only way in from other
 machines. Publishing the port directly, on the internet or on a network you
 do not control, is not a supported setup. Tell DomainHaven the address your
 browser opens, for example
-`-e DOMAINHAVEN_BASE_URL=https://domains.example.org`: it answers only under
+`-e DOMAINHAVEN_BASE_URL=https://domains.portfolio.example`: it answers only under
 its own host names (see [Host names](#host-names)). With an `https://`
 address, every response carries `Strict-Transport-Security`, so the browser
 keeps to HTTPS for this name. With an `http://` address whose host is
@@ -163,7 +163,7 @@ and set `DOMAINHAVEN_VERSION=dev`.
 
 Behind a reverse proxy, also set `DOMAINHAVEN_BASE_URL` in `.env` to the
 address your browser opens, for example
-`DOMAINHAVEN_BASE_URL=https://domains.example.org`, and, if the proxy sends
+`DOMAINHAVEN_BASE_URL=https://domains.portfolio.example`, and, if the proxy sends
 another name to the container, `DOMAINHAVEN_ALLOWED_HOSTS` (see
 [Host names](#host-names)). To see the address of the client in the log
 instead of the proxy's, list the proxy in `DOMAINHAVEN_TRUSTED_PROXIES` (see
@@ -499,7 +499,7 @@ reverse proxy, what counts is the name the proxy sends in `Host`:
 
 | The proxy sends | Set |
 |-----------------|-----|
-| the name from the browser (Caddy and Traefik by default, nginx with `proxy_set_header Host $host;`) | `DOMAINHAVEN_BASE_URL=https://domains.example.org` |
+| the name from the browser (Caddy and Traefik by default, nginx with `proxy_set_header Host $host;`) | `DOMAINHAVEN_BASE_URL=https://domains.portfolio.example` |
 | the name of the upstream (nginx by default), for example `domainhaven` with `proxy_pass http://domainhaven:8080;` | `DOMAINHAVEN_ALLOWED_HOSTS=domainhaven`; nothing if the upstream is an IP address or `localhost` |
 
 If the instance is reachable under more than one name, list the others in
@@ -892,7 +892,7 @@ last manual sync (see [Look-ups and manual syncs](#look-ups-and-manual-syncs)):
 
 ```sh
 curl -u admin -X POST -H 'Content-Type: application/json' -d '{}' \
-  https://domains.example.org/api/sync
+  https://domains.portfolio.example/api/sync
 ```
 
 To sync once without the web server:
@@ -1107,7 +1107,7 @@ set a topic:
 ```sh
 docker run ... \
   -e DOMAINHAVEN_NTFY_TOPIC=domainhaven-k8x2q7wz \
-  -e DOMAINHAVEN_BASE_URL=https://domains.example.com \
+  -e DOMAINHAVEN_BASE_URL=https://domains.portfolio.example \
   ghcr.io/domainhaven/domainhaven:0.1.0
 ```
 
@@ -1121,7 +1121,7 @@ than 16 characters and no token is set, it warns at start with
 | Variable | `config.json` key | Default | Purpose |
 |----------|-------------------|---------|---------|
 | `DOMAINHAVEN_NTFY_TOPIC` | `ntfy_topic` | – | Topic to publish to: 1 to 64 letters, digits, `-` or `_`. Without it, notifications are off |
-| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | Your ntfy server, with `https://` (`http://` only with [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev)); a path such as `https://example.com/ntfy` works behind a reverse proxy |
+| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | Your ntfy server, with `https://` (`http://` only with [`DOMAINHAVEN_ENV=dev`](#environment-prod-and-dev)); a path such as `https://portfolio.example/ntfy` works behind a reverse proxy |
 | `DOMAINHAVEN_NTFY_TOKEN` | – | – | Access token for a protected topic (`tk_...`), also as `DOMAINHAVEN_NTFY_TOKEN_FILE`. Environment only, never logged |
 | `DOMAINHAVEN_NTFY_PRIORITY` | `ntfy_priority` | by message | One priority for every message: `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
 | `DOMAINHAVEN_NTFY_TAGS` | `ntfy_tags` | – | Extra tags for every message, comma-separated, for example `domains,homelab` |
@@ -1134,7 +1134,7 @@ invalid value stops `serve` and `sync` at start with the reason.
 **What is sent.** After each sync:
 
 - **Expiry reminders** for every domain whose expiry date reaches one of the
-  days in `DOMAINHAVEN_NOTIFY_DAYS`, for example "example.com expires in 14
+  days in `DOMAINHAVEN_NOTIFY_DAYS`, for example "portfolio.example expires in 14
   days", with the expiry date, the registrar account or "Entered by hand",
   and whether auto-renew is on. Each day comes once per domain and expiry
   date. If several are reached at once, for example after the container was
@@ -1188,7 +1188,7 @@ ntfy without TLS during development,
 DomainHaven offers the expiry dates as a calendar feed (iCalendar, RFC 5545)
 that Apple Calendar, Google Calendar, Outlook, Thunderbird and other
 calendar apps can subscribe to. Each active domain with a known expiry date
-is one all-day event on that date, for example "example.com expires", with
+is one all-day event on that date, for example "portfolio.example expires", with
 the registrar account or "Entered by hand", whether auto-renew is on and,
 with `DOMAINHAVEN_BASE_URL` set, a link to the domain's page. Archived
 domains are left out.
@@ -1202,13 +1202,13 @@ suggests six.
 
 **Reminders.** Each event has one reminder per day in
 `DOMAINHAVEN_NOTIFY_DAYS` (default `30,14,7,1`), at 09:00 in the calendar's
-time zone, for example "example.com expires in 14 days". `none` leaves the
+time zone, for example "portfolio.example expires in 14 days". `none` leaves the
 events without reminders. The setting applies whether or not ntfy is on.
 Some calendar apps, Google Calendar among them, ignore reminders in
 subscribed calendars and use their own.
 
 **Access.** Calendar apps handle Basic Auth poorly, so the link carries a
-secret key: `https://domains.example.com/calendar.ics?token=…`. The key is
+secret key: `https://domains.portfolio.example/calendar.ics?token=…`. The key is
 256 bits from the system's random source, created when you choose
 *Create link* for the first time and kept in `calendar.json` in the data
 directory. It
@@ -1274,7 +1274,7 @@ in its configuration with it. Then add DomainHaven to `services.yaml`:
 - Domains:
     - DomainHaven:
         icon: mdi-web
-        href: https://domains.example.com
+        href: https://domains.portfolio.example
         description: Domain portfolio
         siteMonitor: http://domainhaven:8080/healthz
         widget:
@@ -1409,7 +1409,7 @@ by hand on the **Add domain** page:
 
 1. **Look up** the name. DomainHaven converts Unicode names to punycode,
    checks that the name is a registrable domain (not `co.uk`, not
-   `www.example.com`), checks the domains of each registrar account with an
+   `www.portfolio.example`), checks the domains of each registrar account with an
    API from its last sync to see whether it already manages the domain, and
    asks RDAP what the registry knows. Nothing is saved.
 2. **Save** it with the account (for example `Hetzner`) and, if you like, the

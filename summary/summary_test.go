@@ -29,7 +29,7 @@ func TestSummaryReadsTheStoreAtTheGivenTime(t *testing.T) {
 	// Arrange
 	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	expires := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
-	ds := model.Dataset{Domains: []model.Domain{{Name: "example.com", Source: model.SourceManual, Expires: &expires}}}
+	ds := model.Dataset{Domains: []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: &expires}}}
 	s := &Service{Store: fakeStore{ds: ds}, Now: func() time.Time { return now }}
 
 	// Act

@@ -28,7 +28,7 @@
       }
     },
     {
-      "name": "example.com",
+      "name": "portfolio.example",
       "account": "inwx-demo",
       "status": "OK",
       "locked": true,
@@ -39,7 +39,7 @@
       "fetched_at": "2026-11-28T06:00:00Z"
     },
     {
-      "name": "example.net",
+      "name": "media.example",
       "account": "inwx-demo",
       "status": "OK",
       "locked": false,
@@ -50,7 +50,7 @@
       "fetched_at": "2026-11-28T06:00:00Z"
     },
     {
-      "name": "example.org",
+      "name": "studio.example",
       "account": "Hetzner",
       "cost": {
         "renewal": "14.50",
@@ -64,13 +64,13 @@
           "client transfer prohibited"
         ],
         "nameservers": [
-          "ns1.example.net",
-          "ns2.example.net"
+          "ns1.hosting.example",
+          "ns2.hosting.example"
         ],
         "registered": "1995-08-31T04:00:00Z",
         "expires": "2027-02-10T04:00:00Z",
         "last_changed": "2026-02-11T09:15:00Z",
-        "server": "rdap.example.net",
+        "server": "rdap.registry.example",
         "checked_at": "2026-11-28T06:00:00Z",
         "last_success": "2026-11-28T06:00:00Z"
       }
@@ -137,11 +137,11 @@
   ],
   "history_since": "2026-11-01T06:00:00Z",
   "changes": {
-    "example.com": [
+    "portfolio.example": [
       {"at": "2026-11-14T06:00:00Z", "event": "changed", "field": "expires", "old": "2026-08-13T04:00:00Z", "new": "2027-08-13T04:00:00Z", "account": "inwx-demo", "source": "registrar"},
-      {"at": "2026-11-21T06:00:00Z", "event": "changed", "field": "nameservers", "old": "a.iana-servers.net, b.iana-servers.net", "new": "a.iana-servers.net, b.iana-servers.net, c.iana-servers.net"}
+      {"at": "2026-11-21T06:00:00Z", "event": "changed", "field": "nameservers", "old": "ns-a.dns.example, ns-b.dns.example", "new": "ns-a.dns.example, ns-b.dns.example, ns-c.dns.example"}
     ],
-    "example.net": [
+    "media.example": [
       {"at": "2026-11-27T06:00:00Z", "event": "changed", "field": "locked", "old": "true", "new": "false", "account": "inwx-demo", "source": "registrar"},
       {"at": "2026-11-27T06:00:00Z", "event": "changed", "field": "auto_renew", "old": "true", "new": "false", "account": "inwx-demo", "source": "registrar"}
     ],

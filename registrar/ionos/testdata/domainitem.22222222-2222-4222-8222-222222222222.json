@@ -11,7 +11,7 @@
   "domainType": "DOMAIN",
   "status": {
     "provisioningStatus": {"type": "ACTIVE"},
-    "processStatus": {"type": "TRANSFER_OUT_IN_PROGRESS", "foa2EmailAddress": "erika@example.org"},
-    "complianceStatus": {"type": "EMAIL_VERIFICATION_RUNNING", "registrantEmail": "erika@example.org"}
+    "processStatus": {"type": "TRANSFER_OUT_IN_PROGRESS", "foa2EmailAddress": "erika@example-org.test"},
+    "complianceStatus": {"type": "EMAIL_VERIFICATION_RUNNING", "registrantEmail": "erika@example-org.test"}
   }
 }

@@ -164,7 +164,7 @@ func TestUpdateNotificationGoesToNtfyOnce(t *testing.T) {
 		"DOMAINHAVEN_NTFY_URL": "https://ntfy.test", "DOMAINHAVEN_NTFY_TOPIC": "dh-test-topic",
 	}), ntfy)
 	e.build = update.Build{Version: "0.1.0"}
-	a, err := setup("serve", nil, e, nil)
+	a, err := setup(context.Background(), "serve", nil, e, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestUpdateNotificationGoesToNtfyOnce(t *testing.T) {
 
 func TestNoUpdateCheckerForEdge(t *testing.T) {
 	e, _, _ := fileEnv(serveVars(t.TempDir(), nil), fakeRegistry(t))
-	a, err := setup("serve", nil, e, nil)
+	a, err := setup(context.Background(), "serve", nil, e, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +358,7 @@ func TestSecurityNotificationGoesToNtfy(t *testing.T) {
 		"DOMAINHAVEN_NTFY_URL": "https://ntfy.test", "DOMAINHAVEN_NTFY_TOPIC": "dh-test-topic",
 	}), ntfy)
 	e.build = update.Build{Version: "0.1.0"}
-	a, err := setup("serve", nil, e, nil)
+	a, err := setup(context.Background(), "serve", nil, e, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func TestUpdateCheckModes(t *testing.T) {
 			var logs bytes.Buffer
 			e, _, _ := fileEnv(serveVars(t.TempDir(), map[string]string{"DOMAINHAVEN_UPDATE_CHECK": tt.mode}), fakeRegistry(t))
 			e.build = update.Build{Version: "0.1.0"}
-			a, err := setup("serve", nil, e, nil)
+			a, err := setup(context.Background(), "serve", nil, e, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

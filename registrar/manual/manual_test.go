@@ -98,10 +98,10 @@ func (f *fakeRDAP) Domain(_ context.Context, name string) (rdap.Result, error) {
 func TestEnrichStoresTheRDAPResult(t *testing.T) {
 	// Arrange
 	exp := fixedNow.AddDate(1, 0, 0)
-	e := Enricher{RDAP: &fakeRDAP{results: map[string]rdap.Result{"example.com": {Registrar: "Example Registrar", Expires: &exp, Server: "rdap.test"}}}, Now: func() time.Time { return fixedNow }}
+	e := Enricher{RDAP: &fakeRDAP{results: map[string]rdap.Result{"example-com.test": {Registrar: "Example Registrar", Expires: &exp, Server: "rdap.test"}}}, Now: func() time.Time { return fixedNow }}
 
 	// Act
-	info := e.Enrich(context.Background(), model.Domain{Name: "example.com"})
+	info := e.Enrich(context.Background(), model.Domain{Name: "example-com.test"})
 
 	// Assert
 	if info.Registrar != "Example Registrar" || info.Expires == nil || info.LastSuccess == nil || info.Error != "" || !info.CheckedAt.Equal(fixedNow) {
@@ -116,7 +116,7 @@ func TestEnrichKeepsThePreviousDataWhenRDAPFails(t *testing.T) {
 	e := Enricher{RDAP: &fakeRDAP{err: errors.New("connection refused")}, Now: func() time.Time { return fixedNow }}
 
 	// Act
-	info := e.Enrich(context.Background(), model.Domain{Name: "example.com", RDAP: prev})
+	info := e.Enrich(context.Background(), model.Domain{Name: "example-com.test", RDAP: prev})
 
 	// Assert
 	if info.Registrar != "Old Registrar" || !info.LastSuccess.Equal(before) || !strings.Contains(info.Error, "connection refused") || !info.CheckedAt.Equal(fixedNow) {
@@ -183,7 +183,7 @@ func newService(t *testing.T, accountIDs ...string) (*Service, *store.JSONFile, 
 		accts = append(accts, model.RegistrarAccount{ID: id, Adapter: "fake", Label: strings.ToUpper(id)})
 	}
 	exp := fixedNow.AddDate(2, 0, 0)
-	fake := &fakeRDAP{results: map[string]rdap.Result{"example.com": {Registrar: "Example Registrar", Expires: &exp, Server: "rdap.test"}}}
+	fake := &fakeRDAP{results: map[string]rdap.Result{"example-com.test": {Registrar: "Example Registrar", Expires: &exp, Server: "rdap.test"}}}
 	st := store.NewJSONFile(t.TempDir())
 	rec := &recordingAudit{}
 	now := func() time.Time { return fixedNow }
@@ -203,8 +203,8 @@ func TestLookupAnswersTheAccountsFromTheLastSync(t *testing.T) {
 	synced := fixedNow.Add(-time.Hour)
 	ds := model.NewDataset()
 	ds.Domains = []model.Domain{
-		{Name: "example.com", Account: "inwx-main", Source: model.SourceRegistrar},
-		{Name: "example.com", Account: "inwx-other", Source: model.SourceManual},
+		{Name: "example-com.test", Account: "inwx-main", Source: model.SourceRegistrar},
+		{Name: "example-com.test", Account: "inwx-other", Source: model.SourceManual},
 	}
 	ds.Accounts = []model.AccountStatus{
 		{ID: "inwx-main", LastSuccess: &synced},
@@ -217,13 +217,13 @@ func TestLookupAnswersTheAccountsFromTheLastSync(t *testing.T) {
 	}
 
 	// Act
-	res, err := svc.Lookup(context.Background(), "Example.COM")
+	res, err := svc.Lookup(context.Background(), "Example-Com.TEST")
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Domain != "example.com" || len(res.Existing) != 2 || res.RDAP == nil || res.RDAP.Registrar != "Example Registrar" {
+	if res.Domain != "example-com.test" || len(res.Existing) != 2 || res.RDAP == nil || res.RDAP.Registrar != "Example Registrar" {
 		t.Errorf("res = %+v", res)
 	}
 	want := []AccountCheck{
@@ -264,7 +264,7 @@ func TestAddRefusesMoreThanTheMaximumOfManualDomains(t *testing.T) {
 	}
 
 	// Act
-	_, err := svc.Add(context.Background(), Input{Domain: "example.com", Account: "Hetzner"})
+	_, err := svc.Add(context.Background(), Input{Domain: "example-com.test", Account: "Hetzner"})
 
 	// Assert
 	if !errors.Is(err, ErrLimit) {
@@ -294,7 +294,7 @@ func TestAddAcceptsTheLastFreePlace(t *testing.T) {
 	}
 
 	// Act
-	_, err := svc.Add(context.Background(), Input{Domain: "example.com", Account: "Hetzner"})
+	_, err := svc.Add(context.Background(), Input{Domain: "example-com.test", Account: "Hetzner"})
 	_, again := svc.Add(context.Background(), Input{Domain: "beispiel.de", Account: "Hetzner"})
 
 	// Assert
@@ -311,11 +311,11 @@ func TestLookupRejectsSubdomainsWithAHint(t *testing.T) {
 	svc, _, _, fake := newService(t)
 
 	// Act
-	_, err := svc.Lookup(context.Background(), "www.example.com")
+	_, err := svc.Lookup(context.Background(), "www.example-com.test")
 
 	// Assert
 	var verr *ValidationError
-	if !errors.As(err, &verr) || verr.Field != "domain" || !strings.Contains(verr.Message, "enter example.com instead") {
+	if !errors.As(err, &verr) || verr.Field != "domain" || !strings.Contains(verr.Message, "enter example-com.test instead") {
 		t.Errorf("err = %v", err)
 	}
 	if fake.calls != 0 {
@@ -329,7 +329,7 @@ func TestLookupNeedsThePublicSuffixList(t *testing.T) {
 	svc.Suffixes = failingSuffixes{}
 
 	// Act
-	_, err := svc.Lookup(context.Background(), "example.com")
+	_, err := svc.Lookup(context.Background(), "example-com.test")
 
 	// Assert
 	if !errors.Is(err, ErrUnavailable) {
@@ -342,14 +342,14 @@ func TestAddSavesANormalisedManualDomainWithRDAPData(t *testing.T) {
 	svc, st, rec, _ := newService(t)
 
 	// Act
-	d, err := svc.Add(context.Background(), Input{Domain: "EXAMPLE.com.", Account: "Hetzner", Renewal: "9.90", Currency: "EUR"})
+	d, err := svc.Add(context.Background(), Input{Domain: "EXAMPLE-com.test.", Account: "Hetzner", Renewal: "9.90", Currency: "EUR"})
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
 	ds, _ := st.Load(context.Background())
-	if len(ds.Domains) != 1 || ds.Domains[0].Name != "example.com" || ds.Domains[0].Source != model.SourceManual || ds.Domains[0].RDAP == nil {
+	if len(ds.Domains) != 1 || ds.Domains[0].Name != "example-com.test" || ds.Domains[0].Source != model.SourceManual || ds.Domains[0].RDAP == nil {
 		t.Fatalf("domains = %+v", ds.Domains)
 	}
 	if d.RDAP.Registrar != "Example Registrar" {
@@ -405,8 +405,8 @@ func TestAccountsWithoutAPIAreNotQueriedAndSetTheSpelling(t *testing.T) {
 	}
 
 	// Act
-	res, lookupErr := svc.Lookup(context.Background(), "example.com")
-	d, addErr := svc.Add(context.Background(), Input{Domain: "example.com", Account: "HETZNER"})
+	res, lookupErr := svc.Lookup(context.Background(), "example-com.test")
+	d, addErr := svc.Add(context.Background(), Input{Domain: "example-com.test", Account: "HETZNER"})
 
 	// Assert
 	if lookupErr != nil || len(res.Accounts) != 1 || res.Accounts[0].ID != "inwx-main" {

@@ -31,7 +31,7 @@ func newOfflineInternet(t *testing.T) *offlineInternet {
 	return &offlineInternet{t: t, files: map[string]string{
 		"https://publicsuffix.org/list/public_suffix_list.dat":       "../../domainname/testdata/public_suffix_list.dat",
 		"https://data.iana.org/rdap/dns.json":                        "../../rdap/testdata/dns.json",
-		"https://rdap.registry.test/com/v1/domain/example.com":       "../../rdap/testdata/domain-example.com.json",
+		"https://rdap.registry.test/com/v1/domain/example-com.test":  "../../rdap/testdata/domain-example-com.test.json",
 		"https://rdap.registry.test/com/v1/domain/fixture.example":   "",
 		"https://rdap.registry.test/com/v1/domain/nonexistent.local": "",
 	}}
@@ -155,9 +155,9 @@ func TestServeLooksUpAndAddsAManualDomainOffline(t *testing.T) {
 	waitFor(t, base+"/pages/overview.md", "fixture&#46;example")
 
 	// Act
-	lookupStatus, lookupBody := call(t, http.MethodPost, base+"/api/domains/lookup", `{"domain": "EXAMPLE.com"}`)
-	addStatus, addBody := call(t, http.MethodPost, base+"/api/domains", `{"domain": "example.com", "account": "Hetzner", "renewal": "9.90", "currency": "EUR", "notes": "Billing yearly"}`)
-	againStatus, _ := call(t, http.MethodPost, base+"/api/domains", `{"domain": "Example.com", "account": "Hetzner"}`)
+	lookupStatus, lookupBody := call(t, http.MethodPost, base+"/api/domains/lookup", `{"domain": "EXAMPLE-com.test"}`)
+	addStatus, addBody := call(t, http.MethodPost, base+"/api/domains", `{"domain": "example-com.test", "account": "Hetzner", "renewal": "9.90", "currency": "EUR", "notes": "Billing yearly"}`)
+	againStatus, _ := call(t, http.MethodPost, base+"/api/domains", `{"domain": "Example-Com.test", "account": "Hetzner"}`)
 	_, manualPage := call(t, http.MethodGet, base+"/pages/manual.md", "")
 	_, domainsPage := call(t, http.MethodGet, base+"/pages/domains.md", "")
 	_, addPage := call(t, http.MethodGet, base+"/pages/add-domain.md", "")
@@ -177,13 +177,13 @@ func TestServeLooksUpAndAddsAManualDomainOffline(t *testing.T) {
 	if lookupStatus != http.StatusOK || json.Unmarshal([]byte(lookupBody), &lookup) != nil {
 		t.Fatalf("lookup = %d %s", lookupStatus, lookupBody)
 	}
-	if lookup.Domain != "example.com" || len(lookup.Accounts) != 1 || lookup.Accounts[0].Managed || lookup.RDAP.Registrar != "Example Registrar GmbH <script>" {
+	if lookup.Domain != "example-com.test" || len(lookup.Accounts) != 1 || lookup.Accounts[0].Managed || lookup.RDAP.Registrar != "Example Registrar GmbH <script>" {
 		t.Errorf("lookup = %+v", lookup)
 	}
 	if addStatus != http.StatusCreated || againStatus != http.StatusConflict {
 		t.Errorf("add = %d %s, again = %d", addStatus, addBody, againStatus)
 	}
-	for _, want := range []string{`dh-domain-heading">example&#46;com`, "Example Registrar GmbH &#60;script&#62;", "(RDAP) |", "&#8364;9&#46;90", "Billing yearly"} {
+	for _, want := range []string{`dh-domain-heading">example&#45;com&#46;test`, "Example Registrar GmbH &#60;script&#62;", "(RDAP) |", "&#8364;9&#46;90", "Billing yearly"} {
 		if !strings.Contains(manualPage, want) {
 			t.Errorf("manual page lacks %q:\n%s", want, manualPage)
 		}
@@ -250,7 +250,7 @@ func TestPreviewDataLoadsAndRenders(t *testing.T) {
 	e, _, stderr := fileEnv(map[string]string{"DOMAINHAVEN_DATA_DIR": dir}, nil)
 
 	// Act
-	a, err := setup("serve", nil, e, nil)
+	a, err := setup(context.Background(), "serve", nil, e, nil)
 	if err == nil {
 		err = a.repo.Republish(context.Background())
 	}

@@ -133,19 +133,25 @@ type eventLog struct {
 	log    *slog.Logger
 	msg    string
 	window time.Duration
-	// afterFunc ist time.AfterFunc ohne Rückgabewert; Tests setzen eine
-	// eigene Uhr ein
-	afterFunc func(time.Duration, func())
+	// afterFunc ist time.AfterFunc und liefert nur dessen Stop; Tests setzen
+	// eine eigene Uhr ein
+	afterFunc func(time.Duration, func()) (stop func())
 
 	mu   sync.Mutex
 	open bool // ein Zeitraum läuft
 	more int  // Ereignisse in diesem Zeitraum nach dem ersten
+	// stop hält den Timer des laufenden Zeitraums an
+	stop   func()
+	closed bool // nach close startet kein Timer mehr
 }
 
 func newEventLog(log *slog.Logger, msg string) *eventLog {
 	return &eventLog{
 		log: log, msg: msg, window: logWindow,
-		afterFunc: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
+		afterFunc: func(d time.Duration, f func()) func() {
+			t := time.AfterFunc(d, f)
+			return func() { t.Stop() }
+		},
 	}
 }
 
@@ -154,13 +160,16 @@ func newEventLog(log *slog.Logger, msg string) *eventLog {
 func (e *eventLog) add(attrs ...any) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.closed {
+		return
+	}
 	if e.open {
 		e.more++
 		return
 	}
 	e.open = true
 	e.log.Warn(e.msg, attrs...)
-	e.afterFunc(e.window, e.flush)
+	e.stop = e.afterFunc(e.window, e.flush)
 }
 
 // flush beendet einen Zeitraum: Es schreibt die Zahl der Ereignisse nach dem
@@ -169,12 +178,37 @@ func (e *eventLog) add(attrs ...any) {
 func (e *eventLog) flush() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.closed {
+		return
+	}
 	if e.more == 0 {
 		e.open = false
 		return
 	}
+	e.summarise()
+	e.stop = e.afterFunc(e.window, e.flush)
+}
+
+// close hält den Timer beim Herunterfahren an und schreibt, was noch nur
+// gezählt ist. Danach nimmt eventLog keine Ereignisse mehr an.
+func (e *eventLog) close() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return
+	}
+	e.closed = true
+	if e.stop != nil {
+		e.stop()
+	}
+	if e.more > 0 {
+		e.summarise()
+	}
+}
+
+// summarise schreibt die gezählten Ereignisse als eine Zeile; e.mu ist gehalten.
+func (e *eventLog) summarise() {
 	e.log.Warn(e.msg, "count", e.more, "window", e.window.String(),
 		"note", "summary of further events of this kind; the first one was logged with its details")
 	e.more = 0
-	e.afterFunc(e.window, e.flush)
 }

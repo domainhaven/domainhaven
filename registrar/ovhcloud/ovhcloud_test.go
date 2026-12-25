@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -211,7 +212,7 @@ func TestSignMatchesIndependentlyComputedValues(t *testing.T) {
 		want string
 	}{
 		{"https://api.eu.ovhcloud.com/1.0/domain", 1795856400, "$1$33d946f9595bac0255179f55b0181bcfe7e1628f"},
-		{"https://api.eu.ovhcloud.com/1.0/domain/example.com?x=1", 1795856405, "$1$76f4bd789cd76a0355cba2eb8fb5484d5cd6e82d"},
+		{"https://api.eu.ovhcloud.com/1.0/domain/example-com.test?x=1", 1795856405, "$1$e68bdb13672cbb2e18b0e8a75d6ebe4aa19cc51b"},
 	}
 	for _, c := range cases {
 		// Act
@@ -240,16 +241,16 @@ func TestListDomainsMapsRecordedResponse(t *testing.T) {
 	}
 	got := byName(domains)
 
-	com := got["example.com"]
+	com := got["example-com.test"]
 	if boolValue(com.Locked) != "true" || boolValue(com.AutoRenew) != "true" || com.Status != "ok" ||
 		com.Expires == nil || !com.Expires.Equal(date("2027-08-13T02:00:00Z")) || com.Expires.Location() != time.UTC {
-		t.Errorf("example.com = %+v", com)
+		t.Errorf("example-com.test = %+v", com)
 	}
 	if com.Account != "ovhcloud-test" || com.Source != model.SourceRegistrar || com.FetchedAt == nil || !com.FetchedAt.Equal(fixedNow) {
-		t.Errorf("example.com metadata = %+v", com)
+		t.Errorf("example-com.test metadata = %+v", com)
 	}
 	if com.Created != nil || com.Cost != nil {
-		t.Errorf("example.com: created and cost are not read, got %+v", com)
+		t.Errorf("example-com.test: created and cost are not read, got %+v", com)
 	}
 
 	idn := got["xn--bcher-kva.example"]
@@ -258,14 +259,14 @@ func TestListDomainsMapsRecordedResponse(t *testing.T) {
 		t.Errorf("IDN = %+v", idn)
 	}
 
-	net := got["example.net"]
+	net := got["example-net.test"]
 	if net.Locked != nil || net.AutoRenew != nil || net.Expires != nil || net.Status != "expired, suspended" {
-		t.Errorf("example.net (locking, unpaid and a bad date stay unknown) = %+v", net)
+		t.Errorf("example-net.test (locking, unpaid and a bad date stay unknown) = %+v", net)
 	}
 
-	org := got["example.org"]
+	org := got["example-org.test"]
 	if org.Expires != nil || org.Locked != nil || org.Status != "" || org.Account != "ovhcloud-test" {
-		t.Errorf("example.org (details not found) = %+v", org)
+		t.Errorf("example-org.test (details not found) = %+v", org)
 	}
 }
 
@@ -312,10 +313,10 @@ func TestOnlyReadEndpointsAreCalled(t *testing.T) {
 	want := []string{
 		"GET /1.0/auth/time",
 		"GET /1.0/domain",
-		"GET /1.0/domain/example.com",
+		"GET /1.0/domain/example-com.test",
 		"GET /1.0/domain/xn--bcher-kva.example",
-		"GET /1.0/domain/example.net",
-		"GET /1.0/domain/example.org",
+		"GET /1.0/domain/example-net.test",
+		"GET /1.0/domain/example-org.test",
 	}
 	if got := h.fake.calls(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("calls =\n%s", strings.Join(got, "\n"))
@@ -331,14 +332,14 @@ func TestAllowlistRefusesOtherEndpoints(t *testing.T) {
 		}),
 	}, slog.New(slog.DiscardHandler), time.Now, sleep)
 	paths := []string{
-		"/domain/example.com/nameServer",
-		"/domain/example.com/serviceInfos",
-		"/domain/example.com/task",
+		"/domain/example-com.test/nameServer",
+		"/domain/example-com.test/serviceInfos",
+		"/domain/example-com.test/task",
 		"/domain/contact",
 		"/domain/zone",
 		"/domain/../me",
-		"/domain/example.com/../../me",
-		"/domain/Example.com",
+		"/domain/example-com.test/../../me",
+		"/domain/Example-Com.test",
 		"/domain/",
 		"/me",
 		"/auth/credential",
@@ -371,7 +372,7 @@ func TestKeysAndContactDataNeverLeave(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := json.Marshal(domains)
-	for _, leak := range []string{"fixture-owner-id", "fixture-admin-id", "ns1.example.net", fakeAppSecret, fakeConsumerKey, fakeAppKey} {
+	for _, leak := range []string{"fixture-owner-id", "fixture-admin-id", "ns1.example-net.test", fakeAppSecret, fakeConsumerKey, fakeAppKey} {
 		if strings.Contains(string(out), leak) || strings.Contains(h.logs.String(), leak) {
 			t.Errorf("%q leaked into domains or logs", leak)
 		}
@@ -517,7 +518,9 @@ func TestRetryWait(t *testing.T) {
 		{"", 0, baseBackoff},
 		{"", 2, 4 * baseBackoff},
 		{"soon", 1, 2 * baseBackoff},
-		{"3600", 0, 0},
+		{"3600", 0, time.Hour},
+		{"-5", 0, time.Second},
+		{"99999999999", 0, math.MaxInt32 * time.Second},
 	}
 	for _, c := range cases {
 		// Act

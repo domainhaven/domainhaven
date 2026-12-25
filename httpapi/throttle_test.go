@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -93,7 +94,7 @@ func countingGuardFixtureWithLimit(t *testing.T, limit int) (http.Handler, *sign
 	guard.after = clock.after
 	// Die Zeiträume der Log-Zeilen beendet der Test selbst mit flush
 	for _, e := range []*eventLog{guard.failed, guard.refused, guard.tokens} {
-		e.afterFunc = func(time.Duration, func()) {}
+		e.afterFunc = func(time.Duration, func()) func() { return func() {} }
 	}
 	h, err := newHandler(Options{
 		Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(),
@@ -654,9 +655,10 @@ func TestEventLogStartsItsWindowWithTheFirstEvent(t *testing.T) {
 	e := newEventLog(slog.New(slog.NewTextHandler(logs, nil)), "something happened")
 	var windows []time.Duration
 	var end func()
-	e.afterFunc = func(d time.Duration, f func()) {
+	e.afterFunc = func(d time.Duration, f func()) func() {
 		windows = append(windows, d)
 		end = f
+		return func() {}
 	}
 
 	// Act
@@ -672,5 +674,60 @@ func TestEventLogStartsItsWindowWithTheFirstEvent(t *testing.T) {
 	out := logs.String()
 	if strings.Count(out, "\n") != 2 || !strings.Contains(out, "detail=first") || strings.Contains(out, "detail=second") || !strings.Contains(out, "count=1") {
 		t.Errorf("logs:\n%s", out)
+	}
+}
+
+func TestEventLogCloseStopsTheTimerAndWritesTheRest(t *testing.T) {
+	// Arrange
+	logs := &strings.Builder{}
+	e := newEventLog(slog.New(slog.NewTextHandler(logs, nil)), "something happened")
+	var stopped int
+	var end func()
+	e.afterFunc = func(_ time.Duration, f func()) func() {
+		end = f
+		return func() { stopped++ }
+	}
+	e.add()
+	e.add()
+
+	// Act
+	e.close()
+	e.close()
+	end() // ein Timer, der beim Anhalten schon lief
+	e.add()
+
+	// Assert
+	if stopped != 1 {
+		t.Errorf("timer stopped %d times, want 1", stopped)
+	}
+	if out := logs.String(); strings.Count(out, "\n") != 2 || !strings.Contains(out, "count=1") {
+		t.Errorf("want the first event and one summary:\n%s", out)
+	}
+}
+
+func TestServeClosesTheHandlerAtShutdown(t *testing.T) {
+	// Arrange
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
+	f := newFixture(t, stubStore{}, nil)
+	srv := NewServer(f.handler, discard)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	err = Serve(ctx, srv, ln)
+
+	// Assert
+	h, ok := f.handler.(*appHandler)
+	if err != nil || !ok {
+		t.Fatalf("Serve = %v, handler %T", err, f.handler)
+	}
+	for _, e := range h.events {
+		if !e.closed {
+			t.Errorf("event log %q still open", e.msg)
+		}
 	}
 }

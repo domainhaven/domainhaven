@@ -117,16 +117,16 @@ func TestLookupsShareAQuotaAndAnswer429WhenItIsUsedUp(t *testing.T) {
 	// Act
 	for i := range LookupBurst {
 		path := "/api/domains/lookup"
-		body := `{"domain": "example.com"}`
+		body := `{"domain": "example-com.test"}`
 		if i%2 == 1 {
-			path, body = "/api/domains", `{"domain": "example.com", "account": "Hetzner"}`
+			path, body = "/api/domains", `{"domain": "example-com.test", "account": "Hetzner"}`
 		}
 		if rec := do(h, request{path: path, body: body}); rec.Code/100 != 2 {
 			t.Fatalf("request %d: status = %d, body = %q", i, rec.Code, rec.Body.String())
 		}
 	}
-	lookup := do(h, request{path: "/api/domains/lookup", body: `{"domain": "example.com"}`})
-	add := do(h, request{path: "/api/domains", body: `{"domain": "example.com", "account": "Hetzner"}`})
+	lookup := do(h, request{path: "/api/domains/lookup", body: `{"domain": "example-com.test"}`})
+	add := do(h, request{path: "/api/domains", body: `{"domain": "example-com.test", "account": "Hetzner"}`})
 
 	// Assert
 	for name, rec := range map[string]*httptest.ResponseRecorder{"lookup": lookup, "add": add} {
@@ -152,9 +152,9 @@ func TestLookupQuotaDoesNotCountRefusedRequests(t *testing.T) {
 
 	// Act: ohne Anmeldung und mit falschem Typ fragt niemand RDAP
 	for range LookupBurst + 5 {
-		do(h, request{path: "/api/domains/lookup", body: `{"domain": "example.com"}`, noAuth: true})
+		do(h, request{path: "/api/domains/lookup", body: `{"domain": "example-com.test"}`, noAuth: true})
 	}
-	rec := do(h, request{path: "/api/domains/lookup", body: `{"domain": "example.com"}`})
+	rec := do(h, request{path: "/api/domains/lookup", body: `{"domain": "example-com.test"}`})
 
 	// Assert
 	if rec.Code != http.StatusOK {
@@ -167,7 +167,7 @@ func TestAddAtTheLimitOfManualDomainsIsAConflict(t *testing.T) {
 	h, _ := domainsHandler(t, &stubDomains{addErr: manual.ErrLimit})
 
 	// Act
-	rec := do(h, request{path: "/api/domains", body: `{"domain": "example.com", "account": "Hetzner"}`})
+	rec := do(h, request{path: "/api/domains", body: `{"domain": "example-com.test", "account": "Hetzner"}`})
 
 	// Assert
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), fmt.Sprintf("at most %d manually added domains", manual.MaxManualDomains)) {

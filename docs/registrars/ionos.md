@@ -120,7 +120,10 @@ One sync makes one list request per 100 domains plus one detail request per
 domain, because only the details have the expiry date, transfer lock and
 auto-renew. A portfolio of 50 domains needs 51 requests, well below the
 hourly limit; with the default `sync_interval` of `6h` the limit only matters
-for portfolios of more than about 1000 domains.
+for portfolios of more than about 1000 domains. Requests are at least 500 ms
+apart, so 1000 domains take at least 8 minutes; the time limit of the account
+grows with the number of domains (see
+[Time limits](../architecture.md#time-limits)).
 
 | DomainHaven field | IONOS field |
 |-------------------|-------------|
@@ -142,8 +145,11 @@ for portfolios of more than about 1000 domains.
   fails the account's sync, and its domains from the last successful sync
   are kept.
 - After `429` or `503` the client waits for `Retry-After` if the server
-  sends it (at most 5 minutes), otherwise 10, 20 and 40 seconds, and gives
-  up after three retries. The sync is tried again at the next interval.
+  sends it, otherwise 10, 20 and 40 seconds, and gives up after three
+  retries. A pause of more than 5 minutes, or longer than the time the
+  account has left, fails the account at once, and the error names the
+  pause (see [Time limits](../architecture.md#time-limits)).
+  The sync is tried again at the next interval.
 - The domain ID must be a UUID before it becomes part of a path, so an ID
   can never reach another endpoint.
 

@@ -17,15 +17,15 @@ const texts = {
 describe('noticeLink', () => {
 	test('keeps pages of the UI and https addresses', () => {
 		// Act
-		const got = ['?page=domain-example.com', '?page=account-inwx-main', 'https://github.com/domainhaven/domainhaven/releases/tag/v0.2.0'].map(notices.noticeLink);
+		const got = ['?page=domain-example-com.test', '?page=account-inwx-main', 'https://github.com/domainhaven/domainhaven/releases/tag/v0.2.0'].map(notices.noticeLink);
 
 		// Assert
-		assert.deepEqual(got, ['?page=domain-example.com', '?page=account-inwx-main', 'https://github.com/domainhaven/domainhaven/releases/tag/v0.2.0']);
+		assert.deepEqual(got, ['?page=domain-example-com.test', '?page=account-inwx-main', 'https://github.com/domainhaven/domainhaven/releases/tag/v0.2.0']);
 	});
 
 	test('drops everything else', () => {
 		// Act
-		const got = [undefined, 42, '', 'javascript:alert(1)', 'http://example.com/', '?page=../x', '?page=a b', '//evil.example/', 'not a url'].map(notices.noticeLink);
+		const got = [undefined, 42, '', 'javascript:alert(1)', 'http://example-com.test/', '?page=../x', '?page=a b', '//evil.example/', 'not a url'].map(notices.noticeLink);
 
 		// Assert
 		assert.deepEqual(got, ['', '', '', '', '', '', '', '', '']);
