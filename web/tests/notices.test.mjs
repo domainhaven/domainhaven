@@ -182,7 +182,7 @@ describe('leaveOutReminded', () => {
 
 		// Assert
 		assert.deepEqual(placed.after, [reminder]);
-		assert.deepEqual(good, { hidden: [true, false], count: 1, next: 1 });
+		assert.deepEqual(good, { hidden: [true, false], count: 1, next: 1, others: [] });
 	});
 
 	test('keeps domains for other notices and reports an empty line', () => {
@@ -191,13 +191,58 @@ describe('leaveOutReminded', () => {
 		const none = notices.leaveOutReminded(['a.example'], [{ id: 'expiry:a.example:2027-01-01:60' }]);
 
 		// Assert
-		assert.deepEqual(kept, { hidden: [false], count: 1, next: 0 });
-		assert.deepEqual(none, { hidden: [true], count: 0, next: -1 });
+		assert.deepEqual(kept, { hidden: [false], count: 1, next: 0, others: [{ id: 'update:0.2.0' }] });
+		assert.deepEqual(none, { hidden: [true], count: 0, next: -1, others: [] });
 	});
 
 	test('writes the count with its singular and plural text', () => {
 		// Act and assert
 		assert.equal(notices.countText('1 domain', '{n} domains', 1), '1 domain');
 		assert.equal(notices.countText('1 domain', '{n} domains', 5), '5 domains');
+	});
+});
+
+describe('summaryLine', () => {
+	const summary = {
+		domains: 0,
+		fine: 3,
+		accounts: 0,
+		texts: {
+			domains: { one: '1 domain needs a look.', other: '{n} domains need a look.' },
+			fine: { one: '1 is fine.', other: '{n} are fine.' },
+			accounts: { one: '1 account failed to sync.', other: '{n} accounts failed to sync.' },
+			notices: { one: '1 notice needs a look.', other: '{n} notices need a look.' },
+			allFine: 'All domains are fine.',
+		},
+	};
+
+	test('says all is fine only for an empty list', () => {
+		// Act and assert
+		assert.deepEqual(notices.summaryLine(summary, 0, []), { alarm: '', rest: 'All domains are fine.' });
+	});
+
+	test('counts a domain with a reminder row and takes it from the fine ones', () => {
+		// Act and assert
+		assert.deepEqual(notices.summaryLine(summary, 1, []), { alarm: '1 domain needs a look.', rest: '2 are fine.' });
+		assert.deepEqual(notices.summaryLine({ ...summary, domains: 2 }, 2, []), { alarm: '4 domains need a look.', rest: '1 is fine.' });
+	});
+
+	test('names failed accounts instead of saying all is fine', () => {
+		// Act and assert
+		assert.deepEqual(notices.summaryLine({ ...summary, accounts: 1 }, 0, []), { alarm: '1 account failed to sync.', rest: '' });
+	});
+
+	test('names other rows, in alarm colour only if one needs action', () => {
+		// Act and assert
+		assert.deepEqual(notices.summaryLine(summary, 0, [{ level: 'info' }]), { alarm: '', rest: '1 notice needs a look.' });
+		assert.deepEqual(notices.summaryLine(summary, 0, [{ level: 'info' }, { level: 'alarm' }]), { alarm: '2 notices need a look.', rest: '' });
+	});
+
+	test('reads the data of the page and rejects anything else', () => {
+		// Act and assert
+		assert.deepEqual(notices.parseSummary(JSON.stringify(summary)), summary);
+		for (const bad of [null, '', 'x', '1', '{}']) {
+			assert.equal(notices.parseSummary(bad), null, String(bad));
+		}
 	});
 });

@@ -108,11 +108,30 @@
 		}
 	}
 
+	// Der Satz über der Liste folgt ihren Zeilen
+	function showSummary(reminded, others) {
+		var el = document.querySelector('main [data-dh-summary]');
+		var summary = el ? noticesCore.parseSummary(el.getAttribute('data-dh-summary')) : null;
+		if (!summary) {
+			return;
+		}
+		var line = noticesCore.summaryLine(summary, reminded, others);
+		el.textContent = '';
+		if (line.alarm) {
+			var alarm = document.createElement('strong');
+			alarm.className = 'dh-alarm';
+			alarm.textContent = line.alarm;
+			el.appendChild(alarm);
+		}
+		el.appendChild(document.createTextNode((line.alarm && line.rest ? ' ' : '') + line.rest));
+	}
+
 	// Domains mit eigener Erinnerungszeile stehen nicht auch unter "All good";
-	// nach dem Wegklicken kommen sie zurück
+	// nach dem Wegklicken kommen sie zurück. Der Satz darüber folgt.
 	function showGood(rowless) {
 		var good = /** @type {HTMLElement | null} */ (document.querySelector('main .dh-good'));
 		if (!good) {
+			showSummary(0, rowless);
 			return;
 		}
 		var items = /** @type {HTMLElement[]} */ (Array.prototype.slice.call(good.querySelectorAll('[data-dh-good]')));
@@ -127,7 +146,7 @@
 		});
 		good.hidden = !result.count;
 		setCount(good.querySelector('[data-dh-good-count]'), result.count);
-		setCount(document.querySelector('main [data-dh-fine]'), result.count);
+		showSummary(items.length - result.count, result.others);
 		if (result.next >= 0) {
 			good.querySelector('[data-dh-good-name]').textContent = items[result.next].getAttribute('data-dh-name');
 			good.querySelector('[data-dh-good-date]').textContent = items[result.next].getAttribute('data-dh-date');

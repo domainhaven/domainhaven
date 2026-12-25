@@ -294,7 +294,8 @@
 	// Hinweis eine eigene Zeile haben (rowless: die Hinweise ohne Zeile der
 	// Seite). names sind die Namen der Zeilen in "All good"; das Ergebnis
 	// sagt je Zeile, ob sie ausgeblendet wird, wie viele bleiben und welche
-	// als erste abläuft (-1, wenn keine bleibt).
+	// als erste abläuft (-1, wenn keine bleibt). others sind die Hinweise ohne
+	// Zeile, die zu keiner dieser Domains gehören.
 	function leaveOutReminded(names, rowless) {
 		var reminded = rowless.map(function (n) {
 			var match = /^expiry:([^:]+):/.exec(n.id);
@@ -309,12 +310,50 @@
 				return !h;
 			}).length,
 			next: hidden.indexOf(false),
+			others: rowless.filter(function (_n, i) {
+				return names.indexOf(reminded[i]) < 0;
+			}),
 		};
 	}
 
 	// Ein Text mit Anzahl aus data-dh-one und data-dh-other ({n})
 	function countText(one, other, n) {
 		return n === 1 ? one : other.replace('{n}', String(n));
+	}
+
+	// Die Zahlen und Texte hinter dem Satz über der Liste (data-dh-summary der
+	// Übersicht); null, wenn sie nicht die erwartete Form haben
+	function parseSummary(json) {
+		var data;
+		try {
+			data = JSON.parse(json);
+		} catch (e) {
+			return null;
+		}
+		return data && typeof data === 'object' && data.texts ? data : null;
+	}
+
+	// Der Satz über der Liste, wie writeSummary (render/overview.go) ihn
+	// bildet, ergänzt um die Zeilen der Hinweise: reminded Domains mit
+	// Erinnerungszeile, others die übrigen Zeilen ohne Domain oder Konto der
+	// Seite. alarm ist der hervorgehobene Teil, rest der Rest.
+	function summaryLine(summary, reminded, others) {
+		var texts = summary.texts;
+		function text(t, n) {
+			return countText(t.one, t.other, n);
+		}
+		var domains = summary.domains + reminded;
+		if (domains) {
+			return { alarm: text(texts.domains, domains), rest: text(texts.fine, summary.fine - reminded) };
+		}
+		if (summary.accounts) {
+			return { alarm: text(texts.accounts, summary.accounts), rest: '' };
+		}
+		if (!others.length) {
+			return { alarm: '', rest: texts.allFine };
+		}
+		var line = text(texts.notices, others.length);
+		return noticesNeedAction(others) ? { alarm: line, rest: '' } : { alarm: '', rest: line };
 	}
 
 	return {
@@ -335,6 +374,8 @@
 			placeNotices: placeNotices,
 			leaveOutReminded: leaveOutReminded,
 			countText: countText,
+			parseSummary: parseSummary,
+			summaryLine: summaryLine,
 		},
 		days: {
 			parseDaysTexts: parseDaysTexts,

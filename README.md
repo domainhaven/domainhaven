@@ -991,7 +991,8 @@ registration date, so such a gap stays empty. `DOMAINHAVEN_RDAP_ENABLED=false`
 
 After each sync, DomainHaven writes `domains.json` and these pages:
 
-- **Overview** (home page): one sentence such as "3 domains need a look.",
+- **Overview** (home page): one sentence such as "3 domains need a look."
+  ("All domains are fine." only while nothing is listed below it),
   then `// needs a look`: one row for every failed registrar sync and every
   domain that is expired, due within 30 days, being transferred, unlocked
   or has no known expiry date, each with a hint what to do at the registrar, and the

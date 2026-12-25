@@ -185,7 +185,10 @@ expiry soon, sync failed, update available and security notice (see
   notice (`data-dh-notice`). Texts come from `render/strings.go` with the
   response. Without JavaScript the list shows the overview's own rows
   without *Dismiss*. When nothing needs a look, the list is hidden: the
-  summary sentence already says that all domains are fine.
+  summary sentence already says that all domains are fine. The sentence
+  follows the list: `notices.js` counts domains with a reminder row as
+  domains that need a look, and "All domains are fine." appears only while
+  the list is empty; a failed account or any other row is named instead.
 - Without sign-in in `prod`, the server leaves out update and security
   notices altogether (see
   [Who sees which notices](notifications.md#who-sees-which-notices)).
