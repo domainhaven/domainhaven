@@ -2,6 +2,7 @@ package registrar
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -13,19 +14,36 @@ import (
 // Teile der Variablennamen, die Detect auswertet. Ein Konto wird aus
 // <prefix><ADAPTER>[_<NAME>]_<SECRET>[_FILE] erkannt, z. B.
 // DOMAINHAVEN_INWX_MAIN_PASSWORD_FILE; <prefix><ADAPTER>[_<NAME>]_ENDPOINT
-// wählt den Endpunkt. Der Endpunkt ist kein Geheimnis und hat kein _FILE.
+// wählt den Endpunkt und <prefix><ADAPTER>[_<NAME>]_LABEL das Label. Ein
+// Konto ohne API hat keine Secrets; es entsteht allein aus
+// <prefix>MANUAL[_<NAME>]_LABEL. Endpunkt und Label sind keine Geheimnisse
+// und haben kein _FILE.
 const (
 	fileSuffix     = "_FILE"
 	endpointSuffix = "ENDPOINT"
+	labelSuffix    = "LABEL"
 )
+
+// IsAccountSetting meldet, ob Detect die Variable name als Endpunkt oder
+// Label eines Kontos liest.
+func IsAccountSetting(name string) bool {
+	return strings.HasSuffix(name, "_"+endpointSuffix) || strings.HasSuffix(name, "_"+labelSuffix)
+}
+
+// isSetting meldet, ob field ein Endpunkt oder Label ist, kein Secret.
+func isSetting(field string) bool { return field == endpointSuffix || field == labelSuffix }
 
 // Detection ist das Ergebnis von Detect: Zugangsdaten, die in der Umgebung
 // stehen, gruppiert nach Adapter und Kontoname. Sie enthält nur Namen von
 // Variablen, nie Werte.
 type Detection struct {
 	Sets []CredentialSet
+	// Invalid sind Variablen mit ungültigem Wert, je mit dem Grund; der
+	// Start bricht dann ab.
+	Invalid []error
 	// Ignored sind Variablen mit dem Präfix eines Adapters, aus denen sich
-	// kein Konto ergibt: ein unbekanntes Secret, nur ein Endpunkt oder eine
+	// kein Konto ergibt: ein unbekanntes Secret, nur ein Endpunkt oder Label
+	// bei einem Adapter mit API, ein Endpunkt ohne API oder eine
 	// zu lange ID. Sie können auch eigene Namen aus config.json sein.
 	Ignored []string
 	// Unknown sind gesetzte Variablen mit dem Präfix, die zu keinem Adapter
@@ -51,7 +69,8 @@ type CredentialSet struct {
 func (s CredentialSet) Complete() bool { return len(s.Missing) == 0 }
 
 // Detect sucht in environ ("NAME=Wert" wie os.Environ) nach Zugangsdaten der
-// Adapter mit Credentials. Eine leere Variable zählt als nicht gesetzt, eine
+// Adapter mit Credentials und nach den Labels der Konten ohne API. Eine
+// leere Variable zählt als nicht gesetzt, eine
 // _FILE-Variable nur mit Leerzeichen ebenso; Dateien werden nicht gelesen.
 // Der Adapter steht im Namen, deshalb muss Detect keinen Registrar fragen.
 // Gesetzte Variablen mit dem Präfix, die zu keinem Adapter gehören, stehen
@@ -61,10 +80,12 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 	type group struct {
 		found     []string
 		endpoint  string
+		label     string
 		hasSecret bool
 	}
 	groups := map[key]*group{}
 	setRefs := map[string]bool{}
+	var d Detection
 	var ignored, unknown []string
 
 	for _, kv := range environ {
@@ -86,9 +107,21 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 			continue
 		}
 		account, field, ok := fieldOf(r.credentials[adapter], rest)
-		if !ok || (isFile && field == endpointSuffix) {
+		if !ok || (isFile && isSetting(field)) || (adapter == AdapterManual && field == endpointSuffix) {
 			ignored = append(ignored, name)
 			continue
+		}
+		label := ""
+		if field == labelSuffix {
+			var valid bool
+			label, valid = CleanLabel(value)
+			if label == "" {
+				continue
+			}
+			if !valid {
+				d.Invalid = append(d.Invalid, fmt.Errorf("%s: use at most %d printable characters", name, MaxLabelLength))
+				continue
+			}
 		}
 		k := key{adapter, account}
 		g := groups[k]
@@ -97,21 +130,25 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 			groups[k] = g
 		}
 		g.found = append(g.found, name)
-		if field == endpointSuffix {
+		switch field {
+		case labelSuffix:
+			g.label = label
+		case endpointSuffix:
 			g.endpoint = strings.TrimSpace(value)
-			continue
+		default:
+			g.hasSecret = true
+			setRefs[base] = true
 		}
-		g.hasSecret = true
-		setRefs[base] = true
 	}
 
-	var d Detection
 	for k, g := range groups {
 		id := k.adapter
 		if k.name != "" {
 			id += "-" + strings.ToLower(strings.ReplaceAll(k.name, "_", "-"))
 		}
-		if !g.hasSecret || !model.ValidAccountID(id) {
+		// Ein Konto ohne API entsteht aus dem Label, jedes andere aus Secrets
+		complete := g.hasSecret || (k.adapter == AdapterManual && g.label != "")
+		if !complete || !model.ValidAccountID(id) {
 			ignored = append(ignored, g.found...)
 			continue
 		}
@@ -124,6 +161,7 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 			Account: model.RegistrarAccount{
 				ID:       id,
 				Adapter:  k.adapter,
+				Label:    g.label,
 				Endpoint: g.endpoint,
 				Secrets:  map[string]string{},
 				Origin:   model.OriginDetected,
@@ -142,6 +180,9 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 				set.Account.Secrets[s] = ref
 			}
 		}
+		if len(set.Account.Secrets) == 0 {
+			set.Account.Secrets = nil
+		}
 		d.Sets = append(d.Sets, set)
 	}
 	slices.SortFunc(d.Sets, func(a, b CredentialSet) int { return cmp.Compare(a.Account.ID, b.Account.ID) })
@@ -154,7 +195,8 @@ func (r *Registry) Detect(prefix string, environ []string) Detection {
 
 // Candidates liefert zu einer Variable mit dem Präfix eines Adapters die
 // Namen, die Detect an ihrer Stelle erkannt hätte: der Anfang des Namens,
-// Teil für Teil gekürzt, mit jedem Secret des Adapters (und ENDPOINT) am
+// Teil für Teil gekürzt, mit jedem Secret des Adapters (sowie LABEL und
+// ENDPOINT) am
 // Ende. Wer einen Tippfehler meldet, sucht darin den ähnlichsten. Ohne
 // passenden Adapter ist die Liste leer.
 func (r *Registry) Candidates(prefix, name string) []string {
@@ -164,12 +206,15 @@ func (r *Registry) Candidates(prefix, name string) []string {
 		return nil
 	}
 	c := r.credentials[adapter]
-	fields := make([]string, 0, 1+len(c.Required)+len(c.Optional))
+	fields := make([]string, 0, 2+len(c.Required)+len(c.Optional))
 	for _, s := range slices.Concat(c.Required, c.Optional) {
 		fields = append(fields, strings.ToUpper(s))
 	}
 	if !isFile {
-		fields = append(fields, endpointSuffix)
+		fields = append(fields, labelSuffix)
+		if adapter != AdapterManual {
+			fields = append(fields, endpointSuffix)
+		}
 	}
 	suffix := ""
 	if isFile {
@@ -192,7 +237,8 @@ func (r *Registry) Candidates(prefix, name string) []string {
 // adapterOf trennt den Adapter vom Rest des Namens. Bei Adaptern, deren
 // Name Anfang eines anderen ist, gewinnt der längere.
 func (r *Registry) adapterOf(name string) (adapter, rest string, ok bool) {
-	for _, a := range slices.Sorted(maps.Keys(r.credentials)) {
+	// Konten ohne API haben keine Credentials, werden aber auch erkannt
+	for _, a := range slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(r.credentials)), AdapterManual))) {
 		if after, found := strings.CutPrefix(name, strings.ToUpper(a)+"_"); found && len(a) > len(adapter) {
 			adapter, rest, ok = a, after, true
 		}
@@ -200,12 +246,12 @@ func (r *Registry) adapterOf(name string) (adapter, rest string, ok bool) {
 	return adapter, rest, ok
 }
 
-// fieldOf trennt Kontoname und Secret (oder ENDPOINT) am Ende von rest. Das
+// fieldOf trennt Kontoname und Secret (oder ENDPOINT, LABEL) am Ende von rest. Das
 // längste passende Secret gewinnt, damit ein Name wie APPLICATION_SECRET
 // nicht an einem kürzeren Secret hängen bleibt.
 func fieldOf(c Credentials, rest string) (account, field string, ok bool) {
-	candidates := make([]string, 0, 1+len(c.Required)+len(c.Optional))
-	candidates = append(candidates, endpointSuffix)
+	candidates := make([]string, 0, 2+len(c.Required)+len(c.Optional))
+	candidates = append(candidates, endpointSuffix, labelSuffix)
 	for _, s := range slices.Concat(c.Required, c.Optional) {
 		candidates = append(candidates, strings.ToUpper(s))
 	}
@@ -219,7 +265,7 @@ func fieldOf(c Credentials, rest string) (account, field string, ok bool) {
 			account, field, ok = name, f, true
 		}
 	}
-	if ok && field != endpointSuffix {
+	if ok && !isSetting(field) {
 		field = strings.ToLower(field)
 	}
 	return account, field, ok

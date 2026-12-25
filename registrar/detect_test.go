@@ -290,10 +290,10 @@ func TestCandidatesNameWhatDetectWouldHaveRecognised(t *testing.T) {
 				}
 			}
 			// Jeder Vorschlag ist ein Name, aus dem Detect ein Konto oder
-			// einen Endpunkt liest
+			// einen Endpunkt oder ein Label liest
 			for _, c := range got {
 				d := r.Detect(prefix, []string{c + "=test-value"})
-				if len(d.Unknown) != 0 || (len(d.Sets) == 0 && !strings.HasSuffix(c, "_ENDPOINT")) {
+				if len(d.Unknown) != 0 || (len(d.Sets) == 0 && !registrar.IsAccountSetting(c)) {
 					t.Errorf("Detect does not recognise the candidate %s: %+v", c, d)
 				}
 			}
