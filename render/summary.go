@@ -61,6 +61,11 @@ type SummarySync struct {
 	Accounts       int              `json:"accounts"`
 	Failed         int              `json:"failed"`
 	FailedAccounts []SummaryAccount `json:"failed_accounts"`
+	// NotConfigured zählt die Konten, die nicht mehr konfiguriert sind, deren
+	// Domains DomainHaven aber behält; sie zählen nicht in Accounts, und
+	// State bleibt davon unberührt
+	NotConfigured         int              `json:"not_configured"`
+	NotConfiguredAccounts []SummaryAccount `json:"not_configured_accounts"`
 }
 
 // SummaryAccount ist ein Konto, dessen letzter Sync fehlschlug. Der
@@ -119,20 +124,29 @@ func Summarize(ds model.Dataset, now time.Time) Summary {
 }
 
 func summarizeSync(accounts []model.AccountStatus) SummarySync {
-	sync := SummarySync{State: SyncStateNone, Accounts: len(accounts), FailedAccounts: []SummaryAccount{}}
+	sync := SummarySync{State: SyncStateNone, FailedAccounts: []SummaryAccount{}, NotConfiguredAccounts: []SummaryAccount{}}
 	for _, st := range accounts {
 		if sync.LastAttempt == nil || st.LastAttempt.After(*sync.LastAttempt) {
 			last := st.LastAttempt.UTC()
 			sync.LastAttempt = &last
 		}
-		if st.Error != "" {
-			sync.FailedAccounts = append(sync.FailedAccounts, SummaryAccount{ID: st.ID, Name: accountName(st), LastSuccess: st.LastSuccess})
+		acc := SummaryAccount{ID: st.ID, Name: accountName(st), LastSuccess: st.LastSuccess}
+		switch {
+		case st.NotConfigured:
+			sync.NotConfiguredAccounts = append(sync.NotConfiguredAccounts, acc)
+			continue
+		case st.Error != "":
+			sync.FailedAccounts = append(sync.FailedAccounts, acc)
 		}
+		sync.Accounts++
 	}
-	slices.SortFunc(sync.FailedAccounts, func(a, b SummaryAccount) int {
+	byName := func(a, b SummaryAccount) int {
 		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
-	})
+	}
+	slices.SortFunc(sync.FailedAccounts, byName)
+	slices.SortFunc(sync.NotConfiguredAccounts, byName)
 	sync.Failed = len(sync.FailedAccounts)
+	sync.NotConfigured = len(sync.NotConfiguredAccounts)
 	switch {
 	case sync.Failed > 0:
 		sync.State = SyncStateFailed

@@ -16,9 +16,12 @@ func syncOnce(ctx context.Context, args []string, e env) int {
 	}
 	res, err := a.syncer.Run(ctx)
 	for _, st := range res.Accounts {
-		if st.Error != "" {
+		switch {
+		case st.NotConfigured:
+			fmt.Fprintf(e.stdout, "%s: not configured, %s kept\n", st.ID, render.Count(st.Domains, "domain"))
+		case st.Error != "":
 			fmt.Fprintf(e.stdout, "%s: failed: %s\n", st.ID, st.Error)
-		} else {
+		default:
 			fmt.Fprintf(e.stdout, "%s: %s\n", st.ID, render.Count(st.Domains, "domain"))
 		}
 	}

@@ -50,15 +50,21 @@ type Domain struct {
 	// RDAPCheckedAt ist die letzte RDAP-Abfrage zum Ergänzen, auch wenn sie
 	// nichts ergab; sie bestimmt, wann wieder gefragt wird.
 	RDAPCheckedAt *time.Time `json:"rdap_checked_at,omitempty"`
-	// ArchivedAt ist der Zeitpunkt, zu dem der Benutzer die Domain
-	// archiviert hat. Archivierte Domains fehlen in Übersicht, Fristen und
-	// Statistik und werden nicht mehr über RDAP abgefragt; ihre Daten und
-	// ihr Preisverlauf bleiben stehen. Das Feld ist optional, deshalb
-	// bleibt die Schemaversion 2.
+	// ArchivedAt ist der Zeitpunkt, zu dem der Benutzer oder der Sync
+	// (LostAt) die Domain archiviert hat. Archivierte Domains fehlen in
+	// Übersicht, Fristen und Statistik und werden nicht mehr über RDAP
+	// abgefragt; ihre Daten und ihr Preisverlauf bleiben stehen. Das Feld ist
+	// optional, deshalb bleibt die Schemaversion 2.
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+	// LostAt ist der Zeitpunkt, zu dem der Sync die Domain archiviert hat,
+	// weil ihr Konto abgerufen wurde und sie nicht mehr meldete. Meldet der
+	// Registrar sie wieder, holt der Sync sie aus dem Archiv; eine vom
+	// Benutzer archivierte Domain bleibt dagegen archiviert. Optional, deshalb
+	// bleibt die Schemaversion 2.
+	LostAt *time.Time `json:"lost_at,omitempty"`
 }
 
-// Archived meldet, ob der Benutzer die Domain archiviert hat.
+// Archived meldet, ob die Domain archiviert ist.
 func (d Domain) Archived() bool { return d.ArchivedAt != nil }
 
 // JSON-Namen der Felder, die aus RDAP ergänzt werden können.
@@ -172,16 +178,20 @@ type Dataset struct {
 // AccountStatus ist das Ergebnis des letzten Syncs eines Registrar-Kontos.
 // Error ist leer, wenn der letzte Versuch gelungen ist. Nach einem Fehler
 // bleiben die Domains aus dem letzten erfolgreichen Sync stehen.
+// NotConfigured steht an einem Konto, das nicht mehr konfiguriert ist, von
+// dem aber noch Domains im Bestand sind; sie bleiben, bis der Benutzer sie
+// entfernt oder das Konto wieder hinzufügt.
 type AccountStatus struct {
 	ID      string `json:"id"`
 	Adapter string `json:"adapter"`
 	Label   string `json:"label,omitempty"`
 	// Origin fehlt in Daten älterer Versionen; leer heißt config.json.
-	Origin      AccountOrigin `json:"origin,omitempty"`
-	LastAttempt time.Time     `json:"last_attempt"`
-	LastSuccess *time.Time    `json:"last_success,omitempty"`
-	Error       string        `json:"error,omitempty"`
-	Domains     int           `json:"domains"`
+	Origin        AccountOrigin `json:"origin,omitempty"`
+	LastAttempt   time.Time     `json:"last_attempt"`
+	LastSuccess   *time.Time    `json:"last_success,omitempty"`
+	Error         string        `json:"error,omitempty"`
+	Domains       int           `json:"domains"`
+	NotConfigured bool          `json:"not_configured,omitempty"`
 }
 
 // NewDataset liefert einen leeren Datenbestand in der aktuellen Schemaversion.

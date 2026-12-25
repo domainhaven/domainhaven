@@ -167,7 +167,9 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (Result, erro
 	})
 }
 
-// Remove entfernt das Konto id. Seine Domains verschwinden mit dem nächsten Sync.
+// Remove entfernt das Konto id. Seine Domains bleiben als "nicht
+// konfiguriert" stehen, bis der Benutzer sie entfernt
+// (sync.Archiver.RemoveAccountDomains) oder das Konto wieder hinzufügt.
 func (s *Service) Remove(ctx context.Context, id string) (Result, error) {
 	return s.change(ctx, "account.remove", id, func(accounts []model.RegistrarAccount) ([]model.RegistrarAccount, *model.RegistrarAccount, error) {
 		i := slices.IndexFunc(accounts, func(x model.RegistrarAccount) bool { return x.ID == id })

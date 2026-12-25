@@ -252,7 +252,8 @@ writes one line with `audit=true`, at every log level, also `warn` and
 `error`:
 
 - a registrar account added, changed or removed on the Registrars page
-  (`account.add`, `account.update`, `account.remove`),
+  (`account.add`, `account.update`, `account.remove`), and the domains of an
+  account that is no longer configured removed (`account.domains.remove`),
 - a domain added, archived or restored (`domain.add`, `domain.archive`,
   `domain.restore`),
 - a new calendar link (`calendar.link_renewed`),
@@ -754,8 +755,9 @@ The list shows every account, from `config.json` and detected, and for each
 referenced variable whether it is **set** or **not set**, never its value. A
 variable you set after the start needs a restart, because the environment of
 a container is fixed at start. **edit** changes an account (its id stays),
-**remove** takes it out of `config.json`; its domains disappear with the next
-sync. A detected account has **adopt into config.json** instead: it opens
+**remove** takes it out of `config.json`; DomainHaven keeps its domains,
+marked *account not configured*, until you remove them on the account page
+(see [Sync](#sync)). A detected account has **adopt into config.json** instead: it opens
 the form with the detected values, and saving writes the account to
 `config.json`, where its label can be changed. Nothing is ever changed at the
 registrar.
@@ -941,10 +943,8 @@ docker run --rm -v "$PWD:/src" -w /src -v domainhaven-data:/data \
   golang:1.27 go run ./cmd/domainhaven sync
 ```
 
-If an account fails, for example because of a wrong password, its error is
-shown on the overview, the registrars page and the account page, and its
-domains from the last successful sync are kept. The other accounts are synced
-as usual.
+A failing or missing account never empties the list; see
+[What a sync keeps](#what-a-sync-keeps).
 
 If a registrar leaves the registration date, the expiry date or the status
 empty (IONOS, for example, returns no registration date), DomainHaven asks
@@ -962,8 +962,9 @@ registration date, so such a gap stays empty. `DOMAINHAVEN_RDAP_ENABLED=false`
 After each sync, DomainHaven writes `domains.json` and these pages:
 
 - **Overview** (home page): one sentence such as "3 domains need a look.",
-  then `// needs a look`: one row for every failed registrar sync and every
-  domain that is expired, due within 30 days, being transferred, unlocked
+  then `// needs a look`: one row for every failed registrar sync, every
+  account that is no longer configured (see [What a sync keeps](#what-a-sync-keeps))
+  and every domain that is expired, due within 30 days, being transferred, unlocked
   or has no known expiry date, each with a hint what to do at the registrar, and the
   [notices](#notifications) with a **Dismiss** button. Each domain appears
   once. Below it, the domains without a finding or reminder as one collapsed line, the
@@ -1012,6 +1013,30 @@ After each sync, DomainHaven writes `domains.json` and these pages:
 
 The interface follows the system's light or dark mode. Its design is
 described in [docs/ui-design.md](docs/ui-design.md).
+
+### What a sync keeps
+
+A sync never empties the list because an account is missing or fails:
+
+- **An account fails**, for example because of a wrong password or a
+  timeout: its error is shown on the overview, the registrars page and the
+  account page, and its domains stay as they were at the last successful
+  sync, with its time. The other accounts are synced as usual.
+- **An account is no longer configured**, for example after a renamed or
+  missing environment variable, or after **remove** on the Registrars page:
+  its domains stay as they were, and the account is marked *account not
+  configured* under `// needs a look` on the overview, on the registrars
+  page and on its account page. Add the account again with the same ID, and
+  the next sync brings it back to normal, without duplicates. A domain that
+  another account lists now moves there. To let the domains go, use **Remove domains** on the account page; nothing changes at
+  the registrar. Through the API: `POST /api/accounts/{id}/domains/remove`
+  with the body `{}`; it answers `409` while the account is still configured.
+- **An account is synced and no longer lists a domain**, for example after a
+  transfer away or when it expired: the domain moves to the archive (see
+  [Archive domains](#archive-domains)), marked as archived by the sync. If
+  the registrar lists it again, the next sync restores it. If another of
+  your accounts lists it now, it has moved: DomainHaven keeps one record
+  under the new account and notes the change of account in its history.
 
 ### Search, filter and sort the domains
 
@@ -1118,6 +1143,11 @@ An archived domain:
   servers stay as they are;
 - stays archived when its registrar still returns it at the next sync. The
   sync keeps its data up to date in the background.
+
+The sync archives a domain by itself when its account was synced and no
+longer lists it (see [What a sync keeps](#what-a-sync-keeps)). Its detail
+page says so, and such a domain comes back by itself when the registrar
+lists it again. `domains.json` marks it with `lost_at`.
 
 If a domain occurs in more than one account, archiving archives all its
 records, and restoring restores them all. DomainHaven stores the archive
@@ -1428,8 +1458,9 @@ page; archived domains are left out.
 | `next_expiry` | `domain` (in Unicode), `expires` and `days_left` of the next domain to expire; `null` if there is none |
 | `sync.state` | `ok`, `failed` (at least one account failed at its last sync) or `none` (no registrar account, for example only domains entered by hand) |
 | `sync.last_attempt` | Time of the last sync; `null` before the first one |
-| `sync.accounts`, `sync.failed` | Number of registrar accounts, and how many failed at their last sync |
+| `sync.accounts`, `sync.failed` | Number of configured registrar accounts, and how many failed at their last sync |
 | `sync.failed_accounts` | `id`, `name` and `last_success` of each failed account; the account page shows the error |
+| `sync.not_configured`, `sync.not_configured_accounts` | Number of accounts that are no longer configured but whose domains DomainHaven keeps, and their `id`, `name` and `last_success`; they leave `sync.state` alone |
 | `renewal_cost` | The known renewal prices per year, summed per currency, for example `{"EUR": "123.40"}` |
 | `renewal_cost_known` | Number of domains with a known renewal price |
 
@@ -1439,7 +1470,8 @@ page; archived domains are left out.
   "unlocked": 1, "needs_attention": 5,
   "next_expiry": {"domain": "münchen.example", "expires": "2027-01-02T00:00:00Z", "days_left": 18},
   "sync": {"state": "failed", "last_attempt": "2026-12-15T06:00:12Z", "accounts": 3, "failed": 1,
-           "failed_accounts": [{"id": "ionos-main", "name": "IONOS", "last_success": "2026-12-14T18:00:09Z"}]},
+           "failed_accounts": [{"id": "ionos-main", "name": "IONOS", "last_success": "2026-12-14T18:00:09Z"}],
+           "not_configured": 0, "not_configured_accounts": []},
   "renewal_cost": {"EUR": "123.40", "USD": "12.00"},
   "renewal_cost_known": 12
 }

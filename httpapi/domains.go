@@ -94,6 +94,35 @@ func archiveDomain(a Archiver, archived bool, log *slog.Logger) http.Handler {
 	})
 }
 
+// AccountDomains entfernt die Domains eines Kontos, das nicht mehr
+// konfiguriert ist; dhsync.Archiver erfüllt das.
+type AccountDomains interface {
+	RemoveAccountDomains(ctx context.Context, id string) (dhsync.AccountDomainsResult, error)
+}
+
+// removeAccountDomains beantwortet POST /api/accounts/{id}/domains/remove.
+// Der Body ist ein leeres JSON-Objekt wie beim Archivieren.
+func removeAccountDomains(a AccountDomains, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var empty struct{}
+		if !decodeJSON(w, r, &empty) {
+			return
+		}
+		res, err := a.RemoveAccountDomains(r.Context(), r.PathValue("id"))
+		switch {
+		case errors.Is(err, dhsync.ErrAccountNotFound):
+			writeJSON(w, http.StatusNotFound, errorBody{Error: "DomainHaven has no domains of this account"})
+		case errors.Is(err, dhsync.ErrAccountConfigured):
+			writeJSON(w, http.StatusConflict, errorBody{Error: "this account is still configured; remove the account first"})
+		case err != nil:
+			log.Error("remove account domains", "err", err)
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, http.StatusText(http.StatusInternalServerError), err)})
+		default:
+			writeJSON(w, http.StatusOK, res)
+		}
+	})
+}
+
 // decodeJSON verlangt Content-Type application/json. Ein HTML-Formular einer
 // fremden Seite kann diesen Typ nicht senden, und fetch von dort bräuchte
 // einen CORS-Preflight, den der Server nie erlaubt. Zusammen mit

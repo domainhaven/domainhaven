@@ -1,5 +1,6 @@
 // Reine Funktionen der kleinen Bausteine: Hinweise (notices.js), Knopf zum
-// Archivieren (archive.js), Kalender-Abo und Dashboard-Schlüssel (keys.js).
+// Archivieren und zum Entfernen der Domains eines Kontos (archive.js),
+// Kalender-Abo und Dashboard-Schlüssel (keys.js).
 // Sie hängen sich an window.DomainHavenCore; core.js muss vorher geladen sein.
 (function (root, factory) {
 	'use strict';
@@ -37,6 +38,26 @@
 
 	function archiveLabel(texts, archived) {
 		return translate(texts, archived ? 'restore' : 'archive');
+	}
+
+	// --- Domains eines nicht mehr konfigurierten Kontos entfernen (Kontoseite) ---
+
+	// Inhalt von data-dh-remove-domains; null, wenn er nicht taugt
+	function parseRemoveDomains(json) {
+		var data;
+		try {
+			data = JSON.parse(json);
+		} catch (e) {
+			return null;
+		}
+		if (!data || typeof data.account !== 'string' || !data.account) {
+			return null;
+		}
+		return { account: data.account, count: typeof data.count === 'string' ? data.count : '', texts: data.texts || {} };
+	}
+
+	function removeDomainsPath(account) {
+		return 'api/accounts/' + encodeURIComponent(account) + '/domains/remove';
 	}
 
 	// --- Kalender-Abo (Fristen-Seite) ---
@@ -236,6 +257,8 @@
 			parseArchive: parseArchive,
 			archivePath: archivePath,
 			archiveLabel: archiveLabel,
+			parseRemoveDomains: parseRemoveDomains,
+			removeDomainsPath: removeDomainsPath,
 		},
 		notices: {
 			noticeLink: noticeLink,

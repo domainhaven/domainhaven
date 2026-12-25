@@ -115,6 +115,8 @@ One sync covers the accounts in a fixed order, first those from
    account fails (missing secret, wrong password, timeout, API error), its
    error is recorded in the account status, and its records from the last
    successful sync stay in place. A failing account never stops the others.
+   See [What a sync keeps](#what-a-sync-keeps) for records the fresh list
+   leaves out and for accounts that are no longer configured.
 4. Fill the fields a registrar left empty from RDAP (see
    [Filling registrar gaps from RDAP](#filling-registrar-gaps-from-rdap)).
    Only then are the changes per domain logged, so a filled field does not
@@ -126,7 +128,9 @@ One sync covers the accounts in a fixed order, first those from
    [Detail pages and contacts](#detail-pages-and-contacts)).
 6. Merge: keep every record that does not come from a registrar adapter,
    such as manual entries, and attach the fresh RDAP data to the manual
-   ones. Records of accounts that are no longer configured are dropped.
+   ones. Registrar records are merged by `mergeAccounts` (see
+   [What a sync keeps](#what-a-sync-keeps)), on the data at that moment, so
+   domains removed or archived during the sync stay that way.
    Archived records stay archived (see [Archived domains](#archived-domains)).
 7. Update the price history and the change history (see
    [Price history](#price-history) and [Change history](#change-history)),
@@ -408,6 +412,47 @@ VirusTotal, Shodan and PageSpeed Insights. They are plain links with
 `rel="noopener noreferrer"`, built from the checked Punycode name; nothing is
 fetched from them.
 
+### What a sync keeps
+
+A sync never drops a registrar record only because its account is missing
+or fails (`sync.mergeAccounts`, run in the merge under the lock of
+`sync.Repo`, and once on the data loaded at the start to know which names
+are active for the contacts):
+
+- **Fetched account.** Its fresh list replaces its records. A stored record
+  of this account whose name the list leaves out is kept and archived:
+  `archived_at` and `lost_at` are set to the time of the sync (a record the
+  user archived keeps its time and gets no `lost_at`). If another account
+  fetched in this sync lists the name, the domain has moved: the old record
+  is dropped, and the change history records one change of `account`.
+- **Failing account.** Its records stay unchanged; the status keeps
+  `last_success` and records the error.
+- **Account no longer configured** (not among the accounts with an API that
+  `AccountLister` returns, for example after a renamed variable or a
+  removal on the Registrars page). Its records stay unchanged, except one
+  that a fetched account now lists (moved, as above). Its status stays with
+  label, origin and `last_success` and gets `not_configured: true`, with the
+  error cleared and the number of kept records; without a stored status it
+  is built from the account ID. The overview lists it under `// needs a
+  look` (no notice id, so it cannot be dismissed), and the registrars,
+  domains and account pages mark it. Adding the account again with the
+  same ID makes the next sync replace its records as for any fetched
+  account, without duplicates.
+- **Removing on purpose.** `sync.Archiver.RemoveAccountDomains` (route
+  `POST /api/accounts/{id}/domains/remove`, body `{}`) removes the
+  registrar records and the status of an account that is not configured;
+  it answers `ErrAccountConfigured` (`409`) for a configured account and
+  `ErrAccountNotFound` (`404`) when nothing of it is stored. Price and
+  change history stay. The audit event is `account.domains.remove`. The
+  account page of such an account carries `data-dh-remove-domains` (ID,
+  count and texts as JSON); `archive.js` turns it into the button, asks for
+  confirmation and reloads the page.
+
+`carryArchived` copies `archived_at` from stored to fetched records only
+when the stored record has no `lost_at`: a domain the sync archived comes
+back by itself when the registrar lists it again, while one the user
+archived stays archived. Restoring through `SetArchived` clears `lost_at`.
+
 ### Archived domains
 
 The user can archive a domain they have let go (package `sync`,
@@ -442,8 +487,8 @@ Effects:
   that moment (so that an archive or restore made during the sync is kept).
   A registrar that still returns an archived domain therefore updates its
   data silently. The same name in another account is a new record and is
-  not archived. A domain a registrar no longer returns is removed by the
-  sync as before, its `archived_at` with it; its price and change history stay.
+  not archived. A domain a registrar no longer returns is archived by the
+  sync (`lost_at`); see [What a sync keeps](#what-a-sync-keeps).
 - **RDAP.** Archived records are left out of the gap filling and of the
   manual lookups, and keep their last RDAP data. Their entries in
   `contacts.json` are kept as they are and not refreshed.
@@ -554,7 +599,7 @@ functions, split by purpose:
 | `core.js` | texts and URLs, `request` (JSON request to the API with a time limit), `responseError`, the element helper `el`, the last-resort error message | every page script |
 | `core-list.js` | search, filter, sort, view and the address state of the domain list (the chosen view is also kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a browser without storage keeps it for the page only) | `domain-list.js` |
 | `core-forms.js` | the rules of the account form and the texts of the lookup | `registrars.js`, `add-domain.js` |
-| `core-widgets.js` | notices, the archive button, the checks of the calendar link and the dashboard key | `notices.js`, `archive.js`, `keys.js` |
+| `core-widgets.js` | notices, the archive button and the button that removes the domains of an account, the checks of the calendar link and the dashboard key | `notices.js`, `archive.js`, `keys.js` |
 
 The page scripts read and change the page and call these functions. Every
 request to the API goes through `core.request`: it sends and expects JSON,
@@ -948,7 +993,7 @@ numbers match the UI:
 | `domains`, `expiring_soon`, `expired`, `no_expiry`, `unlocked` | Active domains; `expiring_soon` is `0 ≤ days_left ≤ SoonDays` (30) |
 | `needs_attention` | Domains with a finding under `// needs a look` (expired, due soon, transfer in progress, unlocked, unknown expiry); failed accounts are counted under `sync` |
 | `next_expiry` | The domain that expires next and is not expired, earliest first, then by name; `domain` in Unicode, `expires`, `days_left`; `null` if there is none |
-| `sync` | From `accounts` in `domains.json`: `state` (`ok`, `failed`, `none` without accounts), `last_attempt` (the latest attempt of any account, `null` without accounts), `accounts`, `failed`, and `failed_accounts` with `id`, `name` and `last_success`, sorted by name. The error text stays on the account page: a dashboard may be seen by more people than the UI |
+| `sync` | From `accounts` in `domains.json`: `state` (`ok`, `failed`, `none` without accounts), `last_attempt` (the latest attempt of any account, `null` without accounts), `accounts` (configured ones), `failed`, and `failed_accounts` with `id`, `name` and `last_success`, sorted by name; `not_configured` and `not_configured_accounts` likewise for accounts that are no longer configured, which leave `state` alone. The error text stays on the account page: a dashboard may be seen by more people than the UI |
 | `renewal_cost`, `renewal_cost_known` | Current renewal prices summed per currency in 1/10,000 like the stats page, written as decimal strings without rounding (`"123.40"`), and the number of domains with a price |
 
 Every field is always present: objects and lists are empty rather than
@@ -1225,10 +1270,10 @@ release on every operating system. Details:
 
 | Type | Fields |
 |------|--------|
-| `Domain` | name (punycode), account, status, lock, expires, created, auto-renew, cost, prices, source, fetched-at, notes, RDAP data, filled-from (field → source), RDAP checked at |
+| `Domain` | name (punycode), account, status, lock, expires, created, auto-renew, cost, prices, source, fetched-at, notes, RDAP data, filled-from (field → source), RDAP checked at, archived at, lost at (archived by the sync) |
 | `RDAPInfo` | registrar, status, name servers, registered, expires, last changed, server, checked at, last success, error |
 | `RegistrarAccount` | id, adapter, label, endpoint, secret references, origin (`config` or `detected`; not stored) |
-| `AccountStatus` | id, adapter, label, origin, last attempt, last success, error, number of domains |
+| `AccountStatus` | id, adapter, label, origin, last attempt, last success, error, number of domains, not configured |
 | `Cost` | renewal price, currency |
 | `Price` | kind (`renewal`, `registration`, `transfer`), amount (decimal string), currency, VAT (`included`, `excluded` or unknown) |
 | `PriceSnapshot` | time, event (`added`, `changed`, `renewed`), kind, amount, currency, source (`registrar`, `manual`, `unknown`), account, VAT, new expiry (for `renewed`) |
@@ -1417,8 +1462,9 @@ attribute or Markdown syntax. All UI strings of the generated pages, the
 date format and the plural rules live in `render/strings.go` (British
 English); a translation is a second value of the same type.
 
-Pages of accounts that are no longer configured and of domains that left
-the portfolio are removed. Until the first
+Pages of accounts without status and of domains that left the portfolio
+are removed; an account that is no longer configured keeps its page while
+DomainHaven keeps its domains. Until the first
 sync, embedded placeholders are shown. The header, its menu, the footer and the *Add
 domain* page do not depend on the data: `web.FS` puts them in from
 `render` (`static.go`), so their texts live in `render/strings.go` as well.
@@ -1473,6 +1519,7 @@ numbers under *Show as table*.
 | `POST /api/accounts` | Add a registrar account to `config.json` |
 | `POST /api/accounts/{id}` | Change a registrar account in `config.json` |
 | `POST /api/accounts/{id}/delete` | Remove a registrar account from `config.json` |
+| `POST /api/accounts/{id}/domains/remove` | Remove the domains and the status of an account that is no longer configured; see [What a sync keeps](#what-a-sync-keeps) |
 | `GET /api/calendar` | The calendar subscription link relative to the UI, `{"path": "calendar.ics?token=…"}`; `{}` while there is no link yet (a `GET` creates nothing) |
 | `POST /api/calendar/reset` | Replace the key of the calendar link; answers with the new link |
 | `GET /api/notices` | The notices this instance shows, not dismissed, with the UI texts: `{"notices": [...], "texts": {...}}`; see [Notices in the UI](#notices-in-the-ui) |
@@ -2056,7 +2103,7 @@ and therefore in the log at the `prod` default too.
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Dashboard key | `WARN`, `ERROR` | `summary key rejected` (`remote`, `hint`) for a wrong bearer token on `/api/summary`, never the key, summarised per minute like failed sign-ins; `check summary key`, `summary key`, `renew summary key` and `build summary` at `ERROR` with `err`. A new key is an audit line `summary.key_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
-| Audit, changes | `INFO`, `WARN`, always written | `audit` with `audit=true`, `action`, `outcome`, `at`, `account` and the details: `account.add`, `account.update`, `account.remove`, `domain.add`, `domain.archive`, `domain.restore`, `calendar.link_renewed`, `summary.key_renewed`. Success as `INFO`, failure as `WARN`, both past the level check like `starting` |
+| Audit, changes | `INFO`, `WARN`, always written | `audit` with `audit=true`, `action`, `outcome`, `at`, `account` and the details: `account.add`, `account.update`, `account.remove`, `account.domains.remove`, `domain.add`, `domain.archive`, `domain.restore`, `calendar.link_renewed`, `summary.key_renewed`. Success as `INFO`, failure as `WARN`, both past the level check like `starting` |
 | Audit, operation | `INFO`, `WARN` | The same line for `sync.run`, `sync.account`, `sync.manual` and `domain.lookup` (`audit.Event.Routine`); it follows the log level |
 | Registrar requests | `DEBUG` | Method or path, status and duration; INWX request parameters with secrets replaced |
 | Effective configuration | `DEBUG` | `effective config` and `effective account config` per account; each secret only as `set via <VAR>`, `set via <VAR>_FILE` or `not set (...)` (same order as `secret.Env`, the file is not read) |

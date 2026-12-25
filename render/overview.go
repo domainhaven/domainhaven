@@ -95,9 +95,12 @@ func overview(ds model.Dataset, now time.Time) []byte {
 	slices.SortStableFunc(attention, compareRows)
 	slices.SortStableFunc(good, compareRows)
 
-	var failed []model.AccountStatus
+	var failed, missing []model.AccountStatus
 	for _, st := range ds.Accounts {
-		if st.Error != "" {
+		switch {
+		case st.NotConfigured:
+			missing = append(missing, st)
+		case st.Error != "":
 			failed = append(failed, st)
 		}
 	}
@@ -124,14 +127,17 @@ func overview(ds model.Dataset, now time.Time) []byte {
 	case len(failed) > 0:
 		fmt.Fprintf(&b, "<strong class=\"dh-alarm\">"+msg.NeedLookSyncOnly+"</strong> ", countAccounts(len(failed)))
 		b.WriteString(msg.AllFine)
+	case len(missing) > 0:
+		fmt.Fprintf(&b, "<strong class=\"dh-alarm\">"+msg.NeedLookNotConfigured+"</strong> ", countAccounts(len(missing)))
+		b.WriteString(msg.AllFine)
 	default:
 		b.WriteString(msg.AllFine)
 	}
 	b.WriteString("</p>\n\n")
 
-	writeAttention(&b, attention, failed, ds.Accounts)
+	writeAttention(&b, attention, failed, missing, ds.Accounts)
 	writeGood(&b, good, ds.Accounts)
-	writeSyncLine(&b, ds.Accounts, failed)
+	writeSyncLine(&b, ds.Accounts, failed, missing)
 	fmt.Fprintf(&b, "<p class=\"dh-more\">"+msg.ShowTable+"</p>\n\n", PageDomains)
 
 	if len(ds.Domains) > 0 {
@@ -146,17 +152,18 @@ func overview(ds model.Dataset, now time.Time) []byte {
 const NoticesID = "notices"
 
 // writeAttention schreibt die eine Liste dessen, was einen Blick braucht:
-// fehlgeschlagene Syncs und Domains mit Befund, eine Zeile je Konto oder
+// fehlgeschlagene Syncs, nicht mehr konfigurierte Konten und Domains mit
+// Befund, eine Zeile je Konto oder
 // Domain. notices.js holt die Hinweise über GET /api/notices, hängt an die
 // Zeile eines Hinweises (data-dh-notice ist der Anfang seiner Kennung) den
 // Knopf zum Wegklicken und fügt Hinweise ohne eigene Zeile hinzu, etwa ein
 // Update. Die Seite selbst enthält keinen Hinweis: welche eine Anfrage sehen
 // darf, entscheidet allein der Server bei jedem Abruf.
-func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts []model.AccountStatus) {
+func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, missing, accounts []model.AccountStatus) {
 	// Ohne Zeilen bleibt der Abschnitt versteckt, bis notices.js Hinweise
 	// einfügt; dass alles in Ordnung ist, sagt schon der Satz darüber
 	hidden := ""
-	if len(attention)+len(failed) == 0 {
+	if len(attention)+len(failed)+len(missing) == 0 {
 		hidden = " hidden"
 	}
 	fmt.Fprintf(b, "<section class=\"dh-attention\" data-dh-notices%s>\n<h2 class=\"dh-label\" id=\"%s\">%s</h2>\n", hidden, NoticesID, msg.SectionAttention)
@@ -165,6 +172,14 @@ func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts [
 		meta := fmt.Sprintf(msg.LastSuccess, lastSuccess(st))
 		fmt.Fprintf(b, "<li class=\"dh-row dh-row-problem\" data-dh-notice=\"sync:%s:\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
 			Text(st.ID), accountLink(st), mark("problem", "✕", msg.TagSyncFailed), meta, fmt.Sprintf(msg.HintSyncFailed, Text(st.Error)))
+	}
+	// Ohne Kennung für notices.js: die Zeile lässt sich nicht wegklicken, sie
+	// verschwindet erst, wenn das Konto wieder da ist oder seine Domains
+	// entfernt sind
+	for _, st := range missing {
+		meta := fmt.Sprintf(msg.LastSuccess, lastSuccess(st))
+		fmt.Fprintf(b, "<li class=\"dh-row dh-row-problem\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
+			accountLink(st), mark("problem", "✕", msg.TagNotConfigured), meta, fmt.Sprintf(msg.HintNotConfigured, countDomains(st.Domains), AccountPage(st.ID)))
 	}
 	for _, row := range attention {
 		writeAttentionRow(b, row, accounts)
@@ -204,14 +219,18 @@ func writeCounted(b *bytes.Buffer, attr, one, other, text string) {
 }
 
 // writeSyncLine fasst den Sync-Stand in einer Zeile zusammen. Fehlgeschlagene
-// Konten stehen mit Grund in der Liste darüber; hier zählen sie nur.
-func writeSyncLine(b *bytes.Buffer, accounts, failed []model.AccountStatus) {
+// und nicht mehr konfigurierte Konten stehen mit Grund in der Liste darüber;
+// hier zählen sie nur.
+func writeSyncLine(b *bytes.Buffer, accounts, failed, missing []model.AccountStatus) {
 	if len(accounts) == 0 {
 		return
 	}
 	parts := []string{countAccounts(len(accounts))}
 	if len(failed) > 0 {
 		parts = append(parts, "<strong class=\"dh-alarm\">"+fmt.Sprintf(msg.SyncsFailed, len(failed))+"</strong>")
+	}
+	if len(missing) > 0 {
+		parts = append(parts, "<strong class=\"dh-alarm\">"+fmt.Sprintf(msg.NotConfiguredCount, len(missing))+"</strong>")
 	}
 	if oldest := oldestSuccess(accounts); oldest != nil {
 		parts = append(parts, fmt.Sprintf(msg.OldestSync, mono(dateTime(oldest))))
@@ -221,11 +240,12 @@ func writeSyncLine(b *bytes.Buffer, accounts, failed []model.AccountStatus) {
 }
 
 // oldestSuccess ist der älteste letzte Erfolg der Konten, die erfolgreich
-// abgerufen wurden; nil, wenn keines je erfolgreich war.
+// abgerufen wurden; nil, wenn keines je erfolgreich war. Nicht mehr
+// konfigurierte Konten zählen nicht: sie werden nicht mehr abgerufen.
 func oldestSuccess(accounts []model.AccountStatus) *time.Time {
 	var oldest *time.Time
 	for _, st := range accounts {
-		if st.Error == "" && st.LastSuccess != nil && (oldest == nil || st.LastSuccess.Before(*oldest)) {
+		if st.Error == "" && !st.NotConfigured && st.LastSuccess != nil && (oldest == nil || st.LastSuccess.Before(*oldest)) {
 			oldest = st.LastSuccess
 		}
 	}

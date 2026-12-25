@@ -1,4 +1,4 @@
-// Tests für den Knopf zum Archivieren auf der Detailseite (core-widgets.js)
+// Tests für die Knöpfe zum Archivieren und zum Entfernen der Domains eines Kontos (core-widgets.js)
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import core from '../assets/js/core-widgets.js';
@@ -49,5 +49,44 @@ describe('archivePath', () => {
 describe('archiveLabel', () => {
 	test('names the action the button takes', () => {
 		assert.deepEqual([archive.archiveLabel(texts, false), archive.archiveLabel(texts, true)], ['Archive domain', 'Restore domain']);
+	});
+});
+
+describe('parseRemoveDomains', () => {
+	test('reads account, count and texts', () => {
+		// Arrange
+		const texts = { remove: 'Remove domains' };
+
+		// Act
+		const got = archive.parseRemoveDomains(JSON.stringify({ account: 'ionos-old', count: '54 domains', texts }));
+
+		// Assert
+		assert.deepEqual(got, { account: 'ionos-old', count: '54 domains', texts });
+	});
+
+	test('fills in an empty count and empty texts', () => {
+		// Act
+		const got = archive.parseRemoveDomains('{"account":"a","count":3}');
+
+		// Assert
+		assert.deepEqual(got, { account: 'a', count: '', texts: {} });
+	});
+
+	test('rejects data without an account', () => {
+		// Act
+		const got = ['{', 'null', '{"account":""}', '{"account":1}', '{}'].map(archive.parseRemoveDomains);
+
+		// Assert
+		assert.deepEqual(got, [null, null, null, null, null]);
+	});
+});
+
+describe('removeDomainsPath', () => {
+	test('encodes the account id', () => {
+		// Act
+		const got = [archive.removeDomainsPath('ionos-old'), archive.removeDomainsPath('a/../b')];
+
+		// Assert
+		assert.deepEqual(got, ['api/accounts/ionos-old/domains/remove', 'api/accounts/a%2F..%2Fb/domains/remove']);
 	});
 });

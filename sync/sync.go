@@ -127,8 +127,11 @@ type accountResult struct {
 
 // Run führt einen Sync aus. Ein fehlgeschlagenes Konto bricht den Lauf nicht
 // ab: Sein Fehler steht im Status, seine Domains aus dem letzten Erfolg
-// bleiben erhalten. Ein Fehler kommt nur zurück, wenn domains.json oder die
-// Seiten nicht geschrieben werden konnten.
+// bleiben erhalten. Auch die Domains eines Kontos, das nicht mehr
+// konfiguriert ist, bleiben stehen; ins Archiv kommt eine Domain nur, wenn
+// ihr Konto abgerufen wurde und sie nicht mehr meldet (mergeAccounts). Ein
+// Fehler kommt nur zurück, wenn domains.json oder die Seiten nicht
+// geschrieben werden konnten.
 //
 // Die Registrare und RDAP werden ohne Sperre abgefragt; erst das
 // Zusammenführen geschieht in Repo.Update mit dem dann aktuellen Bestand,
@@ -189,7 +192,7 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 		}
 	}
 	rdap := s.enrichManual(ctx, prev.Domains, now)
-	active, archived := portfolioNames(results, prev.Domains)
+	active, archived := portfolioNames(results, prev.Domains, now)
 	contactDiffs := s.refreshContacts(ctx, active, archived, now)
 
 	ds, err := s.Repo.Update(ctx, func(cur *model.Dataset) error {
@@ -207,17 +210,10 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 			}
 			domains = append(domains, d)
 		}
-		cur.Accounts = make([]model.AccountStatus, 0, len(results))
-		for _, r := range results {
-			fetched := r.domains
-			if r.failed {
-				fetched = previousDomains(cur.Domains, r.status.ID)
-			}
-			r.status.Domains = len(fetched)
-			domains = append(domains, fetched...)
-			cur.Accounts = append(cur.Accounts, r.status)
-		}
+		registrarDomains, statuses := mergeAccounts(results, cur.Domains, cur.Accounts, now)
+		domains = append(domains, registrarDomains...)
 		cur.Domains = domains
+		cur.Accounts = statuses
 		for _, name := range slices.Sorted(maps.Keys(contactDiffs)) {
 			cur.AppendChanges(name, contactDiffs[name]...)
 		}
@@ -335,23 +331,18 @@ func (s *Syncer) enrichManual(ctx context.Context, domains []model.Domain, now t
 	return out
 }
 
-// portfolioNames sind die Namen aller Domains nach diesem Sync: abgerufene,
-// die letzten Domains fehlgeschlagener Konten und alle übrigen Datensätze.
-// archived sind die Namen, deren Datensätze alle archiviert sind; active
-// alle anderen.
-func portfolioNames(results []accountResult, prev []model.Domain) (active, archived []string) {
+// portfolioNames sind die Namen aller Domains nach diesem Sync: die
+// Registrar-Domains, wie mergeAccounts sie zusammenführt, und alle übrigen
+// Datensätze. archived sind die Namen, deren Datensätze alle archiviert
+// sind; active alle anderen.
+func portfolioNames(results []accountResult, prev []model.Domain, now time.Time) (active, archived []string) {
 	isActive := map[string]bool{}
 	add := func(d model.Domain) {
 		isActive[d.Name] = isActive[d.Name] || !d.Archived()
 	}
-	for _, r := range results {
-		domains := r.domains
-		if r.failed {
-			domains = previousDomains(prev, r.status.ID)
-		}
-		for _, d := range domains {
-			add(d)
-		}
+	merged, _ := mergeAccounts(results, prev, nil, now)
+	for _, d := range merged {
+		add(d)
 	}
 	for _, d := range prev {
 		if d.Source != model.SourceRegistrar {
@@ -368,14 +359,105 @@ func portfolioNames(results []accountResult, prev []model.Domain) (active, archi
 	return active, archived
 }
 
+// mergeAccounts führt die Registrar-Datensätze aus domains (dem Bestand)
+// mit den Ergebnissen dieses Laufs zusammen und liefert sie mit dem Status
+// je Konto. Kein Datensatz geht verloren, nur weil ein Konto fehlt:
+//
+//   - Ein abgerufenes Konto liefert seine Domains neu. Meldet es eine
+//     Domain nicht mehr, kommt ihr Datensatz ins Archiv (LostAt), außer
+//     ein anderes abgerufenes Konto meldet sie jetzt: dann ist sie
+//     umgezogen, und der alte Datensatz entfällt.
+//   - Ein fehlgeschlagenes Konto behält seine Datensätze unverändert.
+//   - Datensätze eines Kontos, das nicht mehr konfiguriert ist, bleiben
+//     unverändert; das Konto steht mit NotConfigured im Status, bis der
+//     Benutzer die Domains entfernt (Archiver.RemoveAccountDomains) oder
+//     das Konto wieder hinzufügt. Meldet ein abgerufenes Konto eine dieser
+//     Domains, ist sie umgezogen wie oben.
+//
+// statuses ist der bisherige Status der Konten; daraus stammen Name und
+// letzter Erfolg eines nicht mehr konfigurierten Kontos.
+func mergeAccounts(results []accountResult, domains []model.Domain, statuses []model.AccountStatus, now time.Time) ([]model.Domain, []model.AccountStatus) {
+	configured := make(map[string]bool, len(results))
+	// Namen, die ein abgerufenes Konto meldet, mit seiner ID
+	listedBy := map[string]map[string]bool{}
+	for _, r := range results {
+		configured[r.status.ID] = true
+		if r.failed {
+			continue
+		}
+		for _, d := range r.domains {
+			if listedBy[d.Name] == nil {
+				listedBy[d.Name] = map[string]bool{}
+			}
+			listedBy[d.Name][r.status.ID] = true
+		}
+	}
+	movedAway := func(d model.Domain) bool {
+		for id := range listedBy[d.Name] {
+			if id != d.Account {
+				return true
+			}
+		}
+		return false
+	}
+
+	var out []model.Domain
+	accounts := make([]model.AccountStatus, 0, len(results))
+	for _, r := range results {
+		own := previousDomains(domains, r.status.ID)
+		fetched := own
+		if !r.failed {
+			fetched = slices.Clone(r.domains)
+			for _, d := range own {
+				if listedBy[d.Name][d.Account] || movedAway(d) {
+					continue
+				}
+				if !d.Archived() {
+					at := now
+					d.ArchivedAt, d.LostAt = &at, &at
+				}
+				fetched = append(fetched, d)
+			}
+		}
+		r.status.Domains = len(fetched)
+		out = append(out, fetched...)
+		accounts = append(accounts, r.status)
+	}
+
+	orphans := map[string]int{}
+	for _, d := range domains {
+		if d.Source != model.SourceRegistrar || configured[d.Account] || movedAway(d) {
+			continue
+		}
+		orphans[d.Account]++
+		out = append(out, d)
+	}
+	known := make(map[string]model.AccountStatus, len(statuses))
+	for _, st := range statuses {
+		known[st.ID] = st
+	}
+	for _, id := range slices.Sorted(maps.Keys(orphans)) {
+		st, ok := known[id]
+		if !ok {
+			st = model.AccountStatus{ID: id}
+		}
+		st.Error = ""
+		st.NotConfigured = true
+		st.Domains = orphans[id]
+		accounts = append(accounts, st)
+	}
+	return out, accounts
+}
+
 // carryArchived übernimmt den Archivstatus der Registrar-Domains aus
-// domains in die abgerufenen. Liefert ein Registrar eine archivierte Domain
-// weiter, bleibt sie archiviert; ihre übrigen Daten werden still
-// aktualisiert.
+// domains in die abgerufenen. Liefert ein Registrar eine Domain weiter, die
+// der Benutzer archiviert hat, bleibt sie archiviert; ihre übrigen Daten
+// werden still aktualisiert. Hat der Sync sie archiviert, weil sie fehlte
+// (LostAt), holt er sie aus dem Archiv.
 func carryArchived(results []accountResult, domains []model.Domain) {
 	archivedAt := map[string]*time.Time{}
 	for _, d := range domains {
-		if d.Source == model.SourceRegistrar {
+		if d.Source == model.SourceRegistrar && d.LostAt == nil {
 			archivedAt[d.Account+"\x00"+d.Name] = d.ArchivedAt
 		}
 	}
@@ -385,7 +467,7 @@ func carryArchived(results []accountResult, domains []model.Domain) {
 		}
 		for j := range results[i].domains {
 			d := &results[i].domains[j]
-			d.ArchivedAt = archivedAt[d.Account+"\x00"+d.Name]
+			d.ArchivedAt, d.LostAt = archivedAt[d.Account+"\x00"+d.Name], nil
 		}
 	}
 }

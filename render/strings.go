@@ -44,20 +44,22 @@ type messages struct {
 	AddDomain addDomainUI
 
 	// Übersicht
-	OverviewTitle    string
-	NeedLook         string // %s: Anzahl Domains, z. B. "3 domains"
-	NeedLookSyncOnly string // %s: Anzahl fehlgeschlagener Konten
-	AreFine, IsFine  string // %d: Anzahl; IsFine für genau eine
-	AllFine          string
-	NoDomains        string // %s: Link-Ziel der Seite "Add domain"
-	SectionAttention string
-	GoodSummary      string // %s: Anzahl Domains, %s: Domain, %s: Datum (je mit span für notices.js)
-	ShowTable        string // %s: Link-Ziel der Domains-Seite
-	LastSuccess      string // %s: Datum und Uhrzeit des letzten Erfolgs eines fehlgeschlagenen Kontos
-	SyncsFailed      string // %d: Anzahl fehlgeschlagener Konten, in der Sync-Zeile
-	OldestSync       string // %s: ältester letzter Erfolg, in der Sync-Zeile
-	SyncDetails      string // %s: Link-Ziel der Seite "Registrars"
-	SyncNever        string
+	OverviewTitle         string
+	NeedLook              string // %s: Anzahl Domains, z. B. "3 domains"
+	NeedLookSyncOnly      string // %s: Anzahl fehlgeschlagener Konten
+	NeedLookNotConfigured string // %s: Anzahl nicht mehr konfigurierter Konten
+	AreFine, IsFine       string // %d: Anzahl; IsFine für genau eine
+	AllFine               string
+	NoDomains             string // %s: Link-Ziel der Seite "Add domain"
+	SectionAttention      string
+	GoodSummary           string // %s: Anzahl Domains, %s: Domain, %s: Datum (je mit span für notices.js)
+	ShowTable             string // %s: Link-Ziel der Domains-Seite
+	LastSuccess           string // %s: Datum und Uhrzeit des letzten Erfolgs eines fehlgeschlagenen Kontos
+	SyncsFailed           string // %d: Anzahl fehlgeschlagener Konten, in der Sync-Zeile
+	NotConfiguredCount    string // %d: Anzahl nicht mehr konfigurierter Konten, in der Sync-Zeile
+	OldestSync            string // %s: ältester letzter Erfolg, in der Sync-Zeile
+	SyncDetails           string // %s: Link-Ziel der Seite "Registrars"
+	SyncNever             string
 
 	// Dashboard auf der Übersicht
 	SectionExpiry    string
@@ -74,21 +76,23 @@ type messages struct {
 	NextAll          string // %s: Link-Ziel der Fristen-Seite
 
 	// Gründe und Hinweise auf der Übersicht
-	TagExpired     string // %s: Anzahl Tage, z. B. "8 days"
-	TagSoon        string // %s: Anzahl Tage
-	TagUnlocked    string
-	TagUnknown     string
-	TagSyncFailed  string
-	TagTransfer    string
-	HintTransfer   string // %s: Registrar
-	HintExpired    string // %s: Datum, %s: Registrar
-	HintSoonOff    string // %s: Registrar
-	HintSoonOn     string
-	HintSoonManual string // %s: Registrar
-	HintUnlocked   string // %s: Registrar
-	HintUnknown    string // %s: Link-Ziel der Seite "Add domain"
-	HintSyncFailed string // %s: Fehlermeldung
-	DaysLeft       string // %s: Anzahl Tage
+	TagExpired        string // %s: Anzahl Tage, z. B. "8 days"
+	TagSoon           string // %s: Anzahl Tage
+	TagUnlocked       string
+	TagUnknown        string
+	TagSyncFailed     string
+	TagNotConfigured  string
+	TagTransfer       string
+	HintTransfer      string // %s: Registrar
+	HintExpired       string // %s: Datum, %s: Registrar
+	HintSoonOff       string // %s: Registrar
+	HintSoonOn        string
+	HintSoonManual    string // %s: Registrar
+	HintUnlocked      string // %s: Registrar
+	HintUnknown       string // %s: Link-Ziel der Seite "Add domain"
+	HintSyncFailed    string // %s: Fehlermeldung
+	HintNotConfigured string // %s: Anzahl Domains, %s: Link-Ziel der Kontoseite
+	DaysLeft          string // %s: Anzahl Tage
 
 	// Domains und ihre Unterseiten
 	DomainsTitle                         string
@@ -127,6 +131,11 @@ type messages struct {
 	SyncFailedFor                   string // %s: Kontoname, %s: Link auf die Kontoseite
 	AccountDetails                  string
 	AccountFailed                   string // %s: Fehlermeldung
+	NotConfiguredFor                string // %s: Kontoname, %s: Link auf die Kontoseite
+	AccountNotConfigured            string // %s: Anzahl Domains
+	NotConfigured                   string // Status in der Tabelle der Registrare
+	RemoveDomainsLead               string
+	RemoveDomains                   removeDomainsUI
 	NoAccountDomain                 string
 	BackToAccounts                  string // %s: Link-Ziel der Registrare
 
@@ -283,21 +292,23 @@ var enGB = messages{
 		},
 	},
 
-	OverviewTitle:    "Overview",
-	NeedLook:         "%s need a look.",
-	NeedLookSyncOnly: "%s failed to sync.",
-	AreFine:          "%d are fine.",
-	IsFine:           "%d is fine.",
-	AllFine:          "All domains are fine.",
-	NoDomains:        "No domains yet. They appear here after the first successful sync, or <a href=\"?page=%s\">add a domain by hand</a>.",
-	SectionAttention: "// needs a look",
-	GoodSummary:      "All good: %s, next expiry <span class=\"dh-mono\">%s</span> on %s",
-	ShowTable:        "<a href=\"?page=%s\">All domains as a table</a>",
-	LastSuccess:      "last success %s",
-	SyncsFailed:      "%d failed to sync",
-	OldestSync:       "oldest sync %s",
-	SyncDetails:      "<a href=\"?page=%s\">Sync per account</a>",
-	SyncNever:        "never",
+	OverviewTitle:         "Overview",
+	NeedLook:              "%s need a look.",
+	NeedLookSyncOnly:      "%s failed to sync.",
+	NeedLookNotConfigured: "%s not configured any more.",
+	AreFine:               "%d are fine.",
+	IsFine:                "%d is fine.",
+	AllFine:               "All domains are fine.",
+	NoDomains:             "No domains yet. They appear here after the first successful sync, or <a href=\"?page=%s\">add a domain by hand</a>.",
+	SectionAttention:      "// needs a look",
+	GoodSummary:           "All good: %s, next expiry <span class=\"dh-mono\">%s</span> on %s",
+	ShowTable:             "<a href=\"?page=%s\">All domains as a table</a>",
+	LastSuccess:           "last success %s",
+	SyncsFailed:           "%d failed to sync",
+	NotConfiguredCount:    "%d not configured",
+	OldestSync:            "oldest sync %s",
+	SyncDetails:           "<a href=\"?page=%s\">Sync per account</a>",
+	SyncNever:             "never",
 
 	SectionExpiry:    "// expiry",
 	BucketsLabel:     "Domains by expiry",
@@ -312,21 +323,23 @@ var enGB = messages{
 	TimelineLater:    "Later: %d. More in the <a href=\"?page=%s\">stats</a>.",
 	NextAll:          "<a href=\"?page=%s\">All domains by expiry</a>",
 
-	TagExpired:     "expired %s ago",
-	TagSoon:        "%s left",
-	TagUnlocked:    "unlocked",
-	TagUnknown:     "no expiry date",
-	TagSyncFailed:  "sync failed",
-	TagTransfer:    "transfer in progress",
-	HintTransfer:   "A transfer of this domain is in progress. If you did not start it, stop it at %s.",
-	HintExpired:    "Expired on %s. Renew it at %s if you still need it.",
-	HintSoonOff:    "Auto-renew is off. Turn it on at %s or renew by hand.",
-	HintSoonOn:     "Auto-renew is on. Check that the payment method at the registrar is valid.",
-	HintSoonManual: "Renew it at %s.",
-	HintUnlocked:   "The transfer lock is off. Turn it on at %s unless you are moving the domain.",
-	HintUnknown:    "No expiry date is known and RDAP has none. Enter it by hand on the <a href=\"?page=%s\">add domain</a> page.",
-	HintSyncFailed: "%s The data shown is from the last successful sync.",
-	DaysLeft:       "%s left",
+	TagExpired:        "expired %s ago",
+	TagSoon:           "%s left",
+	TagUnlocked:       "unlocked",
+	TagUnknown:        "no expiry date",
+	TagSyncFailed:     "sync failed",
+	TagNotConfigured:  "account not configured",
+	TagTransfer:       "transfer in progress",
+	HintTransfer:      "A transfer of this domain is in progress. If you did not start it, stop it at %s.",
+	HintExpired:       "Expired on %s. Renew it at %s if you still need it.",
+	HintSoonOff:       "Auto-renew is off. Turn it on at %s or renew by hand.",
+	HintSoonOn:        "Auto-renew is on. Check that the payment method at the registrar is valid.",
+	HintSoonManual:    "Renew it at %s.",
+	HintUnlocked:      "The transfer lock is off. Turn it on at %s unless you are moving the domain.",
+	HintUnknown:       "No expiry date is known and RDAP has none. Enter it by hand on the <a href=\"?page=%s\">add domain</a> page.",
+	HintSyncFailed:    "%s The data shown is from the last successful sync.",
+	HintNotConfigured: "DomainHaven keeps its %s as they were at the last successful sync. Add the account again with the same ID to sync them, or remove them on the <a href=\"?page=%s\">account page</a>.",
+	DaysLeft:          "%s left",
 
 	DomainsTitle:    "Domains",
 	ViewsLabel:      "Domain views",
@@ -372,14 +385,25 @@ var enGB = messages{
 	ArchivedTag:     "archived",
 	AccountArchived: "%s of this account archived; you find them on the <a href=\"?page=%s\">domain list</a> under <em>Show: archived</em>.",
 
-	RegistrarsTitle: "Registrars",
-	RegistrarsLead:  "%s with an API.",
-	RegistrarsAbout: "About origin and registrars without an API",
-	RegistrarsMore:  "<em>Origin</em> says whether an account is set up in <code>config.json</code> or was <em>detected</em> from its credential variables. Registrars without an API, such as Hetzner, appear as accounts of the domains <a href=\"?page=%s\">entered by hand</a>.",
-	NoAccounts:      "No registrar accounts with an API have been synced yet. Set the credential variables of an account, such as <code>DOMAINHAVEN_INWX_MAIN_USER</code> and <code>DOMAINHAVEN_INWX_MAIN_PASSWORD</code>, or add it under <em>configured accounts</em> below.",
-	SyncFailedFor:   "<strong>Sync failed for %s.</strong> The data shown is from the last successful sync. %s",
-	AccountDetails:  "See the account page for details.",
-	AccountFailed:   "<strong>The last sync failed:</strong> %s The domains below are from the last successful sync.",
+	RegistrarsTitle:      "Registrars",
+	RegistrarsLead:       "%s with an API.",
+	RegistrarsAbout:      "About origin and registrars without an API",
+	RegistrarsMore:       "<em>Origin</em> says whether an account is set up in <code>config.json</code> or was <em>detected</em> from its credential variables. Registrars without an API, such as Hetzner, appear as accounts of the domains <a href=\"?page=%s\">entered by hand</a>.",
+	NoAccounts:           "No registrar accounts with an API have been synced yet. Set the credential variables of an account, such as <code>DOMAINHAVEN_INWX_MAIN_USER</code> and <code>DOMAINHAVEN_INWX_MAIN_PASSWORD</code>, or add it under <em>configured accounts</em> below.",
+	SyncFailedFor:        "<strong>Sync failed for %s.</strong> The data shown is from the last successful sync. %s",
+	AccountDetails:       "See the account page for details.",
+	AccountFailed:        "<strong>The last sync failed:</strong> %s The domains below are from the last successful sync.",
+	NotConfiguredFor:     "<strong>%s is not configured any more.</strong> DomainHaven keeps its domains as they were at the last successful sync. %s",
+	AccountNotConfigured: "<strong>This account is not configured any more.</strong> DomainHaven keeps its %s as they were at the last successful sync, so a renamed or missing variable does not empty the list. Add the account again with the same ID to sync them, or remove them below.",
+	NotConfigured:        "not configured",
+	RemoveDomainsLead:    "Removing takes the domains of this account and its sync status out of DomainHaven. Their price and change history stays. Nothing changes at the registrar; if you add the account again, the next sync brings its domains back.",
+	RemoveDomains: removeDomainsUI{
+		Remove:      "Remove domains",
+		Confirm:     "Remove the {count} of the account {account} from DomainHaven? Nothing changes at the registrar.",
+		Removing:    "Removing …",
+		Unreachable: "The server could not be reached.",
+		Failed:      "Request failed (HTTP {status}).",
+	},
 	NoAccountDomain: "No domains for this account.",
 	BackToAccounts:  "<a href=\"?page=%s\">Back to the registrars</a>",
 
@@ -410,7 +434,7 @@ var enGB = messages{
 		Cancel:        "Cancel",
 		Edit:          "edit",
 		Remove:        "remove",
-		ConfirmRemove: "Remove the account {id} from config.json? Its domains disappear from DomainHaven with the next sync. Nothing changes at the registrar.",
+		ConfirmRemove: "Remove the account {id} from config.json? DomainHaven keeps its domains, marked as not configured, until you remove them on the account page. Nothing changes at the registrar.",
 		Saving:        "Saving …",
 		Removing:      "Removing …",
 		Saved:         "Saved {id} to config.json.",
@@ -650,6 +674,7 @@ var enGB = messages{
 		HintRestore:    "restore this domain",
 		ArchiveLead:    "Archive: hide this domain from lists and reminders. You can restore it at any time.",
 		ArchivedNote:   "<strong>Archived on %s.</strong> This domain is hidden from the overview, the deadlines and the statistics, and DomainHaven keeps its data and price history as they are. Restore it to show it again.",
+		LostNote:       "<strong>Archived by the sync on %s:</strong> its registrar account was synced and no longer lists this domain, for example after a transfer or when it expired. If the registrar lists it again, the next sync restores it.",
 		Archive: archiveUI{
 			Archive:     "Archive domain",
 			Restore:     "Restore domain",
@@ -912,6 +937,7 @@ type detailUI struct {
 	HintNoContacts                      string
 	HintArchive, HintRestore            string
 	ArchivedNote                        string // %s: Zeitpunkt des Archivierens
+	LostNote                            string // %s: Zeitpunkt, zu dem der Sync die Domain archiviert hat
 	Archive                             archiveUI
 	Tools                               map[string]string
 	StatusCodes                         map[string]string
@@ -950,6 +976,18 @@ type archiveUI struct {
 	Archive     string `json:"archive"`
 	Restore     string `json:"restore"`
 	Saving      string `json:"saving"`
+	Unreachable string `json:"unreachable"`
+	Failed      string `json:"failed"`
+}
+
+// removeDomainsUI sind die Texte des Knopfs, der die Domains eines nicht
+// mehr konfigurierten Kontos entfernt. archive.js bekommt sie als JSON im
+// Attribut data-dh-remove-domains; Klartext, kein HTML. {count}, {account}
+// und {status} setzt das Skript ein.
+type removeDomainsUI struct {
+	Remove      string `json:"remove"`
+	Confirm     string `json:"confirm"`
+	Removing    string `json:"removing"`
 	Unreachable string `json:"unreachable"`
 	Failed      string `json:"failed"`
 }

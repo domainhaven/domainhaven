@@ -68,16 +68,17 @@ func serve(ctx context.Context, args []string, e env) error {
 	}
 
 	opts := httpapi.Options{
-		Store:    a.store,
-		Auth:     auth,
-		UI:       ui,
-		Pages:    pages,
-		Domains:  a.domains,
-		Archive:  a.archiver,
-		Calendar: a.calendar,
-		Summary:  a.summary,
-		Notices:  newNotices(a, build, checker),
-		Logger:   a.log,
+		Store:          a.store,
+		Auth:           auth,
+		UI:             ui,
+		Pages:          pages,
+		Domains:        a.domains,
+		Archive:        a.archiver,
+		AccountDomains: a.archiver,
+		Calendar:       a.calendar,
+		Summary:        a.summary,
+		Notices:        newNotices(a, build, checker),
+		Logger:         a.log,
 		// Unter anderen Namen als diesen, einer IP-Adresse oder localhost
 		// antwortet der Server mit 421
 		AllowedHosts: a.cfg.HostNames(),

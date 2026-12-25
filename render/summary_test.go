@@ -111,7 +111,7 @@ func TestSummarizeSync(t *testing.T) {
 	}{
 		{
 			name: "no registrar account",
-			want: SummarySync{State: SyncStateNone, FailedAccounts: []SummaryAccount{}},
+			want: SummarySync{State: SyncStateNone, FailedAccounts: []SummaryAccount{}, NotConfiguredAccounts: []SummaryAccount{}},
 		},
 		{
 			name: "all accounts synced",
@@ -119,7 +119,7 @@ func TestSummarizeSync(t *testing.T) {
 				{ID: "inwx-main", Label: "INWX", LastAttempt: early, LastSuccess: &early},
 				{ID: "ionos-main", LastAttempt: late, LastSuccess: &late},
 			},
-			want: SummarySync{State: SyncStateOK, LastAttempt: &lateUTC, Accounts: 2, FailedAccounts: []SummaryAccount{}},
+			want: SummarySync{State: SyncStateOK, LastAttempt: &lateUTC, Accounts: 2, FailedAccounts: []SummaryAccount{}, NotConfiguredAccounts: []SummaryAccount{}},
 		},
 		{
 			name: "failed accounts by name, without the error",
@@ -131,7 +131,16 @@ func TestSummarizeSync(t *testing.T) {
 			want: SummarySync{State: SyncStateFailed, LastAttempt: &lateUTC, Accounts: 3, Failed: 2, FailedAccounts: []SummaryAccount{
 				{ID: "ionos-main", Name: "IONOS", LastSuccess: &early},
 				{ID: "ovh-main", Name: "OVHcloud"},
-			}},
+			}, NotConfiguredAccounts: []SummaryAccount{}},
+		},
+		{
+			name: "accounts no longer configured count apart and leave the state alone",
+			accounts: []model.AccountStatus{
+				{ID: "inwx-main", Label: "INWX", LastAttempt: early, LastSuccess: &early},
+				{ID: "ionos-old", LastAttempt: early, LastSuccess: &early, NotConfigured: true, Domains: 54},
+			},
+			want: SummarySync{State: SyncStateOK, LastAttempt: &early, Accounts: 1, FailedAccounts: []SummaryAccount{},
+				NotConfigured: 1, NotConfiguredAccounts: []SummaryAccount{{ID: "ionos-old", Name: "ionos-old", LastSuccess: &early}}},
 		},
 	}
 	for _, tt := range tests {
@@ -163,7 +172,8 @@ func TestSummaryJSONHasEveryFieldAlsoWhenEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"domains":0,"expiring_soon":0,"expired":0,"no_expiry":0,"unlocked":0,"needs_attention":0,"next_expiry":null,` +
-		`"sync":{"state":"none","last_attempt":null,"accounts":0,"failed":0,"failed_accounts":[]},"renewal_cost":{},"renewal_cost_known":0}`
+		`"sync":{"state":"none","last_attempt":null,"accounts":0,"failed":0,"failed_accounts":[],"not_configured":0,"not_configured_accounts":[]},` +
+		`"renewal_cost":{},"renewal_cost_known":0}`
 	if string(data) != want {
 		t.Errorf("json = %s\nwant   %s", data, want)
 	}

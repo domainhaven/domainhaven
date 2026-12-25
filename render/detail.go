@@ -79,7 +79,11 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 
 	archivedAt, archived := archivedSince(records)
 	if archived {
-		fmt.Fprintf(&b, "<p class=\"dh-note dh-archived dh-prose\">"+t.ArchivedNote+"</p>\n\n", mono(dateTime(archivedAt)))
+		note := t.ArchivedNote
+		if allLost(records) {
+			note = t.LostNote
+		}
+		fmt.Fprintf(&b, "<p class=\"dh-note dh-archived dh-prose\">"+note+"</p>\n\n", mono(dateTime(archivedAt)))
 	}
 
 	var missing []string
@@ -120,6 +124,17 @@ func archivedSince(records []model.Domain) (*time.Time, bool) {
 		}
 	}
 	return first, first != nil
+}
+
+// allLost meldet, ob der Sync alle Datensätze archiviert hat, weil ihr
+// Konto sie nicht mehr meldete (LostAt).
+func allLost(records []model.Domain) bool {
+	for _, d := range records {
+		if d.LostAt == nil {
+			return false
+		}
+	}
+	return len(records) > 0
 }
 
 // archiveData ist der Inhalt von data-dh-archive; archive.js baut daraus

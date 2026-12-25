@@ -30,6 +30,9 @@ type Options struct {
 	Domains Domains
 	// Archive ist optional: ohne ihn gibt es die Routen zum Archivieren nicht
 	Archive Archiver
+	// AccountDomains ist optional: ohne ihn gibt es die Route zum Entfernen
+	// der Domains eines nicht mehr konfigurierten Kontos nicht
+	AccountDomains AccountDomains
 	// Accounts ist optional: ohne ihn gibt es die Routen für Konten nicht
 	Accounts Accounts
 	// Calendar ist optional: ohne ihn gibt es weder /calendar.ics noch die
@@ -102,6 +105,9 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 	if o.Archive != nil {
 		protected.Handle("POST /api/domains/{name}/archive", archiveDomain(o.Archive, true, o.Logger))
 		protected.Handle("POST /api/domains/{name}/restore", archiveDomain(o.Archive, false, o.Logger))
+	}
+	if o.AccountDomains != nil {
+		protected.Handle("POST /api/accounts/{id}/domains/remove", removeAccountDomains(o.AccountDomains, o.Logger))
 	}
 	if o.Accounts != nil {
 		protected.Handle("GET /api/accounts", listAccounts(o.Accounts, o.Logger))

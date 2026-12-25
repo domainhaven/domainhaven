@@ -172,7 +172,7 @@ func TestFailingAccountKeepsOthersAndItsPreviousDomains(t *testing.T) {
 	}
 }
 
-func TestRunKeepsManualDomainsAndDropsRemovedAccounts(t *testing.T) {
+func TestRunKeepsManualDomainsAndDomainsOfRemovedAccounts(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
@@ -198,8 +198,11 @@ func TestRunKeepsManualDomainsAndDropsRemovedAccounts(t *testing.T) {
 	for _, d := range ds.Domains {
 		names = append(names, d.Name)
 	}
-	if strings.Join(names, ",") != "a1.example,manual.example" {
+	if strings.Join(names, ",") != "a1.example,manual.example,old.example" {
 		t.Errorf("domains = %v", names)
+	}
+	if len(ds.Accounts) != 2 || ds.Accounts[1].ID != "gone" || !ds.Accounts[1].NotConfigured || ds.Accounts[1].Domains != 1 {
+		t.Errorf("accounts = %+v", ds.Accounts)
 	}
 }
 
@@ -434,7 +437,9 @@ func TestRunSkipsAccountsWithoutAPIAndReadsTheCurrentAccounts(t *testing.T) {
 		t.Fatalf("first = %+v, errs = %v %v", first, err1, err2)
 	}
 	ds, _ := st.Load(context.Background())
-	if len(second.Accounts) != 1 || second.Accounts[0].ID != "b" || len(ds.Domains) != 1 || ds.Domains[0].Name != "b.example" {
+	// a ist nicht mehr konfiguriert: seine Domain bleibt, das Konto ist markiert
+	if len(second.Accounts) != 2 || second.Accounts[0].ID != "b" || second.Accounts[1].ID != "a" || !second.Accounts[1].NotConfigured ||
+		len(ds.Domains) != 2 || ds.Domains[0].Name != "a.example" || ds.Domains[1].Name != "b.example" {
 		t.Errorf("second = %+v, domains = %+v", second, ds.Domains)
 	}
 }

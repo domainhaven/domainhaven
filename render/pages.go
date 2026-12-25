@@ -173,7 +173,10 @@ func mustJSON(v keyLinkUI) []byte {
 func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte {
 	var b bytes.Buffer
 	writeCommand(&b, Text(accountName(st)), "domainhaven registrars &#34;"+Text(accountName(st))+"&#34;")
-	if st.Error != "" {
+	switch {
+	case st.NotConfigured:
+		fmt.Fprintf(&b, "<p class=\"dh-alert dh-alert-problem\">"+msg.AccountNotConfigured+"</p>\n\n", countDomains(st.Domains))
+	case st.Error != "":
 		fmt.Fprintf(&b, "<p class=\"dh-alert dh-alert-problem\">"+msg.AccountFailed+"</p>\n\n", Text(st.Error))
 	}
 	b.WriteString("| | |\n|---|---|\n")
@@ -206,6 +209,9 @@ func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte
 	}
 	if archived > 0 {
 		fmt.Fprintf(&b, "\n<p class=\"dh-hint\">"+msg.AccountArchived+"</p>\n", countDomains(archived), PageDomains)
+	}
+	if st.NotConfigured {
+		writeRemoveDomains(&b, st)
 	}
 	fmt.Fprintf(&b, "\n<p class=\"dh-more\">"+msg.BackToAccounts+"</p>\n", PageRegistrars)
 	return b.Bytes()
@@ -349,7 +355,11 @@ func writeDisclosure(b *bytes.Buffer, summary, body string) {
 
 func writeFailures(b *bytes.Buffer, accounts []model.AccountStatus) {
 	for _, st := range accounts {
-		if st.Error != "" {
+		switch {
+		case st.NotConfigured:
+			fmt.Fprintf(b, "<p class=\"dh-alert dh-alert-problem\">"+msg.NotConfiguredFor+"</p>\n\n",
+				Text(accountName(st)), accountAnchor(st, msg.AccountDetails))
+		case st.Error != "":
 			fmt.Fprintf(b, "<p class=\"dh-alert dh-alert-problem\">"+msg.SyncFailedFor+"</p>\n\n",
 				Text(accountName(st)), accountAnchor(st, msg.AccountDetails))
 		}
@@ -474,6 +484,9 @@ func accountOrigin(st model.AccountStatus) string {
 }
 
 func accountStatus(st model.AccountStatus) string {
+	if st.NotConfigured {
+		return mark("problem", "✕", msg.NotConfigured)
+	}
 	if st.Error != "" {
 		return mark("problem", "✕", msg.Failed)
 	}
@@ -665,3 +678,26 @@ func ActiveDataset(ds model.Dataset) model.Dataset {
 
 // AccountPage ist der Seitenname eines Kontos.
 func AccountPage(id string) string { return accountPagePrefix + id }
+
+// removeDomainsData ist der Inhalt von data-dh-remove-domains; archive.js
+// baut daraus den Knopf.
+type removeDomainsData struct {
+	Account string          `json:"account"`
+	Count   string          `json:"count"`
+	Texts   removeDomainsUI `json:"texts"`
+}
+
+// writeRemoveDomains schreibt auf der Seite eines nicht mehr konfigurierten
+// Kontos den Abschnitt, der seine Domains bewusst entfernt. Den Knopf setzt
+// archive.js ein, weil die Seite kein Skript enthalten darf (CSP); die
+// Daten laufen durch Text, damit Showdown im Attribut nichts als Markdown
+// liest.
+func writeRemoveDomains(b *bytes.Buffer, st model.AccountStatus) {
+	data, err := json.Marshal(removeDomainsData{Account: st.ID, Count: countDomains(st.Domains), Texts: msg.RemoveDomains})
+	if err != nil {
+		// Feste Strings und eine geprüfte ID; Marshal kann hier nicht scheitern
+		panic(err)
+	}
+	fmt.Fprintf(b, "\n<p class=\"dh-hint dh-prose\">%s</p>\n\n", msg.RemoveDomainsLead)
+	fmt.Fprintf(b, "<div class=\"dh-archive\" data-dh-remove-domains=\"%s\"></div>\n", Text(string(data)))
+}
