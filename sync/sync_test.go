@@ -172,7 +172,7 @@ func TestFailingAccountKeepsOthersAndItsPreviousDomains(t *testing.T) {
 	}
 }
 
-func TestRunKeepsManualDomainsAndDropsRemovedAccounts(t *testing.T) {
+func TestRunKeepsManualDomainsAndTheDomainsOfRemovedAccounts(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
@@ -198,7 +198,7 @@ func TestRunKeepsManualDomainsAndDropsRemovedAccounts(t *testing.T) {
 	for _, d := range ds.Domains {
 		names = append(names, d.Name)
 	}
-	if strings.Join(names, ",") != "a1.example,manual.example" {
+	if strings.Join(names, ",") != "a1.example,manual.example,old.example" {
 		t.Errorf("domains = %v", names)
 	}
 }
@@ -379,7 +379,7 @@ func TestRunLogsRemovedDomainsAndNothingAtInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	debugLogs, infoLogs := &strings.Builder{}, &strings.Builder{}
-	debug, _, _ := newSyncer(t, fakeReaders{domains: map[string][]model.Domain{"a": {}}}, accounts("a"), st)
+	debug, _, _ := newSyncer(t, fakeReaders{domains: map[string][]model.Domain{"a": {domain("new.example")}}}, accounts("a"), st)
 	debug.Logger = slog.New(slog.NewTextHandler(debugLogs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	info, _, _ := newSyncer(t, fakeReaders{domains: map[string][]model.Domain{"a": {}}}, accounts("a"), store.NewJSONFile(t.TempDir()))
 	info.Logger = slog.New(slog.NewTextHandler(infoLogs, nil))
@@ -434,7 +434,8 @@ func TestRunSkipsAccountsWithoutAPIAndReadsTheCurrentAccounts(t *testing.T) {
 		t.Fatalf("first = %+v, errs = %v %v", first, err1, err2)
 	}
 	ds, _ := st.Load(context.Background())
-	if len(second.Accounts) != 1 || second.Accounts[0].ID != "b" || len(ds.Domains) != 1 || ds.Domains[0].Name != "b.example" {
+	// Das entfernte Konto a behält seine Domain und steht als nicht konfiguriert im Status
+	if len(second.Accounts) != 2 || second.Accounts[0].ID != "b" || !second.Accounts[1].NotConfigured || len(ds.Domains) != 2 {
 		t.Errorf("second = %+v, domains = %+v", second, ds.Domains)
 	}
 }

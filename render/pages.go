@@ -173,7 +173,10 @@ func mustJSON(v keyLinkUI) []byte {
 func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte {
 	var b bytes.Buffer
 	writeCommand(&b, Text(accountName(st)), "domainhaven registrars &#34;"+Text(accountName(st))+"&#34;")
-	if st.Error != "" {
+	switch {
+	case st.NotConfigured:
+		fmt.Fprintf(&b, "<p class=\"dh-alert dh-alert-problem\">"+msg.AccountNotConfigured+"</p>\n\n", PageRegistrars)
+	case st.Error != "":
 		fmt.Fprintf(&b, "<p class=\"dh-alert dh-alert-problem\">"+msg.AccountFailed+"</p>\n\n", Text(st.Error))
 	}
 	b.WriteString("| | |\n|---|---|\n")
@@ -349,8 +352,12 @@ func writeDisclosure(b *bytes.Buffer, summary, body string) {
 
 func writeFailures(b *bytes.Buffer, accounts []model.AccountStatus) {
 	for _, st := range accounts {
+		text := msg.SyncFailedFor
+		if st.NotConfigured {
+			text = msg.NotConfiguredFor
+		}
 		if st.Error != "" {
-			fmt.Fprintf(b, "<p class=\"dh-alert dh-alert-problem\">"+msg.SyncFailedFor+"</p>\n\n",
+			fmt.Fprintf(b, "<p class=\"dh-alert dh-alert-problem\">"+text+"</p>\n\n",
 				Text(accountName(st)), accountAnchor(st, msg.AccountDetails))
 		}
 	}
@@ -474,6 +481,9 @@ func accountOrigin(st model.AccountStatus) string {
 }
 
 func accountStatus(st model.AccountStatus) string {
+	if st.NotConfigured {
+		return mark("problem", "✕", msg.TagNotConfigured)
+	}
 	if st.Error != "" {
 		return mark("problem", "✕", msg.Failed)
 	}

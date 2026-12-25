@@ -127,8 +127,10 @@ type accountResult struct {
 
 // Run führt einen Sync aus. Ein fehlgeschlagenes Konto bricht den Lauf nicht
 // ab: Sein Fehler steht im Status, seine Domains aus dem letzten Erfolg
-// bleiben erhalten. Ein Fehler kommt nur zurück, wenn domains.json oder die
-// Seiten nicht geschrieben werden konnten.
+// bleiben erhalten, ebenso die eines Kontos, das nicht mehr konfiguriert ist
+// (mergeAccounts). Archiviert wird nur, was ein abgerufenes Konto nicht mehr
+// nennt. Ein Fehler kommt nur zurück, wenn domains.json oder die Seiten nicht
+// geschrieben werden konnten.
 //
 // Die Registrare und RDAP werden ohne Sperre abgefragt; erst das
 // Zusammenführen geschieht in Repo.Update mit dem dann aktuellen Bestand,
@@ -148,8 +150,10 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 	}
 
 	var accounts []model.RegistrarAccount
+	configured := map[string]bool{}
 	if s.Accounts != nil {
 		for _, a := range s.Accounts.List() {
+			configured[a.ID] = true
 			// Konten ohne API haben nichts abzurufen; ihre Domains sind manuell
 			if registrar.HasAPI(a) {
 				accounts = append(accounts, a)
@@ -162,6 +166,9 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 	results := make([]accountResult, 0, len(accounts))
 	for i, account := range accounts {
 		fetched, err := fetches[i].domains, fetches[i].err
+		if err == nil && len(fetched) == 0 && hasActive(previousDomains(prev.Domains, account.ID)) {
+			err = ErrNoDomainsListed
+		}
 		duration := durationMillis(fetches[i].duration)
 		st := model.AccountStatus{ID: account.ID, Adapter: account.Adapter, Label: account.Label, Origin: account.Origin, LastAttempt: now}
 		if err != nil {
@@ -189,7 +196,8 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 		}
 	}
 	rdap := s.enrichManual(ctx, prev.Domains, now)
-	active, archived := portfolioNames(results, prev.Domains)
+	merged, _ := mergeAccounts(results, prev.Domains, configured, prevStatus, now)
+	active, archived := portfolioNames(merged, prev.Domains)
 	contactDiffs := s.refreshContacts(ctx, active, archived, now)
 
 	ds, err := s.Repo.Update(ctx, func(cur *model.Dataset) error {
@@ -207,17 +215,13 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 			}
 			domains = append(domains, d)
 		}
-		cur.Accounts = make([]model.AccountStatus, 0, len(results))
-		for _, r := range results {
-			fetched := r.domains
-			if r.failed {
-				fetched = previousDomains(cur.Domains, r.status.ID)
-			}
-			r.status.Domains = len(fetched)
-			domains = append(domains, fetched...)
-			cur.Accounts = append(cur.Accounts, r.status)
+		curStatus := make(map[string]model.AccountStatus, len(cur.Accounts))
+		for _, st := range cur.Accounts {
+			curStatus[st.ID] = st
 		}
-		cur.Domains = domains
+		registrarDomains, statuses := mergeAccounts(results, cur.Domains, configured, curStatus, now)
+		cur.Domains = slices.Concat(domains, registrarDomains)
+		cur.Accounts = statuses
 		for _, name := range slices.Sorted(maps.Keys(contactDiffs)) {
 			cur.AppendChanges(name, contactDiffs[name]...)
 		}
@@ -335,23 +339,17 @@ func (s *Syncer) enrichManual(ctx context.Context, domains []model.Domain, now t
 	return out
 }
 
-// portfolioNames sind die Namen aller Domains nach diesem Sync: abgerufene,
-// die letzten Domains fehlgeschlagener Konten und alle übrigen Datensätze.
-// archived sind die Namen, deren Datensätze alle archiviert sind; active
-// alle anderen.
-func portfolioNames(results []accountResult, prev []model.Domain) (active, archived []string) {
+// portfolioNames sind die Namen aller Domains nach diesem Sync: die
+// zusammengeführten Registrar-Datensätze (mergeAccounts) und alle übrigen
+// Datensätze. archived sind die Namen, deren Datensätze alle archiviert
+// sind; active alle anderen.
+func portfolioNames(merged, prev []model.Domain) (active, archived []string) {
 	isActive := map[string]bool{}
 	add := func(d model.Domain) {
 		isActive[d.Name] = isActive[d.Name] || !d.Archived()
 	}
-	for _, r := range results {
-		domains := r.domains
-		if r.failed {
-			domains = previousDomains(prev, r.status.ID)
-		}
-		for _, d := range domains {
-			add(d)
-		}
+	for _, d := range merged {
+		add(d)
 	}
 	for _, d := range prev {
 		if d.Source != model.SourceRegistrar {
@@ -369,13 +367,14 @@ func portfolioNames(results []accountResult, prev []model.Domain) (active, archi
 }
 
 // carryArchived übernimmt den Archivstatus der Registrar-Domains aus
-// domains in die abgerufenen. Liefert ein Registrar eine archivierte Domain
-// weiter, bleibt sie archiviert; ihre übrigen Daten werden still
-// aktualisiert.
+// domains in die abgerufenen. Liefert ein Registrar eine Domain weiter, die
+// der Benutzer archiviert hat, bleibt sie archiviert; ihre übrigen Daten
+// werden still aktualisiert. Hat der Sync sie archiviert, weil sie fehlte
+// (LostAt), holt er sie aus dem Archiv.
 func carryArchived(results []accountResult, domains []model.Domain) {
 	archivedAt := map[string]*time.Time{}
 	for _, d := range domains {
-		if d.Source == model.SourceRegistrar {
+		if d.Source == model.SourceRegistrar && d.LostAt == nil {
 			archivedAt[d.Account+"\x00"+d.Name] = d.ArchivedAt
 		}
 	}
@@ -385,9 +384,14 @@ func carryArchived(results []accountResult, domains []model.Domain) {
 		}
 		for j := range results[i].domains {
 			d := &results[i].domains[j]
-			d.ArchivedAt = archivedAt[d.Account+"\x00"+d.Name]
+			d.ArchivedAt, d.LostAt = archivedAt[d.Account+"\x00"+d.Name], nil
 		}
 	}
+}
+
+// hasActive meldet, ob unter domains eine nicht archivierte ist.
+func hasActive(domains []model.Domain) bool {
+	return slices.ContainsFunc(domains, func(d model.Domain) bool { return !d.Archived() })
 }
 
 func previousDomains(domains []model.Domain, accountID string) []model.Domain {
@@ -500,6 +504,8 @@ func durationMillis(d time.Duration) float64 {
 func FailureHint(err error) string {
 	var netErr net.Error
 	switch {
+	case errors.Is(err, ErrNoDomainsListed):
+		return "if the domains really left this account, archive them on their pages; otherwise the next sync tries again"
 	case errors.Is(err, registrar.ErrWaitTooLong):
 		return "the registrar limits the number of requests; the next sync tries again. If it keeps happening, set a longer sync_interval (DOMAINHAVEN_SYNC_INTERVAL)"
 	case errors.Is(err, registrar.ErrTimeLimit):

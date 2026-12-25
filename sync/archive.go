@@ -46,7 +46,7 @@ func (a *Archiver) SetArchived(ctx context.Context, name string, archived bool) 
 			res.Records++
 			switch {
 			case !archived:
-				d.ArchivedAt = nil
+				d.ArchivedAt, d.LostAt = nil, nil
 			case d.ArchivedAt == nil:
 				at := now
 				d.ArchivedAt = &at

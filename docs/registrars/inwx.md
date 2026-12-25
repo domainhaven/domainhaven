@@ -48,6 +48,17 @@ So DomainHaven needs **no country selector** for INWX: every account uses
   `api.domrobot.com`; accounts opened on different INWX websites have not
   been compared.
 
+## Troubleshooting
+
+What the error on the account page and in the log means:
+
+| Error | Meaning | What to do |
+|-------|---------|------------|
+| `code 2200: Authentication error (Error_2faSetupRequired)` | INWX requires two-factor authentication for this user, and it is not set up yet. User and password are fine; INWX accepts the login but no further request. | Set up two-factor authentication for the user in the INWX account settings, then put its Base32 seed into the account's `totp_secret`, for example `DOMAINHAVEN_INWX_MAIN_TOTP_SECRET`, and restart DomainHaven. Keep the seed secret, like a password. |
+| `account.unlock: code 2200` | DomainHaven sends a code from the configured `totp_secret`, and INWX rejects it. | The seed no longer matches the one registered at INWX, for example after two-factor authentication was set up again: put in the current seed. Rarely, the clock of the host is off by more than 30 seconds. |
+| `account.login: code 2200` (`Invalid credentials`) | User name or password is wrong, or the account belongs to the other system (production or OTE). | Check `user` and `password` and the account's `endpoint`. |
+| `account requires two-factor authentication` | The user has two-factor authentication, and no `totp_secret` is configured. | Add the seed as `totp_secret`, or use a separate API user. |
+
 ## Prices
 
 Checked on 29 November 2026 against chapter 2.9 (object `domain`) of the
