@@ -412,7 +412,7 @@ its first time. The detail page carries an empty element with
 external data); `web/assets/js/archive.js` turns it into the button, sends
 `POST /api/domains/{name}/archive` or `/restore` with `{}` as the body and
 reloads the page. The path is built and the answer read by functions in
-`core.js`.
+`core-widgets.js`.
 
 An archived record stays in `domains.json` with its data, change history and
 price history; archiving and restoring are recorded in the change history
@@ -515,7 +515,7 @@ styles or scripts.
 
 The *Add domain* page (`render.AddDomainPage`) consists of two `:::form`
 blocks of showdown-forms. The field names come from the labels, so the labels
-in `render/strings.go` and the names `core.js` reads change together. The
+in `render/strings.go` and the names `core-forms.js` reads change together. The
 forms have no `action`; the script `web/assets/js/add-domain.js` (a plain
 file, no inline script, no build step) listens for their `mdp:form-submit`
 event, sends the JSON requests and shows the answer. Its texts come as JSON
@@ -538,24 +538,43 @@ suggestion, because a referenced variable that is not set makes the sync of
 that account fail. The list marks every referenced variable as *set* or
 *not set*, the latter in the alarm colour.
 
-The logic of these scripts lives in `web/assets/js/core.js` as plain
-functions without access to the page: search, filter, sort, view and the
-address state of the domain list (`domain-list.js`; the chosen view is also
-kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a
-browser without storage keeps it for the page only), the rules of the account form
-(`registrars.js`), the texts of the lookup (`add-domain.js`) and the archive
-button (`archive.js`) and the checks of the calendar link and the dashboard
-key (`keys.js`). The page
-scripts read and change the page and call these functions. `core.js` is a
-classic script, loaded before the page scripts, that sets
-`window.DomainHavenCore`; under Node.js the same file exports the functions.
-ES modules would also pass the Content Security Policy, but they run only
-after the document is parsed and could miss the first `mdp:rendered` event.
+The logic of these scripts lives in `web/assets/js/core*.js` as plain
+functions, split by purpose:
+
+| File | Contents | Used by |
+|------|----------|---------|
+| `core.js` | texts and URLs, `request` (JSON request to the API with a time limit), `responseError`, the element helper `el`, the last-resort error message | every page script |
+| `core-list.js` | search, filter, sort, view and the address state of the domain list (the chosen view is also kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a browser without storage keeps it for the page only) | `domain-list.js` |
+| `core-forms.js` | the rules of the account form and the texts of the lookup | `registrars.js`, `add-domain.js` |
+| `core-widgets.js` | notices, the archive button, the checks of the calendar link and the dashboard key | `notices.js`, `archive.js`, `keys.js` |
+
+The page scripts read and change the page and call these functions. Every
+request to the API goes through `core.request`: it sends and expects JSON,
+returns `{ ok, status, data }` and gives up after 35 seconds, a little longer
+than the `WriteTimeout` of the server, so an answer of the server always
+comes first. A request that hangs or finds no server ends with the page's
+"unreachable" text and an enabled button. Error texts of a failed answer come
+from `core.responseError`: the server's `error`, otherwise the page's
+`failed` text with the HTTP status. `core.js` also listens for `error` and
+`unhandledrejection` on the window and then shows the plain message that
+`index.html` carries hidden (`data-dh-fatal`), so a failure no script catches
+does not leave the page silent.
+
+`core.js` is a classic script that sets `window.DomainHavenCore`; the three
+parts add their namespaces to it, so `index.html` loads `core.js` first.
+Under Node.js each file exports its functions. `index.html` loads every
+script with `defer`: they download while the page is parsed and run after it
+in the listed order, so none blocks rendering. markdown-pages.js renders only
+once the three libraries it loads at start are there; by then `config.js`
+has set its options and the page scripts listen for `mdp:rendered`.
+Classic scripts rather than ES modules let the same file run in the browser
+and under Node.js for the tests, without a build step.
 
 The tests in `web/tests/*.test.mjs` use the test runner and assertions built
 into Node.js (`node --test`, `node:assert`) and need no packages and no
-`package.json`. They cover every line, branch and function of `core.js`; the
-run fails below 100 %. A further test runs `node --check` on every `.js` file
+`package.json`. They cover every line, branch and function of `core*.js`,
+including the time limit of `request`; the run fails below 100 %. A further
+test runs `node --check` on every `.js` file
 under `web/`, the vendored libraries included. `dashboard.test.mjs` checks
 that the filter links of the dashboard on the overview
 (`?page=deadlines&status=…`, written by `render/dashboard.go`) open the
@@ -2140,7 +2159,7 @@ request and on pushes to `main`; it can also be started by hand
 | golangci-lint | `scripts/check.sh lint`: golangci-lint with `gosec` and the linters in [`.golangci.yml`](../.golangci.yml) |
 | Workflows (actionlint, zizmor) | `scripts/check.sh workflows`: actionlint and zizmor on `.github/`; on `main` the zizmor findings go to code scanning |
 | govulncheck | `govulncheck ./...` (pinned version) |
-| JavaScript tests | Node.js 26 (LTS) from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
+| JavaScript tests | Node.js 26 (LTS) from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core*.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
 | Container image | `docker build` with the build cache of GitHub Actions, then a smoke test ([`.github/scripts/smoke-test.sh`](../.github/scripts/smoke-test.sh)): start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it. Then Trivy on the image and the `Dockerfile` (`scripts/check.sh image`): fixable `CRITICAL`/`HIGH` vulnerabilities or serious misconfigurations fail the job |
 
 When only documentation changed, *Format, vet, test*, *golangci-lint*,
@@ -2328,7 +2347,7 @@ sketched in [ui-design.md](ui-design.md#views).
   servers, because URLs from an RDAP answer are not requested today.
 - **End-to-end tests of the UI.** Drive the pages in a headless browser
   against `serve -no-sync` with the sample data, for example with
-  Playwright or chromedp, to cover what the unit tests of `core.js` leave
+  Playwright or chromedp, to cover what the unit tests of `core*.js` leave
   out: how the page scripts read and change the page. Recorded 3 December
   2026, not built; today this is a manual check in the browser.
 - **DNS view.** Show the DNS zones of a registrar account, for

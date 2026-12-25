@@ -7,51 +7,20 @@
 (function () {
 	'use strict';
 
-	// Regeln für IDs, Verweise und Texte stehen als reine Funktionen in core.js
+	// Regeln für IDs, Verweise und Texte stehen als reine Funktionen in core-forms.js
 	var core = window.DomainHavenCore;
 	var accounts = core.accounts;
 	var defaultRef = accounts.defaultRef;
 	var freeId = accounts.freeId;
 	var findSpec = accounts.findSpec;
 
+	var request = core.request;
+	var el = core.el;
+
 	var texts = {};
-
-	function apiUrl(path) {
-		return core.apiUrl(path, location);
-	}
-
-	function request(method, path, body) {
-		var options = {
-			method: method,
-			credentials: 'same-origin',
-			headers: { Accept: 'application/json' },
-		};
-		if (body !== undefined) {
-			options.headers['Content-Type'] = 'application/json';
-			options.body = JSON.stringify(body);
-		}
-		return fetch(apiUrl(path), options).then(function (response) {
-			return response.json().catch(function () {
-				return {};
-			}).then(function (data) {
-				return { ok: response.ok, status: response.status, data: data };
-			});
-		});
-	}
 
 	function t(key, vars) {
 		return core.translate(texts, key, vars);
-	}
-
-	function el(tag, text, className) {
-		var node = document.createElement(tag);
-		if (text !== undefined && text !== null) {
-			node.textContent = String(text);
-		}
-		if (className) {
-			node.className = className;
-		}
-		return node;
 	}
 
 	function secretLabel(name) {
@@ -63,7 +32,7 @@
 	}
 
 	function errorText(res) {
-		return accounts.errorText(texts, res);
+		return core.responseError(texts, res);
 	}
 
 	// --- Liste der Konten ---
