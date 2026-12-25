@@ -150,7 +150,7 @@ func TestTimelineCountsMonthsMarksTodayAndPointsToLaterExpiries(t *testing.T) {
 		`<li class="dh-timeline-month dh-timeline-empty"><span class="dh-timeline-label">Nov<span class="dh-timeline-year">2026</span></span><span class="dh-timeline-count">0`,
 		`Later: 1. More in the <a href="?page=stats">stats</a>.`,
 		// heute: Monat 0, 27 Tage und 9 Stunden von 30 Tagen
-		`<rect class="dh-fill-today" x="91.25"`,
+		`<rect class="dh-fill-today" x="90"`,
 		// 16. Dezember: Monat 1, 15 von 31 Tagen
 		`<rect class="dh-fill-soon" x="` + svgNum(100+15.0/31*100) + `"`,
 	} {

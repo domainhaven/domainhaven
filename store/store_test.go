@@ -219,3 +219,68 @@ func TestArchivedAtSurvivesSaveAndLoadAndIsOptional(t *testing.T) {
 		t.Errorf("archived_at written %d times, want only for the archived domain", n)
 	}
 }
+
+func TestWriteFileIfChangedSkipsTheSameContent(t *testing.T) {
+	cases := map[string]struct {
+		current string
+		want    bool
+	}{
+		"same content":             {current: "new", want: false},
+		"same length, other bytes": {current: "old", want: true},
+		"other length":             {current: "older", want: true},
+		"empty file after a crash": {current: "", want: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "page.md")
+			if err := os.WriteFile(path, []byte(tc.current), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			written, err := WriteFileIfChanged(path, []byte("new"))
+
+			// Assert
+			got, readErr := os.ReadFile(path)
+			if err != nil || readErr != nil || written != tc.want || string(got) != "new" {
+				t.Fatalf("written = %v, err = %v, content = %q, %v", written, err, got, readErr)
+			}
+		})
+	}
+}
+
+func TestWriteFileIfChangedCreatesAMissingFile(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "page.md")
+
+	// Act
+	written, err := WriteFileIfChanged(path, []byte("new"))
+
+	// Assert
+	got, readErr := os.ReadFile(path)
+	if err != nil || readErr != nil || !written || string(got) != "new" {
+		t.Fatalf("written = %v, err = %v, content = %q, %v", written, err, got, readErr)
+	}
+}
+
+func TestWriteFileIfChangedReplacesASymlink(t *testing.T) {
+	// Arrange: Das Ziel hat schon den Inhalt, die Seite selbst ist nur ein Link
+	dir := t.TempDir()
+	target, path := filepath.Join(dir, "target"), filepath.Join(dir, "page.md")
+	if err := os.WriteFile(target, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	written, err := WriteFileIfChanged(path, []byte("new"))
+
+	// Assert
+	info, statErr := os.Lstat(path)
+	if err != nil || statErr != nil || !written || !info.Mode().IsRegular() {
+		t.Fatalf("written = %v, err = %v, info = %v, %v", written, err, info, statErr)
+	}
+}

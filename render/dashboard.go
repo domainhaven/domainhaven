@@ -248,7 +248,9 @@ func writeTimeline(b *bytes.Buffer, d dashboard, now time.Time) {
 		fmt.Fprintf(b, "<rect class=\"%s\" x=\"%s\" y=\"%d\" width=\"%d\" height=\"%d\"></rect>",
 			bucketFor(row.deadline, true).fillClass(), svgNum(min(x, limit-timelineMark)), y, timelineMark, timelineLaneH-1)
 	}
-	fmt.Fprintf(b, "<rect class=\"dh-fill-today\" x=\"%s\" y=\"0\" width=\"3\" height=\"%d\"></rect>", svgNum(timelineX(d.First, now)), timelineHeight)
+	// Auf den Tag gerundet, sonst änderte die Uhrzeit die Übersicht mehrmals am Tag
+	today := now.UTC().Truncate(24 * time.Hour)
+	fmt.Fprintf(b, "<rect class=\"dh-fill-today\" x=\"%s\" y=\"0\" width=\"3\" height=\"%d\"></rect>", svgNum(timelineX(d.First, today)), timelineHeight)
 	b.WriteString("</svg>\n")
 
 	fmt.Fprintf(b, "<ol class=\"dh-timeline-months\" aria-label=\"%s\">\n", fmt.Sprintf(msg.TimelineLabel, len(d.Months)))

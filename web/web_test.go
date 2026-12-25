@@ -13,7 +13,7 @@ func TestEmbeddedUIContainsRequiredFiles(t *testing.T) {
 		"index.html", "header.md", "footer.md", "menu.json",
 		"404.md", "pages/add-domain.md",
 		"pages/overview.md", "pages/domains.md", "pages/registrars.md", "pages/deadlines.md", "pages/manual.md", "pages/stats.md",
-		"assets/js/config.js", "assets/js/core.js", "assets/js/domain-list.js", "assets/js/archive.js", "assets/css/tokens.css", "assets/css/app.css", "assets/css/fonts.css",
+		"assets/js/config.js", "assets/js/core.js", "assets/js/domain-list.js", "assets/js/archive.js", "assets/js/updated.js", "assets/css/tokens.css", "assets/css/app.css", "assets/css/fonts.css",
 		"assets/fonts/inter/InterVariable.woff2", "assets/fonts/inter/LICENSE.txt",
 		"assets/fonts/jetbrains-mono/JetBrainsMono-Regular.woff2", "assets/fonts/jetbrains-mono/LICENSE.txt",
 		"lib/markdown-pages/markdown-pages.js", "lib/markdown-pages/LICENSE",

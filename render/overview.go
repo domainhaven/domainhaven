@@ -86,7 +86,7 @@ func overview(ds model.Dataset, now time.Time) []byte {
 	}
 
 	var b bytes.Buffer
-	writeCommand(&b, msg.OverviewTitle, "domainhaven status", now)
+	writeCommand(&b, msg.OverviewTitle, "domainhaven status")
 
 	if len(ds.Domains) == 0 && len(ds.Accounts) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-summary\">"+msg.NoDomains+"</p>\n", PageAddDomain)

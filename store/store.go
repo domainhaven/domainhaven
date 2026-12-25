@@ -3,6 +3,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -122,6 +123,28 @@ func (s *JSONFile) Save(_ context.Context, ds model.Dataset) error {
 // domains.json tut. Gedacht für andere erzeugte Dateien wie die Seiten.
 func WriteFileAtomic(path string, data []byte) error {
 	return writeAtomic(path, data)
+}
+
+// WriteFileIfChanged schreibt data wie WriteFileAtomic, aber nur, wenn path
+// nicht schon genau diesen Inhalt hat. Verglichen wird mit der Datei auf der
+// Platte statt mit einem gemerkten Hash: So wird auch eine von außen
+// geänderte oder beschädigte Datei ersetzt.
+func WriteFileIfChanged(path string, data []byte) (written bool, err error) {
+	if sameContent(path, data) {
+		return false, nil
+	}
+	return true, writeAtomic(path, data)
+}
+
+// sameContent ist bei jedem Lesefehler false; der Fehler zeigt sich dann beim
+// Schreiben. Lstat, damit ein Symlink ersetzt und nicht verfolgt wird.
+func sameContent(path string, data []byte) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(data)) {
+		return false
+	}
+	current, err := os.ReadFile(path)
+	return err == nil && bytes.Equal(current, data)
 }
 
 func writeAtomic(path string, data []byte) (err error) {

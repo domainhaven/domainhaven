@@ -21,7 +21,7 @@ type messages struct {
 	RegistrarAccount, RegistrarAccnts string
 	ManualDomain, ManualDomains       string
 
-	Updated string // %s: Datum und Uhrzeit
+	Updated string // %s: Datum und Uhrzeit; reiner Text in updated.md
 	AuthOff string // Hinweis in der Kopfzeile bei DOMAINHAVEN_AUTH=none
 	DevMode string // Hinweis in der Kopfzeile bei DOMAINHAVEN_ENV=dev
 

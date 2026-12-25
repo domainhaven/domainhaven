@@ -75,7 +75,7 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 	t := msg.Detail
 	display := DisplayName(name)
 	var b bytes.Buffer
-	writeCommand(&b, Text(display), "domainhaven domain "+Text(name), now)
+	writeCommand(&b, Text(display), "domainhaven domain "+Text(name))
 
 	lead := "<span class=\"dh-detail-name\">" + Text(display) + "</span>"
 	if display != name {

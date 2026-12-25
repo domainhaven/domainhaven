@@ -1631,6 +1631,8 @@ footer {
 
   .dh-command-meta {
     width: 100%;
+    /* Platz freihalten, bis updated.js die Zeit einsetzt */
+    min-height: 1.5em;
   }
 }
 

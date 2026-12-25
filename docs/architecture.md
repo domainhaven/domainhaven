@@ -125,7 +125,8 @@ One sync works through the accounts one after the other, first those from
 7. Update the price history and the change history (see
    [Price history](#price-history) and [Change history](#change-history)),
    sort the records by name, write `domains.json` atomically, then render
-   the pages.
+   the pages and write those whose content changed (see
+   [Data files](#data-files)).
 
 Steps 2 to 5 run without a lock. Only the merge, the write and the rendering
 run under the lock of `sync.Repo`, against the data as it is at that moment.
@@ -1282,14 +1283,27 @@ Everything lives in the `/data` volume:
 | `/data/calendar.json` | Key of the calendar subscription link (`schema_version`, `token`, `created_at`), created by *Create link* or `domainhaven calendar-reset` with mode `0600`; deleting it makes the old link stop working until a new one is created (see [Calendar feed](#calendar-feed)) |
 | `/data/summary.json` | Key for dashboards (`schema_version`, `token`, `created_at`), created by *Create key* or `domainhaven summary-key-reset` with mode `0600`; deleting it makes the old key stop working until a new one is created (see [Summary for dashboards](#summary-for-dashboards)) |
 | `/data/pages/*.md` | Generated views: overview, domains, deadlines, manual domains, stats, registrars, one page per registrar account, one detail page per domain |
+| `/data/pages/updated.md` | The text `updated <time>` that every page shows on its command line; written only when a page changed or was removed |
 | `/data/cache/` | Reference files: `rdap-dns.json` (IANA bootstrap), `public_suffix_list.dat`; `update-check.json`, the result of the last update and security check (release images only); can be deleted at any time |
 
 Configuration is JSON so that DomainHaven can read it with the standard
 library alone. `domains.json` carries a `schema_version` so that later
 versions can migrate older files. Files in `pages/` are generated and are
-overwritten on every sync; do not edit them.
+overwritten; do not edit them.
 
-The renderer writes these pages after every sync:
+After every sync and every change the renderer builds all pages in memory and
+compares each with its file. It writes only pages whose content differs, so a
+change to one domain writes the lists, the overview, the stats, its account
+page and its detail page, not the pages of the other domains. A sync gives
+every fetched domain a new *Fetched* time, so it still writes those detail
+pages. The time of the last update is not part of the pages, otherwise all of
+them would change every time: it is in `updated.md`, and
+`web/assets/js/updated.js` puts it on the command line of the page. When
+nothing changed, for example after a restart on the same day, no file is written and the time
+stays. `go test -run '^$' -bench . -benchmem ./render` measures this for 100 and
+1 000 domains.
+
+The pages:
 
 | Page | URL in the UI | Content |
 |------|---------------|---------|
