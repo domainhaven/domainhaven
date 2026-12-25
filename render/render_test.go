@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,8 @@ func TestOverviewLinksAccountsAndFlagsFailures(t *testing.T) {
 		`<a href="?page=account-inwx-main">INWX</a>`,
 		`<a href="?page=account-inwx-ote">inwx&#45;ote</a>`,
 		"sync failed",
-		`<strong class="dh-alarm">3 domains need a look.</strong> 1 is fine.`,
+		`<strong class="dh-alarm">3 domains need a look.</strong> `,
+		">1 is fine.</span>",
 		`<a href="?page=domains">`,
 	} {
 		if !strings.Contains(page, want) {
@@ -104,7 +106,7 @@ func TestOverviewOrdersFindingsAndCollapsesTheRest(t *testing.T) {
 		"gone&#46;example", "expired 3 days ago",
 		"soon&#46;example", "10 days left", "unlocked", "Auto-renew is off",
 		"unknown&#46;example", "no expiry date",
-		"<details", "All good: 1 domain", "late&#46;example",
+		"<details", "All good: ", ">1 domain</span>", "late&#46;example",
 		"// expiry",
 	}
 	last := -1
@@ -251,7 +253,7 @@ func manualDataset() model.Dataset {
 	ds := sampleDataset()
 	rdapExpiry := fixedNow.AddDate(0, 0, 20)
 	ds.Domains = append(ds.Domains,
-		model.Domain{Name: "xn--mnchen-3ya.de", Account: "Hetzner", Expires: ptr(fixedNow.AddDate(0, 6, 0)), Source: model.SourceManual,
+		model.Domain{Name: "xn--mnchen-3ya.test", Account: "Hetzner", Expires: ptr(fixedNow.AddDate(0, 6, 0)), Source: model.SourceManual,
 			Cost: &model.Cost{Renewal: "9.90", Currency: "EUR"}, Notes: "Billing via Hetzner",
 			RDAP: &model.RDAPInfo{CheckedAt: fixedNow, Error: "the registry of this top-level domain offers no RDAP service"}},
 		model.Domain{Name: "manual.example", Account: "Hetzner", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Source: model.SourceManual,
@@ -268,7 +270,7 @@ func TestManualPageShowsInputRDAPDataAndSources(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{
-		`<span class="dh-domain"><a href="?page=domain-xn--mnchen-3ya.de">münchen&#46;de (xn&#45;&#45;mnchen&#45;3ya&#46;de)</a></span>`,
+		`<span class="dh-domain"><a href="?page=domain-xn--mnchen-3ya.test">münchen&#46;test (xn&#45;&#45;mnchen&#45;3ya&#46;test)</a></span>`,
 		"(entered by hand)",
 		"offers no RDAP service",
 		`<tr><th scope="row">Registrar (RDAP)</th><td>Example Registrar</td></tr>`,
@@ -290,13 +292,14 @@ func TestTablesMarkTheSourceAndPreferTheRDAPExpiry(t *testing.T) {
 	domains, deadlines := string(pages[PageDomains]), string(pages[PageDeadlines])
 
 	// Assert
-	if !strings.Contains(domains, "| manual, RDAP |") || !strings.Contains(domains, "| API |") || !strings.Contains(domains, "| manual |") {
+	// Die Quelle steht seit #103 nur noch im Filter (data-dh-source) und auf der Detailseite
+	if !strings.Contains(domains, `data-dh-source="manual&#45;rdap"`) || !strings.Contains(domains, `data-dh-source="api"`) || !strings.Contains(domains, `data-dh-source="manual"`) {
 		t.Errorf("domains page lacks source markers:\n%s", domains)
 	}
 	if !strings.Contains(domains, "▲</span> 20 days") {
 		t.Errorf("RDAP expiry not used for days left:\n%s", domains)
 	}
-	if strings.Index(deadlines, "manual&#46;example") > strings.Index(deadlines, "münchen&#46;de") {
+	if strings.Index(deadlines, "manual&#46;example") > strings.Index(deadlines, "münchen&#46;test") {
 		t.Errorf("deadlines not sorted by the RDAP expiry:\n%s", deadlines)
 	}
 }
@@ -323,10 +326,10 @@ func TestManualDataCannotInjectMarkdownOrHTML(t *testing.T) {
 func TestDisplayNameKeepsLookalikeScriptsInPunycode(t *testing.T) {
 	t.Parallel()
 	// Act
-	latin, cyrillic := DisplayName("xn--mnchen-3ya.de"), DisplayName("xn--80ak6aa92e.com")
+	latin, cyrillic := DisplayName("xn--mnchen-3ya.test"), DisplayName("xn--80ak6aa92e.example")
 
 	// Assert
-	if latin != "münchen.de" || cyrillic != "xn--80ak6aa92e.com" {
+	if latin != "münchen.test" || cyrillic != "xn--80ak6aa92e.example" {
 		t.Errorf("latin = %q, cyrillic = %q", latin, cyrillic)
 	}
 }
@@ -493,5 +496,45 @@ func TestOverviewWithNothingToDoIsShort(t *testing.T) {
 	}
 	if !strings.Contains(page, `<ul class="dh-rows" data-dh-attention>`+"\n</ul>") {
 		t.Errorf("list of what needs a look is not empty:\n%s", page)
+	}
+}
+
+func TestOverviewNeverListsADomainAsBothNeedingALookAndGood(t *testing.T) {
+	t.Parallel()
+	// Act
+	page := string(Pages(manualDataset(), fixedNow)[PageOverview])
+
+	// Assert
+	rows := regexp.MustCompile(`data-dh-notice="expiry:([^:"]+):"`).FindAllStringSubmatch(page, -1)
+	good := regexp.MustCompile(`data-dh-good="([^"]+)"`).FindAllStringSubmatch(page, -1)
+	if len(rows) == 0 || len(good) == 0 {
+		t.Fatalf("rows = %v, good = %v", rows, good)
+	}
+	for _, g := range good {
+		for _, r := range rows {
+			if g[1] == r[1] {
+				t.Errorf("%s is in both places", g[1])
+			}
+		}
+	}
+	for _, want := range []string{"data-dh-fine", "data-dh-good-count", "data-dh-good-name", "data-dh-good-date"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("overview lacks %s", want)
+		}
+	}
+}
+
+func TestEveryPageHasOneVisibleTitleBelowTheCommandLine(t *testing.T) {
+	t.Parallel()
+	// Act
+	pages := Pages(sampleDataset(), fixedNow)
+	pages["add-domain"] = AddDomainPage()
+
+	// Assert
+	for name, content := range pages {
+		page := string(content)
+		if strings.Count(page, "<h1") != 1 || strings.Contains(page, "<h1 ") || strings.Index(page, "<h1>") < strings.Index(page, "dh-command") {
+			t.Errorf("%s: want one visible h1 below the command line:\n%s", name, page)
+		}
 	}
 }

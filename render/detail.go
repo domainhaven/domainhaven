@@ -77,11 +77,6 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 	var b bytes.Buffer
 	writeCommand(&b, Text(display), "domainhaven domain "+Text(name))
 
-	lead := "<span class=\"dh-detail-name\">" + Text(display) + "</span>"
-	if display != name {
-		lead += " <span class=\"dh-mono dh-muted\">" + Text(name) + "</span>"
-	}
-	fmt.Fprintf(&b, "<p class=\"dh-lead\">%s</p>\n\n", lead)
 	archivedAt, archived := archivedSince(records)
 	if archived {
 		fmt.Fprintf(&b, "<p class=\"dh-note dh-archived dh-prose\">"+t.ArchivedNote+"</p>\n\n", mono(dateTime(archivedAt)))
@@ -146,9 +141,38 @@ func writeArchive(b *bytes.Buffer, name string, archived bool) {
 		// Feste Strings und ein geprüfter Name; Marshal kann hier nicht scheitern
 		panic(err)
 	}
-	fmt.Fprintf(b, "\n<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionArchive)
-	fmt.Fprintf(b, "<p class=\"dh-hint dh-prose\">%s</p>\n\n", t.ArchiveLead)
-	fmt.Fprintf(b, "<div class=\"dh-archive\" data-dh-archive=\"%s\"></div>\n", Text(string(data)))
+	var body bytes.Buffer
+	fmt.Fprintf(&body, "<p class=\"dh-hint dh-prose\">%s</p>\n\n", t.ArchiveLead)
+	fmt.Fprintf(&body, "<div class=\"dh-archive\" data-dh-archive=\"%s\"></div>\n", Text(string(data)))
+	// Bei einer archivierten Domain ist das Wiederherstellen die Handlung
+	hint := t.HintArchive
+	if archived {
+		hint = t.HintRestore
+	}
+	writeSection(b, t.SectionArchive, hint, archived, &body)
+}
+
+// writeSection schreibt einen nachrangigen Abschnitt eingeklappt: Überschrift
+// und eine Zeile, was darin steht. open bleibt er, wenn er Handlung braucht.
+// Ohne Leerzeilen, damit Showdown den Block als HTML durchlässt.
+func writeSection(b *bytes.Buffer, title, hint string, open bool, body *bytes.Buffer) {
+	attr := ""
+	if open {
+		attr = " open"
+	}
+	content := body.String()
+	for strings.Contains(content, "\n\n") {
+		content = strings.ReplaceAll(content, "\n\n", "\n")
+	}
+	fmt.Fprintf(b, "<details class=\"dh-collapsed dh-section\"%s>\n<summary><h2 class=\"dh-label\">%s</h2> <span class=\"dh-section-hint\">%s</span></summary>\n%s</details>\n\n",
+		attr, title, hint, content)
+}
+
+func counted(n int, one, other string) string {
+	if n == 1 {
+		return one
+	}
+	return fmt.Sprintf(other, n)
 }
 
 // writeState schreibt die Zusammenfassung eines Datensatzes unter dem Namen:
@@ -275,15 +299,11 @@ func writeRegistration(b *bytes.Buffer, d model.Domain, rec model.ContactRecord,
 		*missing = append(*missing, t.MissingChanged)
 	}
 
-	fetched := t.RowFetched
-	if d.Source == model.SourceManual {
-		fetched = t.RowEntered
-	}
-	if d.FetchedAt != nil {
-		tab.add(fetched, mono(dateTime(d.FetchedAt)))
-	}
-	if checked := rdapChecked(d, rec, hasRec); checked != nil {
-		tab.add(t.RowRDAPChecked, mono(dateTime(checked)))
+	// Keine Abrufzeiten: sie änderten die Seite bei jedem Sync. Wann zuletzt
+	// abgerufen wurde, steht je Konto auf der Übersicht und bei den
+	// Registraren. Der Zeitpunkt eines Handeintrags bleibt fest.
+	if d.Source == model.SourceManual && d.FetchedAt != nil {
+		tab.add(t.RowEntered, mono(dateTime(d.FetchedAt)))
 	}
 	if d.Locked == nil {
 		*missing = append(*missing, t.MissingLock)
@@ -293,9 +313,10 @@ func writeRegistration(b *bytes.Buffer, d model.Domain, rec model.ContactRecord,
 	}
 
 	if len(tab.rows) > 0 {
-		fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionRegistration)
-		tab.write(b)
-		writeSourceNote(b, d.Source, marked)
+		var body bytes.Buffer
+		tab.write(&body)
+		writeSourceNote(&body, d.Source, marked)
+		writeSection(b, t.SectionRegistration, tab.labels(), false, &body)
 	}
 
 	writeStatusCodes(b, d, missing)
@@ -303,8 +324,9 @@ func writeRegistration(b *bytes.Buffer, d model.Domain, rec model.ContactRecord,
 		if strings.TrimSpace(d.Notes) == "" {
 			*missing = append(*missing, t.MissingNotes)
 		} else {
-			fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionNotes)
-			fmt.Fprintf(b, "<p class=\"dh-notes dh-prose\">%s</p>\n\n", Text(d.Notes))
+			var body bytes.Buffer
+			fmt.Fprintf(&body, "<p class=\"dh-notes dh-prose\">%s</p>\n\n", Text(d.Notes))
+			writeSection(b, t.SectionNotes, t.HintNotes, false, &body)
 		}
 	}
 }
@@ -319,24 +341,6 @@ func lastChanged(d model.Domain, rec model.ContactRecord, hasRec bool) (*time.Ti
 		return rec.LastChanged, model.SourceRDAP
 	}
 	return nil, ""
-}
-
-// rdapChecked ist die jüngste RDAP-Abfrage zu dieser Domain.
-func rdapChecked(d model.Domain, rec model.ContactRecord, hasRec bool) *time.Time {
-	var latest *time.Time
-	consider := func(t *time.Time) {
-		if t != nil && !t.IsZero() && (latest == nil || t.After(*latest)) {
-			latest = t
-		}
-	}
-	if d.RDAP != nil {
-		consider(&d.RDAP.CheckedAt)
-	}
-	consider(d.RDAPCheckedAt)
-	if hasRec {
-		consider(&rec.CheckedAt)
-	}
-	return latest
 }
 
 // provenance nennt die Quelle eines Werts in den Quellenangaben.
@@ -394,7 +398,6 @@ func writeStatusCodes(b *bytes.Buffer, d model.Domain, missing *[]string) {
 		*missing = append(*missing, t.MissingStatus)
 		return
 	}
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionStatus)
 	tab := newTable(t.ColCode, t.ColMeaning)
 	for _, c := range codes {
 		meaning, ok := StatusExplanation(c)
@@ -403,8 +406,11 @@ func writeStatusCodes(b *bytes.Buffer, d model.Domain, missing *[]string) {
 		}
 		tab.add(mono(Text(c)), meaning)
 	}
-	tab.write(b)
-	writeSourceNote(b, src, false)
+	var body bytes.Buffer
+	tab.write(&body)
+	writeSourceNote(&body, src, false)
+	// Während eines Transfers erklärt die Tabelle den Befund oben
+	writeSection(b, t.SectionStatus, counted(len(codes), t.HintCode, t.HintCodes), !d.Archived() && transferInProgress(d), &body)
 }
 
 // writeNameservers zeigt die Nameserver aus RDAP: bei manuellen Domains aus
@@ -426,13 +432,14 @@ func writeNameservers(b *bytes.Buffer, records []model.Domain, rec model.Contact
 		*missing = append(*missing, t.MissingNameservers)
 		return
 	}
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionNameservers)
 	tab := newTable(t.ColNameserver)
 	for _, s := range servers {
 		tab.add(mono(Text(DisplayName(s))))
 	}
-	tab.write(b)
-	writeSourceNote(b, model.SourceRDAP, false)
+	var body bytes.Buffer
+	tab.write(&body)
+	writeSourceNote(&body, model.SourceRDAP, false)
+	writeSection(b, t.SectionNameservers, counted(len(servers), t.HintServer, t.HintServers), false, &body)
 }
 
 // writePrices zeigt die aktuellen Preise und den Preis bei Aufnahme und
@@ -468,9 +475,10 @@ func writePrices(b *bytes.Buffer, records []model.Domain, history []model.PriceS
 		*missing = append(*missing, t.MissingPrices)
 		return
 	}
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionPrices)
-	prices.write(b)
-	writeSourceNote(b, base, marked)
+	var body bytes.Buffer
+	prices.write(&body)
+	writeSourceNote(&body, base, marked)
+	writeSection(b, t.SectionPrices, prices.labels(), false, &body)
 }
 
 func priceKind(k model.PriceKind) string {
@@ -491,19 +499,21 @@ func writeContacts(b *bytes.Buffer, name string, rec model.ContactRecord, hasRec
 		fmt.Fprintf(b, "<p class=\"dh-empty dh-prose dh-missing\">%s</p>\n\n", text)
 		return
 	}
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionContacts)
+	var body bytes.Buffer
+	hint := t.HintNoContacts
+	defer func() { writeSection(b, t.SectionContacts, hint, false, &body) }()
 	switch {
 	case !hasRec:
-		fmt.Fprintf(b, "<p class=\"dh-empty dh-prose\">%s</p>\n\n", t.ContactsNotChecked)
+		fmt.Fprintf(&body, "<p class=\"dh-empty dh-prose\">%s</p>\n\n", t.ContactsNotChecked)
 		return
 	case rec.NoService:
-		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">"+t.ContactsNoService+"</p>\n\n", Text(DisplayName(ending)))
+		fmt.Fprintf(&body, "<p class=\"dh-note dh-prose\">"+t.ContactsNoService+"</p>\n\n", Text(DisplayName(ending)))
 		return
 	case rec.NotFound:
-		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.ContactsNotFound)
+		fmt.Fprintf(&body, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.ContactsNotFound)
 		return
 	case rec.LastSuccess == nil:
-		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">"+t.ContactsFailed+"</p>\n\n", Text(rec.Error))
+		fmt.Fprintf(&body, "<p class=\"dh-note dh-prose\">"+t.ContactsFailed+"</p>\n\n", Text(rec.Error))
 		return
 	}
 
@@ -516,15 +526,16 @@ func writeContacts(b *bytes.Buffer, name string, rec model.ContactRecord, hasRec
 		}
 		tab.add(t.Roles[role], contactCell(c, ok))
 	}
-	tab.write(b)
+	tab.write(&body)
+	hint = strings.ToLower(tab.labels())
 	if published == 0 {
-		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.ContactsNoneShown)
+		fmt.Fprintf(&body, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.ContactsNoneShown)
 	}
-	meta := fmt.Sprintf(t.ContactsFrom, mono(Text(rec.Server)), mono(dateTime(rec.LastSuccess)))
+	meta := fmt.Sprintf(t.ContactsFrom, mono(Text(rec.Server)))
 	if rec.Error != "" {
 		meta += " " + fmt.Sprintf(t.ContactsLastFailed, Text(rec.Error))
 	}
-	fmt.Fprintf(b, "<p class=\"dh-hint dh-prose\">%s %s</p>\n\n", meta, t.ContactsPrivacy)
+	fmt.Fprintf(&body, "<p class=\"dh-hint dh-prose\">%s %s</p>\n\n", meta, t.ContactsPrivacy)
 }
 
 // contactCell ist der Inhalt einer Zeile der Kontakttabelle.
@@ -581,14 +592,17 @@ var checkTools = []checkTool{
 // geprüft und enthält nur Buchstaben, Ziffern, Punkt und Bindestrich.
 func writeCheckTools(b *bytes.Buffer, name string) {
 	t := msg.Detail
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionTools)
-	fmt.Fprintf(b, "<p class=\"dh-hint dh-prose\">%s</p>\n\n", t.ToolsLead)
-	b.WriteString("<ul class=\"dh-tools\">")
+	var body bytes.Buffer
+	names := make([]string, 0, len(checkTools))
+	fmt.Fprintf(&body, "<p class=\"dh-hint dh-prose\">%s</p>\n\n", t.ToolsLead)
+	body.WriteString("<ul class=\"dh-tools\">")
 	for _, tool := range checkTools {
-		fmt.Fprintf(b, "<li><a href=\"%s\" rel=\"noopener noreferrer\">%s</a> <span class=\"dh-muted\">%s</span></li>",
+		names = append(names, tool.label)
+		fmt.Fprintf(&body, "<li><a href=\"%s\" rel=\"noopener noreferrer\">%s</a> <span class=\"dh-muted\">%s</span></li>",
 			tool.url(name), tool.label, t.Tools[tool.label])
 	}
-	b.WriteString("</ul>\n")
+	body.WriteString("</ul>\n")
+	writeSection(b, t.SectionTools, strings.Join(names, ", "), false, &body)
 }
 
 // detailTable ist eine HTML-Tabelle der Detailseite. Anders als die
@@ -610,6 +624,18 @@ func unlabelled(head string) bool {
 }
 
 func (t *detailTable) add(cells ...string) { t.rows = append(t.rows, cells) }
+
+// labels sind die Beschriftungen der ersten Spalte, für die Zeile eines
+// eingeklappten Abschnitts.
+func (t *detailTable) labels() string {
+	var out []string
+	for _, row := range t.rows {
+		if !slices.Contains(out, row[0]) {
+			out = append(out, row[0])
+		}
+	}
+	return strings.Join(out, ", ")
+}
 
 func (t *detailTable) write(b *bytes.Buffer) {
 	b.WriteString("<table class=\"dh-detail-table\">\n<thead><tr>")

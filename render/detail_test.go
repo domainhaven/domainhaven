@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,19 +17,19 @@ func TestDomainPageAcceptsOnlySafePunycodeNames(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	cases := map[string]bool{
-		"example-com.test":  true,
-		"xn--mnchen-3ya.de": true,
-		"a-b.co.uk":         true,
-		"../etc/passwd":     false,
-		"a/b.example":       false,
-		".hidden.example":   false,
-		"Example-Com.test":  false,
-		"münchen.de":        false,
-		"exa mple.com":      false,
-		"example":           false,
-		"-bad.example":      false,
-		"x.example%2f..":    false,
-		"":                  false,
+		"example-com.test":    true,
+		"xn--mnchen-3ya.test": true,
+		"a-b.co.uk":           true,
+		"../etc/passwd":       false,
+		"a/b.example":         false,
+		".hidden.example":     false,
+		"Example-Com.test":    false,
+		"münchen.test":        false,
+		"exa mple.com":        false,
+		"example":             false,
+		"-bad.example":        false,
+		"x.example%2f..":      false,
+		"":                    false,
 		strings.Repeat("a", 60) + "." + strings.Repeat("b", 60) + "." + strings.Repeat("c", 60) + ".com": false,
 	}
 
@@ -51,7 +53,7 @@ func TestEveryDomainGetsADetailPage(t *testing.T) {
 	pages := Pages(manualDataset(), fixedNow)
 
 	// Assert
-	for _, name := range []string{"late.example", "soon.example", "unknown.example", "gone.example", "xn--mnchen-3ya.de", "manual.example"} {
+	for _, name := range []string{"late.example", "soon.example", "unknown.example", "gone.example", "xn--mnchen-3ya.test", "manual.example"} {
 		if _, ok := pages["domain-"+name]; !ok {
 			t.Errorf("no detail page for %s", name)
 		}
@@ -75,11 +77,11 @@ func TestDomainNamesInTablesLinkToTheirDetailPage(t *testing.T) {
 			t.Errorf("%s lacks the link %s", name, tableLink)
 		}
 	}
-	unicode := `<a class="dh-domain" href="?page=domain-xn--mnchen-3ya.de"><span class="dh-sld">münchen</span><span class="dh-tld">&#46;de</span></a>`
+	unicode := `<a class="dh-domain" href="?page=domain-xn--mnchen-3ya.test"><span class="dh-sld">münchen</span><span class="dh-tld">&#46;test</span></a>`
 	if !strings.Contains(string(pages[PageDomains]), unicode) {
 		t.Errorf("domains page lacks the Unicode link %s", unicode)
 	}
-	if !strings.Contains(string(pages[PageManual]), `href="?page=domain-xn--mnchen-3ya.de"`) {
+	if !strings.Contains(string(pages[PageManual]), `href="?page=domain-xn--mnchen-3ya.test"`) {
 		t.Errorf("manual page lacks the detail link")
 	}
 }
@@ -119,12 +121,11 @@ func TestDetailPageShowsDatesStatusAndProvenance(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{
-		`<h1 class="dh-visually-hidden">late&#46;example</h1>`,
+		`<h1>late&#46;example</h1>`,
 		`<dt>Expires</dt><dd><span class="dh-mono">28 Nov 2027</span> · <span class="dh-mono">365 days left</span></dd>`,
 		`<dt>Lock</dt><dd>locked</dd>`,
 		`<dt>Auto-renew</dt><dd>yes</dd>`,
 		row2(`Registered`, `<span class="dh-mono">4 May 2009</span> <span class="dh-from">rdap</span>`),
-		row2(`Last fetched`, `<span class="dh-mono">28 Nov 2026, 09:00 UTC</span>`),
 		"From the registrar API unless marked.",
 		row2(`<span class="dh-mono">clientTransferProhibited</span>`, `The registrar blocks transfers to another registrar (transfer lock).`),
 		row2(`<span class="dh-mono">server delete prohibited</span>`, `The registry blocks deletion of the domain.`),
@@ -184,13 +185,13 @@ func TestDetailPageShowsPricesAndHistoryNewestFirst(t *testing.T) {
 	ds := manualDataset()
 	added := time.Date(2025, 1, 10, 0, 0, 0, 0, time.UTC)
 	renewed := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
-	ds.Prices = map[string][]model.PriceSnapshot{"xn--mnchen-3ya.de": {
+	ds.Prices = map[string][]model.PriceSnapshot{"xn--mnchen-3ya.test": {
 		{At: added, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "8.90", Currency: "EUR", Source: model.SourceManual},
 		{At: renewed, Event: model.PriceRenewed, Kind: model.PriceRenewal, Amount: "9.90", Currency: "EUR", Source: model.SourceManual, Expires: ptr(renewed.AddDate(1, 0, 0))},
 	}}
 
 	// Act
-	page := string(Pages(ds, fixedNow)["domain-xn--mnchen-3ya.de"])
+	page := string(Pages(ds, fixedNow)["domain-xn--mnchen-3ya.test"])
 
 	// Assert
 	for _, want := range []string{
@@ -346,6 +347,8 @@ func TestContactsExplainRegistriesWithoutContactData(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	ds := manualDataset()
+	// Der Hinweis zu DENIC hängt an der Endung .de selbst
+	ds.Domains = append(ds.Domains, model.Domain{Name: "xn--mnchen-3ya.de", Source: model.SourceManual})
 	contacts := map[string]model.ContactRecord{
 		"xn--mnchen-3ya.de": {CheckedAt: fixedNow, NoService: true},
 		"late.example":      {CheckedAt: fixedNow, NoService: true},
@@ -446,5 +449,48 @@ func TestDuplicateNamesShareOneDetailPage(t *testing.T) {
 	// Assert
 	if !strings.Contains(page, "Record 1: INWX") || !strings.Contains(page, "Record 2: Hetzner") {
 		t.Errorf("detail page does not show both records:\n%s", page)
+	}
+}
+
+func TestDetailPageCollapsesOnlySectionsThatNeedNoAction(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	locked := true
+	archivedAt := fixedNow.AddDate(0, 0, -1)
+	domain := func(name, status string, archived *time.Time) model.Domain {
+		return model.Domain{Name: name, Account: "a", Status: status, Locked: &locked, ArchivedAt: archived,
+			Expires: ptr(fixedNow.AddDate(1, 0, 0)), Source: model.SourceRegistrar}
+	}
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{
+		domain("calm.example", "active", nil),
+		domain("moving.example", "pendingTransfer", nil),
+		domain("kept.example", "active", &archivedAt),
+	}
+
+	// Act
+	pages := Pages(ds, fixedNow)
+
+	// Assert
+	open := regexp.MustCompile(`<details class="dh-collapsed dh-section" open>\n<summary><h2 class="dh-label">([^<]*)</h2>`)
+	for name, want := range map[string][]string{
+		"calm.example":   nil,
+		"moving.example": {msg.Detail.SectionStatus},
+		"kept.example":   {msg.Detail.SectionArchive},
+	} {
+		page := string(pages["domain-"+name])
+		var got []string
+		for _, m := range open.FindAllStringSubmatch(page, -1) {
+			got = append(got, m[1])
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: open sections = %v, want %v", name, got, want)
+		}
+		if !strings.Contains(page, `<span class="dh-section-hint">1 code</span>`) {
+			t.Errorf("%s lacks the status hint:\n%s", name, page)
+		}
+		if strings.Index(page, "dh-state") > strings.Index(page, "<details") {
+			t.Errorf("%s: the summary must come before the collapsed sections", name)
+		}
 	}
 }

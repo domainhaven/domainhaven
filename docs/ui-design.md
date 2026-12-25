@@ -79,12 +79,16 @@ font service is used.
 
 ### Sizes and targets
 
-Text uses four sizes from `tokens.css`, and none is below 12 px:
-`--dh-text-xs` (12 px), `--dh-text-s` (14 px), `--dh-text-m` (16 px) and
-`--dh-text-l` (20 px). Domain names and code are set at 0.94 of the
-surrounding size, an optical correction for the monospace face, so they are
-13 px or larger. Where twelve month columns get too narrow, month and year
-run vertically instead of shrinking.
+Text uses four sizes from `tokens.css`, and no others: `--dh-text-l`
+(20 px) for the page title, `--dh-text-m` (16 px) for body text, controls and
+domain names, `--dh-text-s` (14 px) for meta text and tables and
+`--dh-text-xs` (12 px) for labels such as `// needs a look`.
+`web/tests/typescale.test.mjs` fails on any other size in the stylesheets.
+Where twelve month columns get too narrow, month and year run vertically
+instead of shrinking.
+
+Every page starts with its command line (`$ domainhaven …`) and below it one
+visible `h1`.
 
 Controls and links are at least `--dh-target` high: 24 px, and 44 px with a
 coarse pointer (touch). For a checkbox the whole label is the target.
@@ -117,14 +121,16 @@ From left to right:
    attention, so it follows the emphasis rule and uses the alarm colour.
 
 On narrow screens the navigation moves to a second row below mark and name;
-with four items it needs no menu yet.
+with four items it needs no menu yet. The first row then shows short forms:
+*+ add*, the number of notices and *auth off* (*DEV*); screen readers still get
+the full words. Below 22rem only the mark stays of mark and name.
 
 ## Views
 
 | View | Content | Status |
 | --- | --- | --- |
-| Overview | One-sentence summary, then `// needs a look`: one row per failed sync and per domain that needs action (expired, due soon, transfer in progress, unlocked, no expiry date), each with a hint, and the notices (see below). Then the domains that are fine as one collapsed line, the sync state as one line, the dashboard (see below) and `// recent changes`. Each domain appears once | built |
-| Domains | List of all domains: name with the top-level domain set apart, registrar and account, expiry date, days-left badge, lock, auto-renew, status, cost per year, source; search, filter and sort, as a table or a compact list (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
+| Overview | One-sentence summary, then `// needs a look`: one row per failed sync and per domain that needs action (expired, due soon, transfer in progress, unlocked, no expiry date), each with a hint, and the notices (see below). Then the domains that are fine as one collapsed line (without those that have a reminder row), the sync state as one line, the dashboard (see below) and `// recent changes`. Each domain appears once | built |
+| Domains | List of all domains: name with the top-level domain set apart, registrar account, expiry date, days-left badge, what needs attention (lock off, auto-renew off, unusual status codes), cost per year; search, filters behind one button and sort, as a table or a compact list (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
 | Domains: calendar | Above the by-expiry list, `// calendar` with the subscription link for calendar apps (iCal feed, one all-day event per expiry date with reminders), a *Copy link* button, *Open in calendar app* and *Create new link*; before the first link there is only *Create link* | built |
 | Domains: export | Export as CSV and JSON | planned |
 | Domain detail | Summary (expiry, lock, auto-renew, account, next step), registration dates, status codes with explanations, name servers, prices, one source note per section, `// history` (every recorded change and price, newest first, before → after), notes, contacts from RDAP, links to external check tools (see below), and `// archive` with a plain button to archive or restore the domain; an archived domain says so in a muted note at the top, not in the alarm colour | built |
@@ -136,14 +142,15 @@ with four items it needs no menu yet.
 | Add domain | Two steps: the look-up asks for the domain; its result and then the save form appear, so the domain is asked for once | built |
 | Registrars | Accounts and their sync state; one page per account; `// configured accounts` with each referenced variable marked *set* or *not set* (alarm colour), and a form to add, change and remove accounts (variable names only, never secret values); the add form starts collapsed | built |
 
-On phone width, the compact view of the domain list (see below) shows two
-lines per domain; the table view scrolls sideways.
+On phone width the domain list opens in the compact view (see below) with
+two lines per domain; the table view, when chosen, scrolls sideways.
 
 Every other table, such as the key-value tables of the detail and account
 pages or the tables on the stats page, also scrolls sideways when it is
-wider than the screen. A small button in its top right corner (shown on
-hover, always shown on touch screens) opens the table enlarged in a dialog
-over the page; *Close*, Escape or a click beside it closes the dialog. Large
+wider than the screen. Only then does a small button appear above its right
+edge, in the line of the section heading where there is one
+(`assets/js/tables.js`); it opens the table enlarged in a dialog over the
+page; *Close*, Escape or a click beside it closes the dialog. Large
 images get the same button. The domain lists have no such button: the
 enlarged copy would lose their search, filters, sort buttons and compact
 view.
@@ -230,8 +237,13 @@ block per row. On phone width the account page shows its domains as rows
 
 ## Search, filter and sort
 
-The Domains page and its by-expiry tab have a search field, filters and
-sortable column headings above the table:
+The Domains page and its by-expiry tab have one row of controls above the
+table: the search field, a *Filters* button, the status line and the view
+buttons. *Filters* opens a panel below the row with the select boxes and
+check boxes (a disclosure button with `aria-expanded`). While filters are
+set, the button reads *Filters (2)* and the panel is open on load. A
+collapsed *About the columns and filters* below the lead explains the
+*Attention* column and the source values.
 
 - One search field for domain name (ASCII and Unicode), registrar, account
   and notes. Several words must all match. `/` jumps to it. Typing only
@@ -242,8 +254,9 @@ sortable column headings above the table:
 - Select boxes for registrar, top-level domain, source and whether a renewal
   price is known, each with an "all" entry first. The options come from the
   rows in the table, so there are no empty choices. A registrar option names
-  the registrar and the account (*INWX · INWX (demo)*), once when both are
-  the same; sorting by the *Registrar* column uses the same text.
+  the account; when the account name does not contain the registrar, both
+  (*IONOS · ionos-shop*). Sorting by the *Registrar* column uses the same
+  text.
 - A *Show* box with *current* (default) and *archived*; it
   appears only when a domain is archived. Archived domains are hidden from
   every other view and marked *archived* in muted text next to the name;
@@ -261,10 +274,11 @@ sortable column headings above the table:
   so a view can be bookmarked. Unknown values are dropped.
 - *View* switches between *table* and *compact* (two buttons with
   `aria-pressed`). The choice is written to the address (`view=compact`;
-  the table is the default and is left out) and kept per browser in
-  `localStorage`, so both tabs and the next visit open in the same view. An
-  address with `view=` wins over the stored choice. Clearing the filters
-  keeps the view and the sort.
+  *table* is left out) and kept per browser in `localStorage`, so both tabs and the
+  next visit open in the same view. An address with `view=` wins over the
+  stored choice. Without a choice the list opens as a table, and on screens
+  up to 40rem wide as the compact list; that default is not written
+  anywhere. Clearing the filters keeps the view and the sort.
 
 ## Domain list
 
@@ -275,10 +289,12 @@ The rows of the Domains and by-expiry lists, in both views:
   weight. The two parts are adjacent spans in the same link, so the name
   is copied and read by screen readers as one word. The link leads to the
   detail page as before.
-- **Registrar.** The registrar (*INWX*, *IONOS*, *OVHcloud*, the adapter's
-  name as on the Registrars page) and next to it, smaller in Fog, the
-  account name linked to its account page. A domain entered by hand whose
-  account is not configured shows that name, for example *Hetzner*.
+- **Registrar.** The account name, linked to its account page
+  (*INWX (demo)*). When the account name does not contain the registrar
+  (the adapter's name as on the Registrars page), the registrar comes
+  first and the account follows smaller in Fog. A domain entered by hand
+  whose account is not configured shows that name, for example *Hetzner*.
+- **Expires.** The date; `rdap` next to it in Fog when it came from RDAP.
 - **Days left.** A badge in the groups of the dashboard
   (`render/dashboard.go`: `bucketFor`, `ImminentDays`, `ComingDays`), with
   the days always as text (*12 days*, *expired 13 days ago*):
@@ -287,28 +303,34 @@ The rows of the Domains and by-expiry lists, in both views:
   swatch in Deep Lagoon or Light Lagoon, the colours of the dashboard bar;
   no expiry date as muted *unknown*. Archived domains get the days as plain
   text without a glyph or swatch.
+- **Attention.** Only what differs from the usual and needs a look:
+  `✕ unlocked` in alarm red when the transfer lock is off, *auto-renew off*,
+  and status codes other than the usual ones (`ok`, `active`, the transfer,
+  update and delete locks, the grace periods). Empty when all is well. Every
+  value, the usual ones included, is on the detail page.
+- **Renewal.** Cost per year, right-aligned.
 
 The two views are both lists of rows; there are no cards or tiles:
 
-- **Table** (default): all columns, one line per domain, as described
-  above.
-- **Compact**: two lines per domain. The first line holds the name and,
-  on the right, the days-left badge; the second, in smaller Fog text,
-  registrar and account, expiry date, renewal price and `✕ unlocked` when
-  the transfer lock is off. Lock when set, auto-renew, status codes and
-  source are left out; they are in the table view and on the detail page.
-  Rows that need action get the coloured left edge of the overview rows
-  (alarm red, Beacon). The sortable headings stay as a row of sort buttons
-  above the list. On phone width the second line wraps into short lines.
+- **Table** (default on wider screens): all columns, one line per domain,
+  as described above.
+- **Compact** (default up to 40rem): one dense line per domain without
+  cell borders, the columns aligned under their sort buttons; source
+  markers and empty cells are left out. On phone width two lines: the name
+  on its own line, wrapping when long; below it on the left what needs
+  attention, or the registrar when nothing does, and on the right the
+  days-left badge. Expiry date and renewal price are in the table view and
+  on the detail page. Rows that need action get the coloured left edge of
+  the overview rows (alarm red, Beacon).
 
 How the compact view is built: every heading carries `data-dh-col` with
 its column key, `domain-list.js` copies that key onto each cell (and marks
-cells that hold only `–` with `data-dh-empty`), and `app.css` lays out
-`table.dh-view-compact` rows as a two-line grid by those keys. Rows, order
+cells that hold only `–` or nothing with `data-dh-empty`), and `app.css` lays out
+`table.dh-view-compact` rows on one shared grid (`subgrid`) by those keys. Rows, order
 and filters are the same as in the table, so search, filters, sort and the
 archive filter work unchanged. Without JavaScript the table stays as it is.
 
-It follows the emphasis rule: the controls sit in a plain white panel with
+It follows the emphasis rule: the filters sit in a plain panel with
 muted labels; nothing is coloured unless it needs action. On phone width the
 select boxes sit two per row and the check boxes wrap.
 
@@ -336,7 +358,11 @@ JetBrains Mono with the Punycode form next to it in Fog. Then comes the
 summary: one plain row with expiry and days left, lock, auto-renew and
 account. When the domain needs a look, the row gets the coloured left edge of
 the overview rows and ends with *Next step:* and the same hint. A transfer in
-progress counts as needing a look. Then follow sections with comment labels:
+progress counts as needing a look. Then follow sections with comment labels,
+each folded to one line (`details`/`summary`) with the label and a short note
+of what it holds, so that a domain with little data fits on one screen. A
+section is open only when it needs action: the status codes during a transfer,
+and `// archive` for an archived domain. Sections:
 
 - `// registration`, `// status codes`, `// name servers`, `// prices`,
   `// history`, `// notes` (manual domains only),

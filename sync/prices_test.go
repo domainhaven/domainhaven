@@ -129,14 +129,14 @@ func TestTrackPricesIgnoresSmallExpiryCorrections(t *testing.T) {
 func TestTrackPricesRecordsAManualCostAsAdded(t *testing.T) {
 	t.Parallel()
 	// Arrange
-	d := model.Domain{Name: "example.de", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "5", Currency: "EUR"}}
+	d := model.Domain{Name: "example.test", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "5", Currency: "EUR"}}
 	ds := model.Dataset{Domains: []model.Domain{d}}
 
 	// Act
 	TrackPrices(&ds, nil, priceT1, true)
 
 	// Assert
-	got := ds.Prices["example.de"]
+	got := ds.Prices["example.test"]
 	if len(got) != 1 || got[0].Source != model.SourceManual || got[0].Amount != "5.00" {
 		t.Errorf("history = %+v", got)
 	}

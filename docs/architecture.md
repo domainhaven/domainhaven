@@ -329,7 +329,7 @@ so `domains.json` holds only what the registrars return.
 
 Every domain has a generated detail page, `pages/domain-<name>.md`, opened
 with `?page=domain-<name>`. `<name>` is always the Punycode form, for example
-`domain-xn--mnchen-3ya.de`; the page shows the Unicode name. A name becomes a
+`domain-xn--mnchen-3ya.example`; the page shows the Unicode name. A name becomes a
 file name only if it matches `^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.…)+$` and is at
 most 180 characters long (`render.DomainPage`), the same rule as the path
 check in `httpapi` and `markdown-pages.js`: no slash, no leading dot, no `..`.
@@ -342,14 +342,17 @@ The page starts with a summary per record: expiry with days left, lock,
 auto-renew and account, plus, for a domain that needs a look, the next step
 (the same classification and hint as on the overview, `classify` and
 `attention` in `render/overview.go`). Below follow registration,
-last change, last fetch and the last RDAP check, the status codes with a
+last change and, for manual domains, when they were entered, the status codes with a
 short explanation each (RFC 5731 and RFC 8056 names and the registrars' own
 states; EPP and RDAP spelling are matched), name servers, the current prices,
 the price when the domain was added and at the last renewal, the change
 history with the price history in one timeline (newest first, see
 [Change history](#change-history)) and, for manual domains, the notes. Each
 section names its source once (the record's source and its `filled_from`
-map); only values from another source are marked *rdap* or *by hand*. Empty
+map); only values from another source are marked *rdap* or *by hand*. No
+fetch or check time is on the page, so a sync rewrites it only when data
+changed; when the accounts were last fetched is on the overview and the
+registrars page. Empty
 rows and sections are left out and listed in one line.
 
 **Contacts and name servers** come from the same RDAP answer that the
@@ -522,7 +525,8 @@ blocks of showdown-forms. The field names come from the labels, so the labels
 in `render/strings.go` and the names `core-forms.js` reads change together. The
 forms have no `action`; the script `web/assets/js/add-domain.js` (a plain
 file, no inline script, no build step) listens for their `mdp:form-submit`
-event, sends the JSON requests and shows the answer. Its texts come as JSON
+event, sends the JSON requests and shows the answer. Its texts, including the
+labels and values of the lookup result that `core-forms.js` builds, come as JSON
 in the `data-dh-add` attribute of the page. It inserts values only as text
 (`textContent`), never as HTML.
 
@@ -1414,7 +1418,7 @@ The pages:
 
 | Page | URL in the UI | Content |
 |------|---------------|---------|
-| `overview.md` | home page (`.`) | One-sentence summary, `// needs a look` (failed syncs, then expired, due soon, transfer in progress, unlocked, no expiry date, each with a hint what to do; `notices.js` adds the notices, see [Notices in the UI](#notices-in-the-ui)), the domains without a finding as one collapsed line, the sync state as one line, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), `// recent changes` (up to eight changes of the last 30 days, left out when there are none) |
+| `overview.md` | home page (`.`) | One-sentence summary, `// needs a look` (failed syncs, then expired, due soon, transfer in progress, unlocked, no expiry date, each with a hint what to do; `notices.js` adds the notices, see [Notices in the UI](#notices-in-the-ui)), the domains without a finding as one collapsed line (`notices.js` leaves out those with a reminder row), the sync state as one line, the dashboard (`// expiry` bar with the groups expired, ≤ 30, 31–90 and > 90 days, `// next 12 months` timeline; thresholds `render.ImminentDays` and `render.ComingDays`, see `render/dashboard.go`), `// recent changes` (up to eight changes of the last 30 days, left out when there are none) |
 | `domains.md` | `?page=domains` | Table of all domains |
 | `deadlines.md` | `?page=deadlines` | All domains by expiry date, the earliest first; unknown dates last. Below the list, `// calendar` with the subscription link (filled in by `keys.js`) |
 | `manual.md` | `?page=manual` | Every manual domain with its input, its RDAP data and the source of its expiry date |
@@ -1423,9 +1427,11 @@ The pages:
 | `account-<id>.md` | `?page=account-<id>` | Status, last error and domains of one account |
 | `domain-<name>.md` | `?page=domain-<name>` | Detail page of one domain (Punycode name); see [Detail pages and contacts](#detail-pages-and-contacts) |
 
-The domain tables have a *Source* column: `API` (registrar API), `manual`
+The by-expiry table has a *Source* column: `API` (registrar API), `manual`
 (entered by hand) or `manual, RDAP` (entered by hand and completed from
-RDAP). Domain names are shown in Unicode where
+RDAP). The Domains table offers the source as a filter; it and the account
+pages mark an expiry date from RDAP with `rdap`. Domain names are shown in
+Unicode where
 [normalisation](#domain-normalisation) allows it.
 
 The pages are Markdown with embedded HTML for sections, rows and status
@@ -1438,11 +1444,12 @@ English); a translation is a second value of the same type.
 
 Pages of accounts that are no longer configured and of domains that left
 the portfolio are removed. Until the first
-sync, embedded placeholders are shown. The header, the footer and the *Add
+sync, embedded placeholders are shown. The header, its menu, the footer and the *Add
 domain* page do not depend on the data: `web.FS` puts them in from
 `render` (`static.go`), so their texts live in `render/strings.go` as well.
 An unknown address shows the embedded `404.md`, with links to the overview
-and the domain list. The menu in the header (`menu.json`) links to the
+and the domain list. The menu in the header (`menu.json`, from
+`render.MenuPage`) links to the
 overview, the domains, the stats and the registrars; *add domain* sits on the
 right of the header, and the domains page links to the deadlines and the
 manual domains.
@@ -1667,10 +1674,10 @@ at most 8 KiB (`413`), unknown fields and trailing data are refused (`400`).
 
 ```json
 POST /api/domains/lookup
-{"domain": "münchen.de"}
+{"domain": "münchen.example"}
 
 POST /api/domains
-{"domain": "münchen.de", "account": "Hetzner", "expires": "2027-03-01",
+{"domain": "münchen.example", "account": "Hetzner", "expires": "2027-03-01",
  "renewal": "12.50", "currency": "EUR", "notes": "Invoice number in the customer area"}
 ```
 
@@ -2364,6 +2371,10 @@ binary it works out its own age and reports it from 30 days on (see
 Recorded, not planned into a milestone yet (28 November 2026). The views are
 sketched in [ui-design.md](ui-design.md#views).
 
+- **More per-domain details.** Domain pages may later show more details of
+  each domain. A time-based value added then, such as a fetch or check time,
+  must not force a rewrite of the page on every sync. Recorded 25 December
+  2026.
 - **More statistics.** Breakdowns by SSL issuer and host, the share of
   domains with DNSSEC, certificate lifespans and response times. They need
   the data from the monitoring idea below first.

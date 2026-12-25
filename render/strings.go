@@ -37,6 +37,9 @@ type messages struct {
 	AddDomainLink string
 	FooterNote    string
 
+	// Hauptmenü der Kopfzeile (menu.json)
+	MenuOverview, MenuDomains, MenuStats, MenuRegistrars string
+
 	// Seite "Add domain"
 	AddDomain addDomainUI
 
@@ -48,7 +51,7 @@ type messages struct {
 	AllFine          string
 	NoDomains        string // %s: Link-Ziel der Seite "Add domain"
 	SectionAttention string
-	GoodSummary      string // %s: Anzahl Domains, %s: Domain, %s: Datum
+	GoodSummary      string // %s: Anzahl Domains, %s: Domain, %s: Datum (je mit span für notices.js)
 	ShowTable        string // %s: Link-Ziel der Domains-Seite
 	LastSuccess      string // %s: Datum und Uhrzeit des letzten Erfolgs eines fehlgeschlagenen Kontos
 	SyncsFailed      string // %d: Anzahl fehlgeschlagener Konten, in der Sync-Zeile
@@ -94,6 +97,8 @@ type messages struct {
 	ViewByExpiry                         string
 	ViewManual                           string
 	DomainsLead                          string // %s: Anzahl Domains, %s: Anzahl Konten
+	DomainsAbout                         string // Zusammenfassung der eingeklappten Erklärung
+	DomainsMore                          string
 	DeadlinesTitle                       string
 	DeadlinesLead                        string // %d: Tage für "bald"
 	ManualTitle                          string
@@ -102,6 +107,7 @@ type messages struct {
 	ManualCount                          string // %s: Anzahl
 	NoDomainsYet                         string
 	NoManualDomains                      string
+
 	// Archivierte Domains: Hinweis in der Liste und Marke am Namen
 	ArchivedHidden  string // %s: Anzahl archivierter Domains
 	ArchivedTag     string
@@ -135,7 +141,7 @@ type messages struct {
 	// Spalten und Zeilen der Tabellen
 	ColDomain, ColAccount, ColAdapter, ColDomains, ColExpires, ColDaysLeft string
 	ColRegistrar, DaysUnknown                                              string
-	ColLock, ColAutoRenew, ColStatus, ColRenewal, ColSource                string
+	ColLock, ColAutoRenew, ColStatus, ColRenewal, ColSource, ColAttention  string
 	ColLastAttempt, ColLastSuccess, ColAccountID, ColNotes                 string
 	ColRegistrarRDAP, ColRegisteredRDAP, ColChangedRDAP, ColStatusRDAP     string
 	ColNameserversRDAP, ColRDAPServer, ColRDAPChecked, ColRDAPResult       string
@@ -217,18 +223,22 @@ var enGB = messages{
 	ManualDomain: "manual domain", ManualDomains: "manual domains",
 
 	Updated: "updated %s",
-	AuthOff: "<span class=\"dh-header-note\" title=\"Sign-in is switched off (DOMAINHAVEN_AUTH=none). Anyone who can reach this address can use DomainHaven.\">authentication is off</span>",
-	DevMode: "<span class=\"dh-header-note dh-header-note-dev\" title=\"Development mode (DOMAINHAVEN_ENV=dev): error details, version without sign-in, http:// for ntfy. Not meant for an instance that others can reach.\">DEV – do not run publicly</span>",
+	AuthOff: "<span class=\"dh-header-note\" title=\"Sign-in is switched off (DOMAINHAVEN_AUTH=none). Anyone who can reach this address can use DomainHaven.\">auth<span class=\"dh-wide\">entication is</span> off</span>",
+	DevMode: "<span class=\"dh-header-note dh-header-note-dev\" title=\"Development mode (DOMAINHAVEN_ENV=dev): error details, version without sign-in, http:// for ntfy. Not meant for an instance that others can reach.\">DEV<span class=\"dh-wide\"> – do not run publicly</span></span>",
 
 	FooterVersion:      "DomainHaven %s",
 	FooterReleaseTitle: "Release notes of this version",
 	FooterCommitTitle:  "Commit of this build",
 	FooterCommitDated:  "Commit of this build, %s",
 
-	SkipLink:      "Skip to content",
-	HomeLabel:     "DomainHaven overview",
-	AddDomainLink: "add domain",
-	FooterNote:    "DomainHaven brings your domains from everywhere to a safe haven.",
+	SkipLink:       "Skip to content",
+	HomeLabel:      "DomainHaven overview",
+	AddDomainLink:  "add<span class=\"dh-wide\"> domain</span>",
+	MenuOverview:   "overview",
+	MenuDomains:    "domains",
+	MenuStats:      "stats",
+	MenuRegistrars: "registrars",
+	FooterNote:     "DomainHaven brings your domains from everywhere to a safe haven.",
 
 	AddDomain: addDomainUI{
 		Title: "Add domain",
@@ -249,6 +259,27 @@ var enGB = messages{
 			ShowManual:  "Show the manual domains",
 			Unreachable: "The server could not be reached.",
 			Failed:      "Request failed (HTTP {status}).",
+
+			FactExisting:    "Already in DomainHaven",
+			FromManual:      "entered by hand",
+			FromAPI:         "from the registrar API",
+			WithAccount:     ", account {account}",
+			FactAccount:     "Account {label}",
+			Managed:         "manages this domain; it is added by the sync",
+			NotManaged:      "does not manage this domain",
+			SyncFailed:      "not synced yet; the last sync failed: {error}",
+			NotSynced:       "not synced yet; the next sync fetches its domains",
+			FactAccounts:    "Registrar accounts",
+			NoAccounts:      "none with an API configured",
+			FactRDAP:        "RDAP",
+			RDAPOff:         "switched off",
+			RDAPOK:          "ok, server {server}",
+			FactRegistrar:   "Registrar (RDAP)",
+			FactExpires:     "Expires (RDAP)",
+			NotPublished:    "not published",
+			FactRegistered:  "Registered (RDAP)",
+			FactStatus:      "Status (RDAP)",
+			FactNameservers: "Name servers (RDAP)",
 		},
 	},
 
@@ -302,7 +333,9 @@ var enGB = messages{
 	ViewAll:         "all",
 	ViewByExpiry:    "by expiry",
 	ViewManual:      "entered by hand",
-	DomainsLead:     "%s from %s. <em>Source</em> says where a row comes from: <em>API</em> is a registrar API, <em>manual</em> an entry by hand, <em>manual, RDAP</em> an entry by hand completed from RDAP. A value marked <span class=\"dh-from\">rdap</span> was missing from the registrar API and comes from RDAP.",
+	DomainsLead:     "%s from %s.",
+	DomainsAbout:    "About the columns and filters",
+	DomainsMore:     "<em>Attention</em> lists only what differs from the usual: a missing transfer lock, auto-renew switched off and status codes other than the normal ones (<code>ok</code>, <code>active</code>, the transfer, update and delete locks and the grace periods after a registration, renewal or transfer). The domain page shows every value. The <em>Source</em> filter says where a row comes from: <em>API</em> is a registrar API, <em>manual</em> an entry by hand, <em>manual, RDAP</em> an entry by hand completed from RDAP. A value marked <span class=\"dh-from\">rdap</span> was missing from the registrar API and comes from RDAP.",
 	DeadlinesTitle:  "By expiry",
 	DeadlinesLead:   "Earliest first; soon means within %d days.",
 	SectionCalendar: "// calendar",
@@ -406,6 +439,9 @@ var enGB = messages{
 		Region:         "Search and filter the domains",
 		Search:         "Search",
 		SearchHint:     "Name, registrar, account or note. Press / to jump here.",
+		Placeholder:    "name, registrar or note",
+		Filters:        "Filters",
+		FiltersActive:  "Filters ({n})",
 		Account:        "Registrar",
 		AnyAccount:     "all registrars",
 		TLD:            "Top-level domain",
@@ -436,7 +472,7 @@ var enGB = messages{
 	ColDomain: "Domain", ColAccount: "Account", ColAdapter: "Adapter", ColDomains: "Domains",
 	ColRegistrar: "Registrar", DaysUnknown: "unknown",
 	ColExpires: "Expires", ColDaysLeft: "Days left", ColLock: "Lock", ColAutoRenew: "Auto-renew",
-	ColStatus: "Status", ColRenewal: "Renewal", ColSource: "Source",
+	ColStatus: "Status", ColRenewal: "Renewal", ColSource: "Source", ColAttention: "Attention",
 	ColOrigin: "Origin", OriginConfig: "<code>config.json</code>", OriginDetected: "detected",
 	ColLastAttempt: "Last attempt", ColLastSuccess: "Last success", ColAccountID: "Account ID", ColNotes: "Notes",
 	ColRegistrarRDAP: "Registrar (RDAP)", ColRegisteredRDAP: "Registered (RDAP)", ColChangedRDAP: "Last changed (RDAP)",
@@ -563,9 +599,7 @@ var enGB = messages{
 		ColRole: "Role", ColContact: "Contact",
 		RowRegistrarRDAP:  "Registrar (RDAP)",
 		RowLastChanged:    "Last changed",
-		RowFetched:        "Last fetched",
 		RowEntered:        "Entered",
-		RowRDAPChecked:    "RDAP checked",
 		NextStep:          "Next step:",
 		RowTransfer:       "Transfer",
 		FromRegistrar:     "the registrar API",
@@ -595,7 +629,7 @@ var enGB = messages{
 		ContactsNotFound:   "The registry's RDAP service does not know this domain.",
 		ContactsFailed:     "The RDAP lookup failed: %s DomainHaven tries again at the next sync.",
 		ContactsNoneShown:  "The registry publishes no personal contact data for this domain. Most registries redact it for privacy. For .com and .net, contact data is held by the registrar's own RDAP service; DomainHaven asks the registry.",
-		ContactsFrom:       "From %s, fetched %s.",
+		ContactsFrom:       "From %s.",
 		ContactsLastFailed: "The last lookup failed (%s); this is the data from the last successful one.",
 		ContactsPrivacy:    "Contact data is stored in <code>contacts.json</code> in the data directory and refreshed once a week.",
 		ContactsRegistry: map[string]string{
@@ -604,6 +638,16 @@ var enGB = messages{
 		},
 		ToolsLead:      "Plain links to each service with this domain filled in. The check starts when you open the link.",
 		SectionArchive: "// archive",
+		HintNotes:      "your note",
+		HintCode:       "1 code",
+		HintCodes:      "%d codes",
+		HintServer:     "1 server",
+		HintServers:    "%d servers",
+		HintChange:     "1 change, on %s",
+		HintChanges:    "%d changes, latest %s",
+		HintNoContacts: "nothing to show",
+		HintArchive:    "hide this domain",
+		HintRestore:    "restore this domain",
 		ArchiveLead:    "Archive: hide this domain from lists and reminders. You can restore it at any time.",
 		ArchivedNote:   "<strong>Archived on %s.</strong> This domain is hidden from the overview, the deadlines and the statistics, and DomainHaven keeps its data and price history as they are. Restore it to show it again.",
 		Archive: archiveUI{
@@ -676,6 +720,29 @@ type addScriptUI struct {
 	ShowManual  string `json:"showManual"`
 	Unreachable string `json:"unreachable"`
 	Failed      string `json:"failed"`
+
+	// Ergebnis der Abfrage (core-forms.js: lookupFacts); {account},
+	// {label}, {error} und {server} setzt das Skript ein
+	FactExisting    string `json:"factExisting"`
+	FromManual      string `json:"fromManual"`
+	FromAPI         string `json:"fromApi"`
+	WithAccount     string `json:"withAccount"`
+	FactAccount     string `json:"factAccount"`
+	Managed         string `json:"managed"`
+	NotManaged      string `json:"notManaged"`
+	SyncFailed      string `json:"syncFailed"`
+	NotSynced       string `json:"notSynced"`
+	FactAccounts    string `json:"factAccounts"`
+	NoAccounts      string `json:"noAccounts"`
+	FactRDAP        string `json:"factRdap"`
+	RDAPOff         string `json:"rdapOff"`
+	RDAPOK          string `json:"rdapOk"`
+	FactRegistrar   string `json:"factRegistrar"`
+	FactExpires     string `json:"factExpires"`
+	NotPublished    string `json:"notPublished"`
+	FactRegistered  string `json:"factRegistered"`
+	FactStatus      string `json:"factStatus"`
+	FactNameservers string `json:"factNameservers"`
 }
 
 // accountsUI sind die Texte des Formulars für Konten. registrars.js baut
@@ -736,6 +803,9 @@ type listUI struct {
 	Region         string            `json:"region"`
 	Search         string            `json:"search"`
 	SearchHint     string            `json:"searchHint"`
+	Placeholder    string            `json:"placeholder"`
+	Filters        string            `json:"filters"`
+	FiltersActive  string            `json:"filtersActive"`
 	Account        string            `json:"account"`
 	AnyAccount     string            `json:"anyAccount"`
 	TLD            string            `json:"tld"`
@@ -801,45 +871,50 @@ func Money(amount, currency string) string {
 // Schlüssel ist der Code in Kleinbuchstaben ohne Leerzeichen
 // ("clienttransferprohibited"), damit EPP- und RDAP-Schreibweise passen.
 type detailUI struct {
-	RecordHeading                          string // %d: Nummer, %s: Konto
-	Back                                   string // %s: Link-Ziel der Domains-Seite
-	SectionRegistration, SectionStatus     string
-	SectionNotes, SectionNameservers       string
-	SectionPrices                          string
-	SectionContacts, SectionTools          string
-	ColItem, ColValue                      string
-	ColCode, ColMeaning, ColNameserver     string
-	ColRole, ColContact                    string
-	RowRegistrarRDAP, RowLastChanged       string
-	RowFetched, RowEntered, RowRDAPChecked string
-	FromRegistrar, FromRDAP, FromManual    string
-	MarkManual, NextStep, RowTransfer      string
-	SourceNote, SourceNoteMarked           string // %s: Quelle
-	Missing                                string // %s: Liste
-	MissingRegistered, MissingChanged      string
-	MissingLock, MissingAutoRenew          string
-	MissingStatus, MissingNotes            string
-	MissingNameservers, MissingPrices      string
-	StatusUnknown                          string
-	PriceKinds                             map[string]string
-	Roles, ContactFields                   map[string]string
-	NotPublished, Redacted                 string
-	RedactedFields                         string // %s: Liste der Felder
-	ContactsNotChecked                     string
-	ContactsNoService                      string // %s: Endung
-	ContactsNotFound                       string
-	ContactsFailed                         string // %s: Fehlermeldung
-	ContactsNoneShown                      string
-	ContactsFrom                           string // %s: RDAP-Server, %s: Zeitpunkt
-	ContactsLastFailed                     string // %s: Fehlermeldung
-	ContactsPrivacy                        string
-	ContactsRegistry                       map[string]string // je Endung, deren Registry keine Kontakte veröffentlicht
-	ToolsLead                              string
-	SectionArchive, ArchiveLead            string
-	ArchivedNote                           string // %s: Zeitpunkt des Archivierens
-	Archive                                archiveUI
-	Tools                                  map[string]string
-	StatusCodes                            map[string]string
+	RecordHeading                       string // %d: Nummer, %s: Konto
+	Back                                string // %s: Link-Ziel der Domains-Seite
+	SectionRegistration, SectionStatus  string
+	SectionNotes, SectionNameservers    string
+	SectionPrices                       string
+	SectionContacts, SectionTools       string
+	ColItem, ColValue                   string
+	ColCode, ColMeaning, ColNameserver  string
+	ColRole, ColContact                 string
+	RowRegistrarRDAP, RowLastChanged    string
+	RowEntered                          string
+	FromRegistrar, FromRDAP, FromManual string
+	MarkManual, NextStep, RowTransfer   string
+	SourceNote, SourceNoteMarked        string // %s: Quelle
+	Missing                             string // %s: Liste
+	MissingRegistered, MissingChanged   string
+	MissingLock, MissingAutoRenew       string
+	MissingStatus, MissingNotes         string
+	MissingNameservers, MissingPrices   string
+	StatusUnknown                       string
+	PriceKinds                          map[string]string
+	Roles, ContactFields                map[string]string
+	NotPublished, Redacted              string
+	RedactedFields                      string // %s: Liste der Felder
+	ContactsNotChecked                  string
+	ContactsNoService                   string // %s: Endung
+	ContactsNotFound                    string
+	ContactsFailed                      string // %s: Fehlermeldung
+	ContactsNoneShown                   string
+	ContactsFrom                        string // %s: RDAP-Server
+	ContactsLastFailed                  string // %s: Fehlermeldung
+	ContactsPrivacy                     string
+	ContactsRegistry                    map[string]string // je Endung, deren Registry keine Kontakte veröffentlicht
+	ToolsLead                           string
+	SectionArchive, ArchiveLead         string
+	HintNotes, HintCode, HintCodes      string
+	HintServer, HintServers             string
+	HintChange, HintChanges             string // %s: Datum; %d: Anzahl
+	HintNoContacts                      string
+	HintArchive, HintRestore            string
+	ArchivedNote                        string // %s: Zeitpunkt des Archivierens
+	Archive                             archiveUI
+	Tools                               map[string]string
+	StatusCodes                         map[string]string
 }
 
 // historyUI sind die Texte des Änderungsverlaufs. Wie messages HTML:

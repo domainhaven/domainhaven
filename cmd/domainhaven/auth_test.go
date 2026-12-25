@@ -36,7 +36,7 @@ func anonymous(t *testing.T, method, url string, headers map[string]string) (int
 func previewDir(t *testing.T) string {
 	t.Helper()
 	dir := dataDirWithConfig(t, `{"listen_addr": "127.0.0.1:0", "rdap_enabled": false}`)
-	stored := `{"schema_version": 1, "domains": [{"name": "beispiel.de", "account": "Hetzner", "source": "manual"}]}`
+	stored := `{"schema_version": 1, "domains": [{"name": "beispiel.test", "account": "Hetzner", "source": "manual"}]}`
 	if err := os.WriteFile(filepath.Join(dir, "domains.json"), []byte(stored), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestServeRequiresAuthByDefault(t *testing.T) {
 	if status != http.StatusUnauthorized {
 		t.Errorf("GET /api/domains without credentials = %d, want 401", status)
 	}
-	if strings.Contains(header, "authentication is off") {
+	if strings.Contains(header, "entication is</span> off") {
 		t.Errorf("header.md shows the note although authentication is on:\n%s", header)
 	}
 }
@@ -74,10 +74,10 @@ func TestServeWithAuthOffServesWithoutCredentialsAndWarns(t *testing.T) {
 	stop()
 
 	// Assert
-	if indexStatus != http.StatusOK || apiStatus != http.StatusOK || !strings.Contains(domains, "beispiel.de") {
+	if indexStatus != http.StatusOK || apiStatus != http.StatusOK || !strings.Contains(domains, "beispiel.test") {
 		t.Errorf("GET / = %d, GET /api/domains = %d %s", indexStatus, apiStatus, domains)
 	}
-	if !strings.Contains(header, `class="dh-header-note"`) || !strings.Contains(header, "authentication is off") {
+	if !strings.Contains(header, `class="dh-header-note"`) || !strings.Contains(header, "entication is</span> off") {
 		t.Errorf("header.md lacks the note:\n%s", header)
 	}
 	if foreignStatus != http.StatusForbidden {
