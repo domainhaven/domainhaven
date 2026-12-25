@@ -44,6 +44,10 @@
 	var PRICE_KEYS = ['yes', 'no'];
 	var SELECT_KEYS = ['account', 'tld', 'source', 'price', 'show'];
 	var MAX_QUERY = 200;
+	// Ab dieser Zeilenzahl dauert ein Filterlauf mit Layout länger als ein
+	// Tastendruck darf; dann filtert erst eine Tipppause von FILTER_DELAY ms
+	var LONG_LIST = 200;
+	var FILTER_DELAY = 150;
 	// Ansichten der Liste; die erste ist der Standard und steht nicht in der URL
 	var VIEW_KEYS = ['table', 'compact'];
 	var VIEW_STORAGE_KEY = 'domainhaven.list.view';
@@ -235,8 +239,12 @@
 		return Boolean(state.q.trim() || state.account || state.tld || state.source || state.price || state.show || state.status.length);
 	}
 
+	// Ein Collator für alle Vergleiche: localeCompare mit Optionen kostet je
+	// Aufruf so viel wie ein neuer Collator
+	var collator = new Intl.Collator('en-GB', { sensitivity: 'base', numeric: true });
+
 	function compareText(a, b) {
-		return a.localeCompare(b, 'en-GB', { sensitivity: 'base', numeric: true });
+		return collator.compare(a, b);
 	}
 
 	// Wert einer Zeile für eine Sortierung; null steht immer am Ende.
@@ -284,6 +292,17 @@
 			ordered.sort(comparator(state.sort, state.order));
 		}
 		return ordered;
+	}
+
+	// Kennung der Reihenfolge von orderRows: nur wenn sie sich ändert, müssen
+	// die Zeilen neu angehängt werden; Suche und Filter blenden nur aus
+	function orderKey(state) {
+		return state.sort ? state.sort + ' ' + state.order : '';
+	}
+
+	// Wartezeit vor dem Filtern beim Tippen; 0 filtert sofort
+	function filterDelay(rowCount) {
+		return rowCount > LONG_LIST ? FILTER_DELAY : 0;
 	}
 
 	// Ein Klick auf die aktive Spalte dreht die Richtung, sonst aufsteigend
@@ -754,6 +773,8 @@
 			compareText: compareText,
 			comparator: comparator,
 			orderRows: orderRows,
+			orderKey: orderKey,
+			filterDelay: filterDelay,
 			nextSort: nextSort,
 			clearedState: clearedState,
 			sortMark: sortMark,
