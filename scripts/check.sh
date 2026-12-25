@@ -16,6 +16,8 @@
 #   scripts/check.sh advisories Sicherheitsmeldungen zu den Bibliotheken in
 #                               web/vendored.txt (OSV, GitHub; braucht Netz)
 #   scripts/check.sh workflows  actionlint und zizmor auf .github/
+#   scripts/check.sh container  Dockerfile mit hadolint und docker build --check,
+#                               compose.yaml mit docker compose config
 #   scripts/check.sh image      Image bauen, Image und Dockerfile mit Trivy
 #                               prüfen
 #   scripts/check.sh sbom       SBOM (Trivy) und Funde (Trivy, SARIF) eines
@@ -75,6 +77,7 @@ GOLANGCI_LINT_IMAGE=$(from_image scripts/tools.Dockerfile golangci-lint)
 NODE_IMAGE=$(from_image scripts/tools.Dockerfile node)
 ACTIONLINT_IMAGE=$(from_image scripts/tools.Dockerfile actionlint)
 ZIZMOR_IMAGE=$(from_image scripts/tools.Dockerfile zizmor)
+HADOLINT_IMAGE=$(from_image scripts/tools.Dockerfile hadolint)
 TRIVY_IMAGE=$(from_image scripts/tools.Dockerfile trivy)
 CHROME_IMAGE=$(from_image scripts/tools.Dockerfile chrome)
 # Dasselbe Go-Image, mit dem das Dockerfile baut. Debian statt Alpine: der
@@ -175,6 +178,16 @@ check_workflows() {
 	fi
 	docker run --rm -v "$host_repo:/src" -w /src "$@" \
 		--min-severity low .github
+}
+
+# Dockerfile und compose.yaml, ohne ein Image zu bauen. hadolint scheitert ab
+# "warning", die Build-Checks bei jedem Verstoß. compose config braucht nur eine
+# Version (Pflichtvariable); die Secret-Dateien müssen dafür nicht existieren.
+check_container() {
+	docker run --rm -v "$host_repo:/src:ro" -w /src "$HADOLINT_IMAGE" \
+		hadolint --failure-threshold warning Dockerfile
+	docker build --check "$host_repo"
+	DOMAINHAVEN_VERSION=0.0.0 docker compose -f "$host_repo/compose.yaml" config --quiet
 }
 
 # save_image <Image>: legt das Image als Datei ins Arbeitsverzeichnis. Trivy
@@ -301,9 +314,9 @@ fi
 
 for step in "$@"; do
 	case $step in
-	fmt | vet | lint | test | js | vuln | vendored | advisories | workflows | image | sbom | rescan | fuzz | browser) run "$step" ;;
+	fmt | vet | lint | test | js | vuln | vendored | advisories | workflows | container | image | sbom | rescan | fuzz | browser) run "$step" ;;
 	*)
-		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, vendored, advisories, workflows, image, sbom, rescan, fuzz, browser)" >&2
+		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, vendored, advisories, workflows, container, image, sbom, rescan, fuzz, browser)" >&2
 		exit 2
 		;;
 	esac

@@ -226,6 +226,13 @@ time=2026-12-04T14:08:40.350Z level=INFO msg=starting env=prod version=0.1.0 com
 With `DOMAINHAVEN_LOG_FORMAT=json` the banner is left out so that every line
 stays one JSON object; the start line is still written.
 
+The time stamps in the log are in UTC. The image ships the time zone data, so
+`TZ` takes any IANA name: `compose.yaml` passes `TZ` on from your shell or
+`.env` (default `UTC`), with `docker run` add `-e TZ=Europe/Berlin`. A time
+stamp then ends in the offset, such as `+01:00`, instead of `Z`. `TZ` changes
+the log only: DomainHaven stores, calculates and shows every date and time in
+UTC, also in the UI, the notifications and the calendar.
+
 By default (`DOMAINHAVEN_ENV=prod`) the log level is `warn`: apart from the
 start line and the audit lines for changes, the log shows only problems and
 warnings, such as a failed account sync, a rejected sign-in or calendar key,
@@ -411,6 +418,9 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
+
+`TZ` sets the time zone of the log time stamps and nothing else; every other
+date and time is in UTC (see [Logs](#logs)).
 
 A variable that starts with `DOMAINHAVEN_` and is neither in this table nor
 part of the [registrar credentials](#add-a-registrar-account) has no effect. At
