@@ -298,7 +298,7 @@ text colour and gets a faint underline, which turns into the link colour on
 hover, so a column of names stays calm.
 
 The page follows the other pages: the command line
-(`$ domainhaven domain example.com`), then the Unicode name large in
+(`$ domainhaven domain portfolio.example`), then the Unicode name large in
 JetBrains Mono with the Punycode form next to it in Fog, then sections with
 comment labels:
 

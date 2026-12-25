@@ -10,7 +10,7 @@ func TestString(t *testing.T) {
 	tests := []struct {
 		name, in, want string
 	}{
-		{"plain", "example.org", "example.org"},
+		{"plain", "example-org.test", "example-org.test"},
 		{"printable unicode", "bücher.example /pfad?x=1", "bücher.example /pfad?x=1"},
 		{"empty", "", ""},
 		{"line breaks", "a\r\nlevel=ERROR msg=forged", `a\r\nlevel=ERROR msg=forged`},

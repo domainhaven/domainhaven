@@ -39,7 +39,7 @@ func loadContacts(t *testing.T, c *store.ContactsJSON) model.ContactCache {
 func TestContactsAreFetchedAndCachedWithNameservers(t *testing.T) {
 	// Arrange
 	answer := rdapAnswer("a.example")
-	answer.Nameservers = []string{"ns1.example.net"}
+	answer.Nameservers = []string{"ns1.example-net.test"}
 	answer.Contacts = []model.Contact{{Role: model.RoleRegistrant, Redacted: []string{model.ContactName}}}
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"a.example": answer}}
 	s, contacts := newContactsSyncer(t, []string{"a.example"}, lookup)

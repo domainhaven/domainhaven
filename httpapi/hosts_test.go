@@ -29,7 +29,7 @@ func hostFixture(t *testing.T, mode string) (http.Handler, *strings.Builder) {
 	h, err := NewHandler(Options{
 		Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(),
 		Calendar:     &fakeCalendar{token: calendarTestToken},
-		AllowedHosts: []string{"domains.example.org", "domainhaven"},
+		AllowedHosts: []string{"domains.portfolio.test", "domainhaven"},
 		Logger:       slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	})
 	if err != nil {
@@ -63,9 +63,9 @@ func TestHostCheckAcceptsOwnNames(t *testing.T) {
 		"localhost with port":        "localhost:8080",
 		"localhost upper case":       "LOCALHOST:8080",
 		"localhost with final dot":   "localhost.",
-		"base url host":              "domains.example.org",
-		"base url host with port":    "domains.example.org:8443",
-		"base url host upper case":   "Domains.Example.ORG",
+		"base url host":              "domains.portfolio.test",
+		"base url host with port":    "domains.portfolio.test:8443",
+		"base url host upper case":   "Domains.Portfolio.TEST",
 		"allowed host":               "domainhaven",
 		"allowed host with port":     "domainhaven:8080",
 	}
@@ -95,8 +95,8 @@ func TestHostCheckRefusesOtherNames(t *testing.T) {
 		"foreign name":              "other.example",
 		"foreign name with port":    "other.example:8080",
 		"subdomain of localhost":    "app.localhost:8080",
-		"subdomain of allowed host": "www.domains.example.org",
-		"allowed host as prefix":    "domains.example.org.other.example",
+		"subdomain of allowed host": "www.domains.portfolio.test",
+		"allowed host as prefix":    "domains.portfolio.test.other.example",
 		"name that looks like ip":   "192.0.2.10.other.example",
 		"two ports":                 "other.example:80:80",
 		"empty":                     "",
@@ -196,7 +196,7 @@ func TestHostCheckRefusesPostBeforeItReachesTheService(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest(http.MethodPost, "/api/domains", strings.NewReader(`{"domain": "example.com", "account": "Hetzner"}`))
+			req := httptest.NewRequest(http.MethodPost, "/api/domains", strings.NewReader(`{"domain": "example-com.test", "account": "Hetzner"}`))
 			req.Host = "other.example"
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Origin", "http://other.example")
@@ -254,19 +254,19 @@ func TestHostCheckStopsLoggingAfterManyNames(t *testing.T) {
 
 func TestHostWithoutPort(t *testing.T) {
 	cases := map[string]string{
-		"example.org":         "example.org",
-		"Example.ORG:8080":    "example.org",
-		"example.org.":        "example.org",
-		"example.org.:443":    "example.org",
-		"192.0.2.1:80":        "192.0.2.1",
-		"[::1]":               "::1",
-		"[::1]:8080":          "::1",
-		"::1":                 "::1",
-		"[2001:DB8::1]:8080":  "2001:db8::1",
-		"":                    "",
-		"example.org:80:80":   "example.org:80:80",
-		"example.org:":        "example.org",
-		"[fe80::1%25eth0]:80": "fe80::1%25eth0",
+		"portfolio.test":       "portfolio.test",
+		"Portfolio.TEST:8080":  "portfolio.test",
+		"portfolio.test.":      "portfolio.test",
+		"portfolio.test.:443":  "portfolio.test",
+		"192.0.2.1:80":         "192.0.2.1",
+		"[::1]":                "::1",
+		"[::1]:8080":           "::1",
+		"::1":                  "::1",
+		"[2001:DB8::1]:8080":   "2001:db8::1",
+		"":                     "",
+		"portfolio.test:80:80": "portfolio.test:80:80",
+		"portfolio.test:":      "portfolio.test",
+		"[fe80::1%25eth0]:80":  "fe80::1%25eth0",
 	}
 	for in, want := range cases {
 		t.Run(in, func(t *testing.T) {
