@@ -11,7 +11,7 @@ nothing needs to be installed besides Docker.
 From the repository root (Git Bash on Windows works as well):
 
 ```sh
-scripts/check.sh                    # fmt, vet, lint, test, js, vuln, vendored
+scripts/check.sh                    # fmt, vet, lint, test, js, biome, types, vuln, vendored
 scripts/check.sh lint               # one check
 scripts/check.sh workflows image    # several checks
 ```
@@ -23,6 +23,9 @@ scripts/check.sh workflows image    # several checks
 | `lint` | [golangci-lint](https://golangci-lint.run/) with `gosec` | security problems (file permissions, weak cryptography, integer overflows), unclosed HTTP bodies, requests without a context, error handling, performance; configured in [`.golangci.yml`](../.golangci.yml) |
 | `test` | `go test -race` | failing tests and data races; reports the statement coverage per package and fails below the minimum in [`scripts/go-coverage.sh`](../scripts/go-coverage.sh) |
 | `js` | `node --test` | failing JavaScript tests, syntax errors in `web/`, less than 100 % coverage of `web/assets/js/core*.js` |
+| `biome` | [Biome](https://biomejs.dev/) | lint findings, warnings included, and unformatted files among the scripts of the UI; configured in [`biome.jsonc`](../biome.jsonc) |
+| `types` | `tsc --noEmit` with `checkJs` | type errors in `web/assets/js/`; configured in [`tsconfig.json`](../tsconfig.json) |
+| `e2e` | [Playwright](https://playwright.dev/) | not in the default run: failing browser tests of the UI in Chromium, Firefox and WebKit, see [UI tooling](architecture.md#ui-tooling); `BROWSERS=firefox` picks one |
 | `vuln` | [govulncheck](https://go.dev/doc/security/vuln/) | known vulnerabilities in the Go standard library and modules that the code actually calls |
 | `vendored` | `sha256sum` | a file under `web/lib/` that differs from its checksum in `web/vendored.txt` or is not listed there (see [Embedded libraries](#embedded-libraries)) |
 | `advisories` | [OSV](https://osv.dev/), GitHub API | published advisories for the library versions in `web/vendored.txt` that are not listed as known; needs network, not part of the default run |
@@ -64,7 +67,7 @@ bubble, so tests that start a real server on a port, as in
 
 | Workflow | When | Checks |
 |---|---|---|
-| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race` with Go coverage, JavaScript tests, the sanitizer chain in Chrome, checksums of the embedded libraries, govulncheck, actionlint and zizmor, hadolint, Docker build checks, `docker compose config`, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, rebuilds the image for comparison and publishes `edge` only after all of these passed and the binary matches the rebuild ([Releases](releases.md#edge-image)) |
+| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race` with Go coverage, JavaScript tests, Biome, the type check, the browser tests in three engines, the sanitizer chain in Chrome, checksums of the embedded libraries, govulncheck, actionlint and zizmor, hadolint, Docker build checks, `docker compose config`, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, rebuilds the image for comparison and publishes `edge` only after all of these passed and the binary matches the rebuild ([Releases](releases.md#edge-image)) |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
 | [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck (also as SARIF for code scanning), advisories for the embedded libraries, fuzzing of the parsers (one minute per target), without any code change: new vulnerabilities appear without a commit; verifies the SBOM attestations of the last three releases, scans them again and uploads the result to code scanning; new fixable `HIGH` or `CRITICAL` findings fail the run |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |

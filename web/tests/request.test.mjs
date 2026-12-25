@@ -74,9 +74,9 @@ describe('request', () => {
 	test('rejects when the server does not answer in time', async () => {
 		// Arrange: fetch antwortet nie, bricht aber wie der Browser beim Signal ab
 		let signal = null;
-		const fetch = (url, init) => {
+		const fetch = (_url, init) => {
 			signal = init.signal;
-			return new Promise((resolve, reject) => {
+			return new Promise((_resolve, reject) => {
 				init.signal.addEventListener('abort', () => reject(init.signal.reason));
 			});
 		};

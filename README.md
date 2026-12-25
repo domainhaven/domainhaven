@@ -1728,13 +1728,14 @@ besides Docker. Run the commands from the repository root.
 
 Run all checks of the Go and JavaScript code the way CI runs them (gofmt,
 go vet, golangci-lint with gosec, tests with the race detector, JavaScript
-tests, govulncheck):
+tests, Biome, the type check, govulncheck):
 
 ```sh
 scripts/check.sh
 ```
 
-`scripts/check.sh workflows` checks the GitHub Actions workflows (actionlint,
+`scripts/check.sh e2e` runs the browser tests of the UI in [`e2e/`](e2e/)
+(Playwright in Chromium, Firefox and WebKit), `scripts/check.sh workflows` checks the GitHub Actions workflows (actionlint,
 zizmor), `scripts/check.sh image` builds the image and scans it and the
 `Dockerfile` with Trivy. What is checked where, and how vulnerabilities are
 reported: [Checks](docs/checks.md) and [SECURITY.md](SECURITY.md).
@@ -1747,7 +1748,8 @@ docker run --rm -v "$PWD:/src" -w /src golang:1.27 \
 ```
 
 Test the JavaScript of the user interface with the test runner built into
-Node.js, without any packages:
+Node.js, which needs no packages (Biome, TypeScript and Playwright from
+`package.json` are only for the checks above):
 
 ```sh
 docker run --rm -v "$PWD:/src" -w /src node:26-alpine \

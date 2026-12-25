@@ -1,0 +1,11 @@
+{
+	"name": "domainhaven-ui-tools",
+	"private": true,
+	"description": "Development tools for the UI scripts (scripts/check.sh); nothing here ships in the image",
+	"devDependencies": {
+		"@biomejs/biome": "2.6.11",
+		"@playwright/test": "1.66.1",
+		"@types/node": "26.6.12",
+		"typescript": "7.1.2"
+	}
+}

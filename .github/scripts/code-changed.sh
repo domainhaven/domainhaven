@@ -11,7 +11,7 @@ base="${1:-}"
 head="${2:-HEAD}"
 
 # Die Pfadliste steht nur hier; ci.yml nutzt es für Tests, Image und edge
-pattern='\.go$|^go\.(mod|sum)$|^web/|^vex/|^Dockerfile$|^compose\.yaml$|^\.dockerignore$|^examples/preview/|^\.github/(workflows|scripts)/|^scripts/|^\.golangci\.yml$|^\.gitattributes$'
+pattern='\.go$|^go\.(mod|sum)$|^web/|^vex/|^Dockerfile$|^compose\.yaml$|^\.dockerignore$|^examples/preview/|^\.github/(workflows|scripts)/|^scripts/|^e2e/|^package(-lock)?\.json$|^biome\.jsonc$|^tsconfig\.json$|^\.golangci\.yml$|^\.gitattributes$'
 
 if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
   echo "No usable base commit (${base:-none}); treating everything as changed." >&2

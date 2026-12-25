@@ -59,8 +59,9 @@
 		box.appendChild(facts);
 	}
 
+	/** @returns {HTMLFormElement | null} */
 	function saveForm() {
-		var forms = document.querySelectorAll('main form');
+		var forms = /** @type {NodeListOf<HTMLFormElement>} */ (document.querySelectorAll('main form'));
 		for (var i = 0; i < forms.length; i++) {
 			if (forms[i].elements.namedItem('account')) {
 				return forms[i];
@@ -77,16 +78,16 @@
 		if (!form) {
 			return;
 		}
-		var field = form.elements.namedItem('domain');
+		var field = /** @type {HTMLInputElement} */ (form.elements.namedItem('domain'));
 		field.value = domain === null ? '' : domain;
-		[field, form.querySelector('label[for="' + field.id + '"]')].forEach(function (node) {
+		[field, /** @type {HTMLElement | null} */ (form.querySelector('label[for="' + field.id + '"]'))].forEach(function (node) {
 			if (node) {
 				node.hidden = true;
 			}
 		});
-		var heading = form.previousElementSibling;
+		var heading = /** @type {HTMLElement | null} */ (form.previousElementSibling);
 		while (heading && heading.tagName !== 'H2') {
-			heading = heading.previousElementSibling;
+			heading = /** @type {HTMLElement | null} */ (heading.previousElementSibling);
 		}
 		var open = domain !== null;
 		form.hidden = !open;
@@ -94,7 +95,7 @@
 			heading.hidden = !open;
 		}
 		if (open) {
-			form.elements.namedItem('account').focus();
+			/** @type {HTMLElement} */ (form.elements.namedItem('account')).focus();
 		}
 	}
 
@@ -140,31 +141,33 @@
 
 	// Eine geänderte Eingabe macht die Abfrage hinfällig
 	document.addEventListener('input', function (event) {
-		var form = event.target.form;
+		var form = /** @type {HTMLInputElement} */ (event.target).form;
 		if (form && document.querySelector('main [data-dh-add]') && !form.elements.namedItem('account')) {
 			showSaveStep(null);
 		}
 	});
 
 	document.addEventListener('mdp:form-submit', function (event) {
-		var form = event.target;
+		var form = /** @type {HTMLFormElement} */ (event.target);
 		var data = event.detail && event.detail.data;
 		if (!form || !data || !form.closest('main') || !data.has('domain')) {
 			return;
 		}
-		var button = form.querySelector('button[type="submit"]');
+		var button = /** @type {HTMLButtonElement | null} */ (form.querySelector('button[type="submit"]'));
 		if (button) {
 			button.disabled = true;
 		}
 		var action = data.has('account') ? save(form, data) : lookup(form, data);
-		action.catch(function () {
-			var box = resultBox(form);
-			box.classList.add('dh-result-error');
-			box.appendChild(el('p', t('unreachable')));
-		}).then(function () {
-			if (button) {
-				button.disabled = false;
-			}
-		});
+		action
+			.catch(function () {
+				var box = resultBox(form);
+				box.classList.add('dh-result-error');
+				box.appendChild(el('p', t('unreachable')));
+			})
+			.then(function () {
+				if (button) {
+					button.disabled = false;
+				}
+			});
 	});
 })();
