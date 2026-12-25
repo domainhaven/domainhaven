@@ -2106,6 +2106,49 @@ td:has(br) {
   display: none;
 }
 
+/* Detailseite: Zusammenfassung unter dem Namen. Fließtext bleibt schmal */
+.dh-prose {
+  max-width: 70ch;
+}
+
+.dh-state {
+  margin-bottom: 1.5rem;
+}
+
+.dh-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0;
+}
+
+.dh-facts dt {
+  color: var(--dh-text-muted);
+  font-size: var(--dh-text-s);
+}
+
+.dh-facts dd {
+  margin: 0;
+}
+
+.dh-next {
+  margin: 0.6rem 0 0;
+}
+
+.dh-missing {
+  margin-top: 1rem;
+  font-size: var(--dh-text-s);
+}
+
+/* Externe Werkzeuge nebeneinander, damit die Seite kurz bleibt */
+.dh-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  padding-left: 0;
+  list-style: none;
+}
+
 /* Eingeklappte Erklärungen unter dem einleitenden Satz */
 .dh-about {
   max-width: 52rem;

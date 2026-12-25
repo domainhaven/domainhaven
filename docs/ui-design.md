@@ -123,11 +123,11 @@ with four items it needs no menu yet.
 
 | View | Content | Status |
 | --- | --- | --- |
-| Overview | One-sentence summary, then `// needs a look`: one row per failed sync and per domain that needs action (expired, due soon, unlocked, no expiry date), each with a hint, and the notices (see below). Then the domains that are fine as one collapsed line, the sync state as one line, the dashboard (see below) and `// recent changes`. Each domain appears once | built |
+| Overview | One-sentence summary, then `// needs a look`: one row per failed sync and per domain that needs action (expired, due soon, transfer in progress, unlocked, no expiry date), each with a hint, and the notices (see below). Then the domains that are fine as one collapsed line, the sync state as one line, the dashboard (see below) and `// recent changes`. Each domain appears once | built |
 | Domains | List of all domains: name with the top-level domain set apart, registrar account, expiry date, days-left badge, what needs attention (lock off, auto-renew off, unusual status codes), cost per year; search, filters behind one button and sort, as a table or a compact list (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
 | Domains: calendar | Above the by-expiry list, `// calendar` with the subscription link for calendar apps (iCal feed, one all-day event per expiry date with reminders), a *Copy link* button, *Open in calendar app* and *Create new link*; before the first link there is only *Create link* | built |
 | Domains: export | Export as CSV and JSON | planned |
-| Domain detail | Registration (account, dates, status codes with explanations, lock, auto-renew) with the source of each value, name servers, prices, `// history` (every recorded change and price, newest first, before → after), notes, contacts from RDAP, links to external check tools (see below), and `// archive` with a plain button to archive or restore the domain; an archived domain says so in a muted note at the top, not in the alarm colour | built |
+| Domain detail | Summary (expiry, lock, auto-renew, account, next step), registration dates, status codes with explanations, name servers, prices, one source note per section, `// history` (every recorded change and price, newest first, before → after), notes, contacts from RDAP, links to external check tools (see below), and `// archive` with a plain button to archive or restore the domain; an archived domain says so in a muted note at the top, not in the alarm colour | built |
 | Domain detail: monitoring | Status headline, security hints first, then SSL, DNS (A/AAAA, MX, SPF, DMARC, DNSSEC, CAA) and change history | planned |
 | Security | All SSL and DNS findings across all domains, sorted by urgency, then a matrix per domain (certificate, TLS version, DNSSEC, SPF, DMARC, CAA) | planned |
 | Stats | One-sentence summary, expiries per month for the next 12 months, domains per registrar and per top-level domain, known renewal cost per year, lock and auto-renew shares, registration dates by decade, a collapsed table per domain (registration date, age, expiry, cost) | built |
@@ -347,16 +347,23 @@ hover, so a column of names stays calm.
 
 The page follows the other pages: the command line
 (`$ domainhaven domain portfolio.example`), then the Unicode name large in
-JetBrains Mono with the Punycode form next to it in Fog, then sections with
-comment labels:
+JetBrains Mono with the Punycode form next to it in Fog. Then comes the
+summary: one plain row with expiry and days left, lock, auto-renew and
+account. When the domain needs a look, the row gets the coloured left edge of
+the overview rows and ends with *Next step:* and the same hint. A transfer in
+progress counts as needing a look. Then follow sections with comment labels:
 
 - `// registration`, `// status codes`, `// name servers`, `// prices`,
   `// history`, `// notes` (manual domains only),
   `// contacts (RDAP)` and `// check with external tools`.
-- Registration and prices are three-column tables: item, value, *From*.
-  *From* is plain secondary information (*registrar API*, *RDAP*,
-  *entered by hand*) and is not coloured. Only days left keeps its marks
-  for due soon and expired.
+- Registration and prices are two-column tables: item and value. One note
+  under each section names its source; only values from elsewhere carry a
+  muted *rdap* or *by hand* mark. Only days left keeps its marks for due
+  soon and expired.
+- Empty rows and sections are left out and named in one muted line
+  (*No data for: …*). Sections without entries, such as an empty history,
+  become one muted line without a label.
+- Sentences are at most about 70 characters wide.
 - Status codes are listed one per row with a one-sentence explanation in
   plain English.
 - Contacts are a two-column table, one row per role. Published fields are
@@ -375,9 +382,8 @@ comment labels:
 
 The detail tables are HTML tables with the class `dh-detail-table`, because
 Markdown tables cannot carry a class. On phone width they become stacked
-rows: the label on top in Fog, the value below it, then the source as
-*From: registrar API*. Columns whose name adds nothing (value, meaning,
-contact) carry no prefix.
+rows: the label on top in Fog, the value below it. Columns whose name adds
+nothing (value, meaning, contact) carry no prefix.
 
 ## Charts
 

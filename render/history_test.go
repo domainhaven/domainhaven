@@ -92,7 +92,7 @@ func TestDetailPageSaysWhenNothingChangedSinceTheStart(t *testing.T) {
 	page := string(Pages(ds, fixedNow)["domain-soon.example"])
 
 	// Assert
-	if !strings.Contains(page, msg.History.None) || strings.Contains(page, msg.History.NotStarted) {
+	if !strings.Contains(page, "No changes since ") || strings.Contains(page, msg.History.NotStarted) {
 		t.Errorf("detail page lacks the empty history note:\n%s", page)
 	}
 }
