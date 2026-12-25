@@ -13,7 +13,8 @@ DomainHaven is a self-hosted, open-source tool. It reads your domains from
 each registrar's API, adds domains from registrars without an API by hand,
 and shows everything in one web interface with upcoming deadlines. The
 domain list shows each domain with its registrar and a days-left badge, as a
-dense table or a compact two-line list, with search, filters and sorting.
+dense table or a compact list, with search, filters and sorting; an
+Attention column shows only what needs a look.
 
 ## Why
 
@@ -965,7 +966,7 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   domain that is expired, due within 30 days, being transferred, unlocked
   or has no known expiry date, each with a hint what to do at the registrar, and the
   [notices](#notifications) with a **Dismiss** button. Each domain appears
-  once. Below it, the domains without a finding as one collapsed line, the
+  once. Below it, the domains without a finding or reminder as one collapsed line, the
   sync state as one line with a link to the registrars, and the dashboard:
   `// expiry` is one bar with the domains grouped by expiry (expired, within
   30 days, in 31–90 days, after 90 days) and the count of each group as
@@ -975,9 +976,10 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   line for today and the number of expiries per month. Archived domains are
   left out. Last, `// recent changes` lists what changed in the last 30
   days (see [Change history](#change-history)).
-- **Domains** (`?page=domains`): all domains with expiry date, days left,
-  lock status, auto-renew, registrar status, renewal cost and the source of
-  each row (`API`, `manual` or `manual, RDAP`). Its tabs lead to
+- **Domains** (`?page=domains`): all domains with registrar, expiry date,
+  days left, renewal cost and an **Attention** column that shows only what
+  needs a look: transfer lock off, auto-renew off, unusual status codes.
+  Lock, auto-renew and status are on each domain's page. Its tabs lead to
   **by expiry** (`?page=deadlines`) and **entered by hand**
   (`?page=manual`, with the RDAP data). On **all** and **by expiry** you can
   search, filter and sort the table; see
@@ -1001,7 +1003,7 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   change, remove and adopt them (see
   [Manage accounts on the Registrars page](#manage-accounts-on-the-registrars-page)).
 - **Domain details** (`?page=domain-<name>`, for example
-  `?page=domain-xn--mnchen-3ya.de`): one page per domain, reached by
+  `?page=domain-xn--mnchen-3ya.example`): one page per domain, reached by
   clicking a domain name anywhere; see [Domain details](#domain-details).
   The summary is always visible; the sections below are folded, each with a
   line on what it holds. Status codes open by themselves during a transfer.
@@ -1019,17 +1021,21 @@ Above the tables on **Domains** and **by expiry**:
   account and the notes of domains entered by hand. Several words must all
   match. Press `/` anywhere on the page to jump to the search field. With
   more than 200 domains the list updates when you pause typing.
-- **Filters** narrow the table to one account, one top-level domain, one
-  source (`API`, `manual` or `manual, RDAP`) and domains with or without a
-  known renewal price. Under *Show only* you can tick *due soon* (within 30
-  days), *expired*, *unlocked* and *auto-renew off*; with several ticked, a
-  domain appears if it has at least one of them.
+- **Filters** opens a panel below the search field; it reads *Filters (2)*
+  while two filters are set. The filters narrow the table to one account,
+  one top-level domain, one source (`API`, `manual` or `manual, RDAP`) and
+  domains with or without a known renewal price. Under *Show only* you can
+  tick *due soon* (within 30 days), *expired*, *unlocked* and *auto-renew
+  off*; with several ticked, a domain appears if it has at least one of them.
 - **Sort** by clicking a column heading: domain, account, expiry, days left
   and renewal price. A second click reverses the order. Domains without a
   value come last either way; prices in different currencies are grouped by
   currency.
 
-A line under the filters says how many domains are shown, such as
+**View** switches between a table and a compact list. Your choice is kept
+in the browser; without one, phone screens get the compact list.
+
+A line next to the search field says how many domains are shown, such as
 "4 of 11 domains", and screen readers announce it. The search, filters and
 sort order are kept in the address, so you can bookmark or share a view:
 
@@ -1048,6 +1054,7 @@ sort order are kept in the address, so you can bookmark or share a view:
 | `status` | comma-separated: `soon`, `expired`, `unlocked`, `renew-off` |
 | `sort` | `name`, `account`, `expiry`, `days` or `price` |
 | `order` | `desc` for the reverse order; ascending is the default |
+| `view` | `compact`; the table is the default |
 
 Values that do not occur in the table are ignored. Everything runs in the
 browser; without JavaScript the pages show the full table.
@@ -1430,7 +1437,7 @@ page; archived domains are left out.
 {
   "domains": 42, "expiring_soon": 3, "expired": 0, "no_expiry": 1,
   "unlocked": 1, "needs_attention": 5,
-  "next_expiry": {"domain": "münchen.de", "expires": "2027-01-02T00:00:00Z", "days_left": 18},
+  "next_expiry": {"domain": "münchen.example", "expires": "2027-01-02T00:00:00Z", "days_left": 18},
   "sync": {"state": "failed", "last_attempt": "2026-12-15T06:00:12Z", "accounts": 3, "failed": 1,
            "failed_accounts": [{"id": "ionos-main", "name": "IONOS", "last_success": "2026-12-14T18:00:09Z"}]},
   "renewal_cost": {"EUR": "123.40", "USD": "12.00"},
@@ -1472,13 +1479,15 @@ takes precedence over the one you entered. Some registries, for example
 those of `.de` and `.eu`, offer no RDAP; for them the date you entered is
 used.
 
-The same works through the API, with `Content-Type: application/json`:
+The same works through the API, with `Content-Type: application/json`. The name
+below is a placeholder: use a domain of your own, because reserved names such
+as `.example` are refused:
 
 ```sh
 curl -u "admin:$password" -H 'Content-Type: application/json' \
-  -d '{"domain": "münchen.de"}' http://localhost:8080/api/domains/lookup
+  -d '{"domain": "münchen.example"}' http://localhost:8080/api/domains/lookup
 curl -u "admin:$password" -H 'Content-Type: application/json' \
-  -d '{"domain": "münchen.de", "account": "Hetzner", "expires": "2027-03-01", "renewal": "12.50", "currency": "EUR"}' \
+  -d '{"domain": "münchen.example", "account": "Hetzner", "expires": "2027-03-01", "renewal": "12.50", "currency": "EUR"}' \
   http://localhost:8080/api/domains
 ```
 

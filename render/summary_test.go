@@ -26,12 +26,12 @@ func TestSummarizeCountsLikeOverviewAndStats(t *testing.T) {
 	// Assert
 	want := Summary{
 		Domains:          9,
-		ExpiringSoon:     1, // soon.de
+		ExpiringSoon:     1, // soon.test
 		Expired:          1, // gone.example
-		NoExpiry:         3, // hand2.org, usd.org, bad.org
-		Unlocked:         1, // soon.de
+		NoExpiry:         3, // hand2.invalid, usd.invalid, bad.invalid
+		Unlocked:         1, // soon.test
 		NeedsAttention:   5,
-		NextExpiry:       &SummaryExpiry{Domain: "soon.de", Expires: *day(2026, 12, 10), DaysLeft: 12},
+		NextExpiry:       &SummaryExpiry{Domain: "soon.test", Expires: *day(2026, 12, 10), DaysLeft: 12},
 		RenewalCost:      map[string]string{"EUR": "0.30", "USD": "12.00"},
 		RenewalCostKnown: 3,
 	}
@@ -72,9 +72,9 @@ func TestSummarizeNextExpiry(t *testing.T) {
 			domains: []model.Domain{
 				{Name: "later.example", Expires: day(2027, 3, 1), Source: model.SourceRegistrar},
 				{Name: "zz.example", Expires: day(2027, 1, 1), Source: model.SourceRegistrar},
-				{Name: "xn--mnchen-3ya.de", Expires: day(2027, 1, 1), Source: model.SourceRegistrar},
+				{Name: "xn--mnchen-3ya.test", Expires: day(2027, 1, 1), Source: model.SourceRegistrar},
 			},
-			want: &SummaryExpiry{Domain: "münchen.de", Expires: *day(2027, 1, 1), DaysLeft: 34},
+			want: &SummaryExpiry{Domain: "münchen.test", Expires: *day(2027, 1, 1), DaysLeft: 34},
 		},
 		{
 			name:    "expiring today counts",

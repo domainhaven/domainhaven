@@ -156,3 +156,34 @@ describe('placeNotices', () => {
 		assert.deepEqual(placed.after, [list[0], list[2]]);
 	});
 });
+
+describe('leaveOutReminded', () => {
+	test('leaves a domain with a reminder above 30 days out of All good', () => {
+		// Arrange
+		const reminder = { id: 'expiry:later.example:2027-02-24:60', level: 'soon' };
+		const placed = notices.placeNotices([reminder], ['expiry:gone.example:']);
+
+		// Act
+		const good = notices.leaveOutReminded(['later.example', 'fine.example'], placed.before.concat(placed.after));
+
+		// Assert
+		assert.deepEqual(placed.after, [reminder]);
+		assert.deepEqual(good, { hidden: [true, false], count: 1, next: 1 });
+	});
+
+	test('keeps domains for other notices and reports an empty line', () => {
+		// Act
+		const kept = notices.leaveOutReminded(['a.example'], [{ id: 'update:0.2.0' }]);
+		const none = notices.leaveOutReminded(['a.example'], [{ id: 'expiry:a.example:2027-01-01:60' }]);
+
+		// Assert
+		assert.deepEqual(kept, { hidden: [false], count: 1, next: 0 });
+		assert.deepEqual(none, { hidden: [true], count: 0, next: -1 });
+	});
+
+	test('writes the count with its singular and plural text', () => {
+		// Act and assert
+		assert.equal(notices.countText('1 domain', '{n} domains', 1), '1 domain');
+		assert.equal(notices.countText('1 domain', '{n} domains', 5), '5 domains');
+	});
+});

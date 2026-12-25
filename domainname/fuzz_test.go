@@ -35,11 +35,11 @@ func suffixListForFuzz(t testing.TB) *SuffixList {
 // Unicode-Form führen wieder zu genau demselben Namen.
 func FuzzToASCII(f *testing.F) {
 	for _, seed := range []string{
-		"example-com.test", "EXAMPLE-COM.TEST.", " bücher.de ", "xn--bcher-kva.de", "XN--BCHER-KVA.DE",
-		"straße.de", "münchen。de", "a.b", "-a.com", "a--b.com", "xn--.com", "xn--a.com",
-		"192.0.2.1", "https://example-com.test/", "user@example-com.test", "ex ample.com",
-		"İstanbul.com", "ſ.com", "e\u0301.com", "пример.рф", "xn--e1afmkfd.xn--p1ai",
-		strings.Repeat("a", 64) + ".com", strings.Repeat("a.", 130) + "com", "\xff.com", "",
+		"example-com.test", "EXAMPLE-COM.TEST.", " bücher.test ", "xn--bcher-kva.test", "XN--BCHER-KVA.TEST",
+		"straße.test", "münchen。de", "a.b", "-a.example", "a--b.example", "xn--.test", "xn--a.example",
+		"192.0.2.1", "https://example-com.test/", "user@example-com.test", "ex ample.test",
+		"İstanbul.test", "ſ.test", "e\u0301.test", "пример.рф", "xn--e1afmkfd.xn--p1ai",
+		strings.Repeat("a", 64) + ".test", strings.Repeat("a.", 130) + "com", "\xff.test", "",
 	} {
 		f.Add(seed)
 	}
@@ -91,7 +91,7 @@ func FuzzToASCII(f *testing.F) {
 // und RDAP-Antworten: kein Absturz, und nur erlaubte Zeichen werden
 // dekodiert; der Rest bleibt in Punycode.
 func FuzzToUnicode(f *testing.F) {
-	for _, seed := range []string{"xn--bcher-kva.de", "xn--e1afmkfd.xn--p1ai", "xn--.de", "xn--zzzzzzzzzz.de", "a..b", ""} {
+	for _, seed := range []string{"xn--bcher-kva.test", "xn--e1afmkfd.xn--p1ai", "xn--.test", "xn--zzzzzzzzzz.test", "a..b", ""} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, ascii string) {

@@ -122,7 +122,7 @@ func TestDomainTableKeepsItsAlignment(t *testing.T) {
 	page := string(Pages(sampleDataset(), fixedNow)[PageDomains])
 
 	// Assert
-	if !strings.Contains(page, "\n|---|---|---|---:|---|---|---|---:|---|\n") {
+	if !strings.Contains(page, "\n|---|---|---|---:|---|---:|\n") {
 		t.Errorf("alignment row changed:\n%s", page)
 	}
 }
@@ -172,9 +172,9 @@ func TestRowDataOfManualDomainsHasNotesAndRDAPSource(t *testing.T) {
 	// Assert
 	for _, name := range []string{PageDomains, PageDeadlines} {
 		page := string(pages[name])
-		munich := rowAttrs(t, page, "xn--mnchen-3ya.de")
-		if munich["display"] != "münchen.de" || munich["source"] != "manual" || munich["tld"] != "de" || munich["notes"] != "Billing via Hetzner" {
-			t.Errorf("%s: münchen.de = %v", name, munich)
+		munich := rowAttrs(t, page, "xn--mnchen-3ya.test")
+		if munich["display"] != "münchen.test" || munich["source"] != "manual" || munich["tld"] != "test" || munich["notes"] != "Billing via Hetzner" {
+			t.Errorf("%s: münchen.test = %v", name, munich)
 		}
 		manual := rowAttrs(t, page, "manual.example")
 		if manual["source"] != "manual-rdap" || manual["account-name"] != "Hetzner" || manual["days"] != "20" {

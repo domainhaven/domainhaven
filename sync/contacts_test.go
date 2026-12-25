@@ -90,9 +90,9 @@ func TestContactsRecordRegistriesWithoutRDAPAndKeepDataAfterAPause(t *testing.T)
 	// Arrange
 	lookup := &fakeRDAP{
 		results: map[string]rdap.Result{"kept.example": rdapAnswer("kept.example")},
-		errs:    map[string]error{"beispiel.de": rdap.ErrNoServer, "slow.example": rdap.ErrRateLimited},
+		errs:    map[string]error{"beispiel.test": rdap.ErrNoServer, "slow.example": rdap.ErrRateLimited},
 	}
-	s, contacts := newContactsSyncer(t, []string{"beispiel.de", "kept.example", "slow.example"}, lookup)
+	s, contacts := newContactsSyncer(t, []string{"beispiel.test", "kept.example", "slow.example"}, lookup)
 	if _, err := s.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +107,8 @@ func TestContactsRecordRegistriesWithoutRDAPAndKeepDataAfterAPause(t *testing.T)
 		t.Fatal(err)
 	}
 	cache := loadContacts(t, contacts)
-	if !cache.Domains["beispiel.de"].NoService {
-		t.Errorf("beispiel.de = %+v, want no_service", cache.Domains["beispiel.de"])
+	if !cache.Domains["beispiel.test"].NoService {
+		t.Errorf("beispiel.test = %+v, want no_service", cache.Domains["beispiel.test"])
 	}
 	if cache.Domains["kept.example"].LastSuccess == nil {
 		t.Errorf("kept.example lost its data after a rate limit: %+v", cache.Domains["kept.example"])

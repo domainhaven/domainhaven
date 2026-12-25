@@ -23,15 +23,14 @@ import (
 // Schlüssel der Spalten (data-dh-col). Die sortierbaren nimmt das Skript
 // in die URL; über alle legt die kompakte Ansicht fest, was sie zeigt.
 const (
-	sortName    = "name"
-	sortAccount = "account"
-	sortExpiry  = "expiry"
-	sortDays    = "days"
-	sortPrice   = "price"
-	colLock     = "lock"
-	colRenew    = "renew"
-	colStatus   = "status"
-	colSource   = "source"
+	sortName     = "name"
+	sortAccount  = "account"
+	sortExpiry   = "expiry"
+	sortDays     = "days"
+	sortPrice    = "price"
+	colRenew     = "renew"
+	colAttention = "attention"
+	colSource    = "source"
 )
 
 // Werte von data-dh-source; die Texte dazu kommen aus den Quellen der Tabellen.
@@ -201,19 +200,55 @@ func registrarName(id string, accounts []model.AccountStatus) string {
 }
 
 // registrarCell zeigt den Registrar und daneben leise das Konto, verlinkt
-// auf die Kontoseite. Heißt das Konto wie der Registrar, steht der Name
-// nur einmal da.
+// auf die Kontoseite. Steckt der Name des Registrars schon im Namen des
+// Kontos ("INWX (demo)") oder heißen beide gleich, steht nur das Konto da.
 func registrarCell(id string, accounts []model.AccountStatus) string {
 	if id == "" {
 		return "–"
 	}
 	st, ok := findAccount(id, accounts)
 	registrar := registrarName(id, accounts)
-	if !ok || strings.EqualFold(registrar, accountName(st)) {
+	if !ok || strings.EqualFold(registrar, accountName(st)) || strings.Contains(accountName(st), registrar) {
 		return "<span class=\"dh-registrar\">" + accountRef(id, accounts) + "</span>"
 	}
 	return "<span class=\"dh-registrar\">" + Text(registrar) + "</span> " +
 		"<span class=\"dh-registrar-account\">" + accountLink(st) + "</span>"
+}
+
+// usualStatus sind Statuscodes, die keinen Blick brauchen: der normale
+// Zustand, die üblichen Sperren und die Fristen nach Registrierung,
+// Verlängerung oder Transfer. Schlüssel wie statusKey.
+var usualStatus = map[string]bool{
+	"ok": true, "active": true, "locked": true,
+	"clienttransferprohibited": true, "servertransferprohibited": true,
+	"clientupdateprohibited": true, "serverupdateprohibited": true,
+	"clientdeleteprohibited": true, "serverdeleteprohibited": true,
+	"addperiod": true, "renewperiod": true, "autorenewperiod": true, "transferperiod": true,
+}
+
+// attentionCell nennt nur, was vom Üblichen abweicht: eine offene Sperre,
+// ausgeschaltetes Auto-Renew und ungewöhnliche Statuscodes. Ist alles
+// üblich oder unbekannt, bleibt die Zelle leer; die Detailseite zeigt alle
+// Werte.
+func attentionCell(d model.Domain) string {
+	var parts []string
+	if d.Locked != nil && !*d.Locked {
+		parts = append(parts, mark("problem", "✕", msg.Unlocked))
+	}
+	if d.AutoRenew != nil && !*d.AutoRenew {
+		parts = append(parts, "<span class=\"dh-attention-item\">"+msg.ListUI.StatusRenewOff+"</span>")
+	}
+	status, from := domainStatus(d)
+	var odd []string
+	for _, c := range statusCodes(status) {
+		if !usualStatus[statusKey(c)] {
+			odd = append(odd, c)
+		}
+	}
+	if len(odd) > 0 {
+		parts = append(parts, "<span class=\"dh-attention-item dh-mono\">"+Text(strings.Join(odd, ", "))+"</span>"+filledMark(true, from))
+	}
+	return strings.Join(parts, " ")
 }
 
 // domainNameTLD setzt den Namen mit abgesetzter Endung: zwei Spans ohne

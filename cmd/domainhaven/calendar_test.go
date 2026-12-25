@@ -17,7 +17,7 @@ func calendarDir(t *testing.T) string {
 	t.Helper()
 	dir := dataDirWithConfig(t, `{"listen_addr": "127.0.0.1:0", "rdap_enabled": false}`)
 	stored := `{"schema_version": 2, "domains": [
-		{"name": "beispiel.de", "source": "manual", "expires": "2027-03-01T00:00:00Z"},
+		{"name": "beispiel.test", "source": "manual", "expires": "2027-03-01T00:00:00Z"},
 		{"name": "alt.example", "source": "manual", "expires": "2027-04-01T00:00:00Z", "archived_at": "2026-11-01T00:00:00Z"}]}`
 	if err := os.WriteFile(filepath.Join(dir, "domains.json"), []byte(stored), 0o600); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestServeOffersTheCalendarFeedWithASecretLink(t *testing.T) {
 	stop()
 
 	// Assert
-	if feedStatus != http.StatusOK || !strings.Contains(feed, "UID:expiry-beispiel.de@domainhaven") {
+	if feedStatus != http.StatusOK || !strings.Contains(feed, "UID:expiry-beispiel.test@domainhaven") {
 		t.Errorf("feed = %d:\n%s", feedStatus, feed)
 	}
 	if strings.Contains(feed, "alt.example") {

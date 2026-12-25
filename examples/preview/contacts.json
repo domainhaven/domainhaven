@@ -28,8 +28,8 @@
         {"role": "registrant", "country": "DE", "redacted": ["name", "organization", "email", "phone", "address"]}
       ]
     },
-    "beispiel.de": {"checked_at": "2026-12-01T06:00:00Z", "no_service": true},
-    "beispiel.eu": {"checked_at": "2026-12-01T06:00:00Z", "no_service": true},
+    "sample-shop.test": {"checked_at": "2026-12-01T06:00:00Z", "no_service": true},
+    "sample-blog.invalid": {"checked_at": "2026-12-01T06:00:00Z", "no_service": true},
     "demo-blog.example": {"checked_at": "2026-12-01T06:00:00Z", "no_service": true}
   }
 }
