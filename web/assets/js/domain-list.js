@@ -7,7 +7,10 @@
 // taugen. Werte von außen kommen nur über textContent und value in die Seite.
 // Filter, Sortierung und URL-Zustand stehen als reine Funktionen in core-list.js.
 // Die Ansicht (Tabelle oder kompakt) steht ebenfalls in der URL (view=compact)
-// und zusätzlich in localStorage, damit der Browser sie sich merkt.
+// und zusätzlich in localStorage, damit der Browser sie sich merkt. Ohne
+// gewählte Ansicht ist unter 40rem die kompakte voreingestellt, sonst die
+// Tabelle. Die Filter liegen hinter einem Knopf und sind beim Laden offen,
+// wenn einer gewählt ist.
 (function () {
 	'use strict';
 
@@ -63,11 +66,15 @@
 		return node;
 	}
 
+	// Eine Zeile mit Suche, dem Knopf für die Filter, Zähler, Ansicht und
+	// "Clear"; die Filter klappen darunter auf (Disclosure-Muster: Knopf mit
+	// aria-expanded und aria-controls).
 	function build(root, rows, texts) {
 		var controls = {};
 		var box = el('div', null, 'dh-list-controls');
 		box.setAttribute('role', 'search');
 		box.setAttribute('aria-label', texts.region || '');
+		var bar = box.appendChild(el('div', null, 'dh-list-bar'));
 
 		var search = el('input');
 		search.type = 'search';
@@ -75,14 +82,49 @@
 		search.autocomplete = 'off';
 		search.spellcheck = false;
 		search.maxLength = MAX_QUERY;
+		search.placeholder = texts.placeholder || '';
 		search.setAttribute('aria-describedby', 'dh-list-q-hint');
 		var searchField = field('dh-list-q', texts.search, search, 'dh-list-search');
-		searchField.appendChild(el('p', texts.searchHint, 'dh-field-hint')).id = 'dh-list-q-hint';
-		box.appendChild(searchField);
+		searchField.appendChild(el('p', texts.searchHint, 'dh-visually-hidden')).id = 'dh-list-q-hint';
+		bar.appendChild(searchField);
 		controls.q = search;
 
+		var toggle = bar.appendChild(el('button', texts.filters, 'dh-list-toggle'));
+		toggle.type = 'button';
+		toggle.setAttribute('aria-controls', 'dh-list-filters');
+		toggle.setAttribute('aria-expanded', 'false');
+		controls.toggle = toggle;
+
+		var count = bar.appendChild(el('p', null, 'dh-list-count dh-mono'));
+		count.setAttribute('role', 'status');
+		count.setAttribute('aria-live', 'polite');
+		controls.count = count;
+
+		var views = bar.appendChild(el('div', null, 'dh-list-view'));
+		views.setAttribute('role', 'group');
+		views.setAttribute('aria-labelledby', 'dh-list-view-label');
+		views.appendChild(el('span', texts.view, 'dh-list-view-label')).id = 'dh-list-view-label';
+		controls.view = {};
+		[
+			['table', texts.viewTable],
+			['compact', texts.viewCompact],
+		].forEach(function (spec) {
+			var button = views.appendChild(el('button', spec[1], 'dh-view-button'));
+			button.type = 'button';
+			button.value = spec[0];
+			controls.view[spec[0]] = button;
+		});
+		var clear = bar.appendChild(el('button', texts.clear, 'dh-link-button dh-list-clear'));
+		clear.type = 'button';
+		controls.clear = clear;
+
+		var panel = box.appendChild(el('div', null, 'dh-list-filters'));
+		panel.id = 'dh-list-filters';
+		panel.hidden = true;
+		controls.panel = panel;
+
 		var options = list.filterOptions(rows, texts);
-		var selects = box.appendChild(el('div', null, 'dh-list-selects'));
+		var selects = panel.appendChild(el('div', null, 'dh-list-selects'));
 		[
 			['account', texts.account, texts.anyAccount],
 			['tld', texts.tld, texts.anyTld],
@@ -115,30 +157,7 @@
 			status.appendChild(label);
 			controls.status[spec[0]] = check;
 		});
-		box.appendChild(status);
-
-		var footer = box.appendChild(el('div', null, 'dh-list-footer'));
-		var views = footer.appendChild(el('div', null, 'dh-list-view'));
-		views.setAttribute('role', 'group');
-		views.setAttribute('aria-labelledby', 'dh-list-view-label');
-		views.appendChild(el('span', texts.view, 'dh-list-view-label')).id = 'dh-list-view-label';
-		controls.view = {};
-		[
-			['table', texts.viewTable],
-			['compact', texts.viewCompact],
-		].forEach(function (spec) {
-			var button = views.appendChild(el('button', spec[1], 'dh-view-button'));
-			button.type = 'button';
-			button.value = spec[0];
-			controls.view[spec[0]] = button;
-		});
-		var count = footer.appendChild(el('p', null, 'dh-list-count dh-mono'));
-		count.setAttribute('role', 'status');
-		count.setAttribute('aria-live', 'polite');
-		controls.count = count;
-		var clear = footer.appendChild(el('button', texts.clear, 'dh-link-button'));
-		clear.type = 'button';
-		controls.clear = clear;
+		panel.appendChild(status);
 
 		root.textContent = '';
 		root.appendChild(box);
@@ -176,7 +195,9 @@
 				if (keys[i]) {
 					td.setAttribute('data-dh-col', keys[i]);
 				}
-				if (td.textContent.trim() === '–') {
+				// "–" für unbekannt, leer für "nichts auffällig" (Attention)
+				var text = td.textContent.trim();
+				if (text === '–' || text === '') {
 					td.setAttribute('data-dh-empty', '');
 				}
 			});
@@ -245,6 +266,14 @@
 
 		var state = list.readState(location.search, ui.options);
 		state.view = list.pickView(state.view, list.readStoredView(storage()));
+		// Ohne gewählte Ansicht folgt die Liste der Breite des Fensters
+		var narrow = window.matchMedia(list.NARROW_QUERY);
+
+		function showFilters(open) {
+			controls.toggle.setAttribute('aria-expanded', String(open));
+			controls.panel.hidden = !open;
+		}
+		showFilters(list.activeFilters(state) > 0);
 
 		function show() {
 			controls.q.value = state.q;
@@ -298,10 +327,17 @@
 				}
 			});
 			reorder();
-			table.classList.toggle('dh-view-compact', state.view === 'compact');
+			var view = list.shownView(state.view, narrow.matches);
+			table.classList.toggle('dh-view-compact', view === 'compact');
 			list.VIEW_KEYS.forEach(function (key) {
-				controls.view[key].setAttribute('aria-pressed', String(state.view === key));
+				controls.view[key].setAttribute('aria-pressed', String(view === key));
 			});
+			var active = list.activeFilters(state);
+			var label = active ? core.fill(texts.filtersActive, { n: active }) : texts.filters;
+			// Nur bei neuer Zahl schreiben: kein DOM-Wechsel je Tastendruck
+			if (controls.toggle.textContent !== label) {
+				controls.toggle.textContent = label;
+			}
 			controls.clear.hidden = !list.isFiltered(state);
 			controls.count.textContent = list.countText(texts, shown, list.viewTotal(rows, state));
 			noMatch.hidden = shown > 0;
@@ -351,6 +387,14 @@
 				list.storeView(storage(), key);
 				changed(false);
 			});
+		});
+		controls.toggle.addEventListener('click', function () {
+			showFilters(controls.panel.hidden);
+		});
+		narrow.addEventListener('change', function () {
+			if (!state.view) {
+				apply();
+			}
 		});
 		controls.clear.addEventListener('click', function () {
 			state = list.clearedState(state);

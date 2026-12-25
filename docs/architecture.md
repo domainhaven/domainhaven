@@ -342,14 +342,17 @@ The page starts with a summary per record: expiry with days left, lock,
 auto-renew and account, plus, for a domain that needs a look, the next step
 (the same classification and hint as on the overview, `classify` and
 `attention` in `render/overview.go`). Below follow registration,
-last change, last fetch and the last RDAP check, the status codes with a
+last change and, for manual domains, when they were entered, the status codes with a
 short explanation each (RFC 5731 and RFC 8056 names and the registrars' own
 states; EPP and RDAP spelling are matched), name servers, the current prices,
 the price when the domain was added and at the last renewal, the change
 history with the price history in one timeline (newest first, see
 [Change history](#change-history)) and, for manual domains, the notes. Each
 section names its source once (the record's source and its `filled_from`
-map); only values from another source are marked *rdap* or *by hand*. Empty
+map); only values from another source are marked *rdap* or *by hand*. No
+fetch or check time is on the page, so a sync rewrites it only when data
+changed; when the accounts were last fetched is on the overview and the
+registrars page. Empty
 rows and sections are left out and listed in one line.
 
 **Contacts and name servers** come from the same RDAP answer that the
@@ -1398,9 +1401,11 @@ The pages:
 | `account-<id>.md` | `?page=account-<id>` | Status, last error and domains of one account |
 | `domain-<name>.md` | `?page=domain-<name>` | Detail page of one domain (Punycode name); see [Detail pages and contacts](#detail-pages-and-contacts) |
 
-The domain tables have a *Source* column: `API` (registrar API), `manual`
+The by-expiry table has a *Source* column: `API` (registrar API), `manual`
 (entered by hand) or `manual, RDAP` (entered by hand and completed from
-RDAP). Domain names are shown in Unicode where
+RDAP). The Domains table offers the source as a filter; it and the account
+pages mark an expiry date from RDAP with `rdap`. Domain names are shown in
+Unicode where
 [normalisation](#domain-normalisation) allows it.
 
 The pages are Markdown with embedded HTML for sections, rows and status
@@ -2336,6 +2341,10 @@ binary it works out its own age and reports it from 30 days on (see
 Recorded, not planned into a milestone yet (28 November 2026). The views are
 sketched in [ui-design.md](ui-design.md#views).
 
+- **More per-domain details.** Domain pages may later show more details of
+  each domain. A time-based value added then, such as a fetch or check time,
+  must not force a rewrite of the page on every sync. Recorded 25 December
+  2026.
 - **More statistics.** Breakdowns by SSL issuer and host, the share of
   domains with DNSSEC, certificate lifespans and response times. They need
   the data from the monitoring idea below first.

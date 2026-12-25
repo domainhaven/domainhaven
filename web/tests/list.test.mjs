@@ -144,7 +144,7 @@ describe('rowData', () => {
 
 		// Assert
 		assert.deepEqual(got, {
-			index: 3, name: 'xn--bcher-kva.test', display: 'Bücher.test', account: 'inwx-main', accountName: 'INWX (shop)', registrar: 'INWX', accountLabel: 'INWX · INWX (shop)',
+			index: 3, name: 'xn--bcher-kva.test', display: 'Bücher.test', account: 'inwx-main', accountName: 'INWX (shop)', registrar: 'INWX', accountLabel: 'INWX (shop)',
 			tld: 'de', source: 'api', status: ['soon', 'unlocked'], days: 12, price: 9.5, currency: 'EUR', notes: 'Shop', archived: true,
 			haystack: 'xn--bcher-kva.test\nbücher.test\ninwx-main\ninwx (shop)\ninwx\nshop',
 		});
@@ -588,7 +588,7 @@ describe('archived domains', () => {
 });
 
 describe('views', () => {
-	test('takes the view from the address before the stored one', () => {
+	test('takes the chosen view from the address before the stored one', () => {
 		// Act
 		const got = [
 			list.pickView('compact', 'table'),
@@ -599,7 +599,32 @@ describe('views', () => {
 		];
 
 		// Assert
-		assert.deepEqual(got, ['compact', 'table', 'compact', 'table', 'table']);
+		assert.deepEqual(got, ['compact', 'table', 'compact', '', '']);
+	});
+
+	test('shows the chosen view, otherwise compact on narrow screens and the table elsewhere', () => {
+		// Act
+		const got = [
+			list.shownView('table', true),
+			list.shownView('compact', false),
+			list.shownView('', true),
+			list.shownView('', false),
+		];
+
+		// Assert
+		assert.deepEqual(got, ['table', 'compact', 'compact', 'table']);
+		assert.equal(list.NARROW_QUERY, '(max-width: 40rem)');
+	});
+
+	test('keeps the narrow default out of the address', () => {
+		// Arrange: Telefon ohne gewählte Ansicht
+		const chosen = list.pickView('', '');
+
+		// Act
+		const url = list.stateUrl(state({ view: chosen }), '?page=domains', '');
+
+		// Assert
+		assert.deepEqual([list.shownView(chosen, true), url], ['compact', '?page=domains']);
 	});
 
 	test('leaves the default table view out of the address', () => {
@@ -655,17 +680,18 @@ describe('views', () => {
 });
 
 describe('registrarLabel', () => {
-	test('names registrar and account, once when they are the same', () => {
+	test('names registrar and account, only the account when it contains the registrar', () => {
 		// Act
 		const got = [
 			list.registrarLabel('INWX', 'INWX (demo)'),
 			list.registrarLabel('INWX', 'inwx'),
 			list.registrarLabel('', 'Hetzner'),
 			list.registrarLabel('IONOS', ''),
+			list.registrarLabel('IONOS', 'ionos-shop'),
 		];
 
 		// Assert
-		assert.deepEqual(got, ['INWX · INWX (demo)', 'inwx', 'Hetzner', 'IONOS']);
+		assert.deepEqual(got, ['INWX (demo)', 'inwx', 'Hetzner', 'IONOS', 'IONOS · ionos-shop']);
 	});
 
 	test('sorts and filters by registrar, then account', () => {
@@ -682,6 +708,20 @@ describe('registrarLabel', () => {
 		const found = list.matches(rows[0], list.emptyState(), list.searchWords('ionos'));
 
 		// Assert
-		assert.deepEqual([sorted, options, found], [['c.test', 'b.test', 'a.test'], ['Hetzner', 'INWX · INWX (demo)', 'IONOS · Shop'], true]);
+		assert.deepEqual([sorted, options, found], [['c.test', 'b.test', 'a.test'], ['Hetzner', 'INWX (demo)', 'IONOS · Shop'], true]);
+	});
+});
+
+describe('activeFilters', () => {
+	test('counts the chosen filters but not the search, sort or view', () => {
+		// Act
+		const got = [
+			list.activeFilters(state({ q: 'shop', sort: 'name', view: 'compact' })),
+			list.activeFilters(state({ account: 'inwx-main', tld: 'de' })),
+			list.activeFilters(state({ source: 'manual', price: 'no', show: 'archived', status: ['soon', 'expired'] })),
+		];
+
+		// Assert
+		assert.deepEqual(got, [0, 2, 5]);
 	});
 });

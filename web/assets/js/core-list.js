@@ -28,6 +28,9 @@
 	// Ansichten der Liste; die erste ist der Standard und steht nicht in der URL
 	var VIEW_KEYS = ['table', 'compact'];
 	var VIEW_STORAGE_KEY = 'domainhaven.list.view';
+	// Unter dieser Breite ist die kompakte Ansicht voreingestellt; dieselbe
+	// Grenze wie die zweizeilige kompakte Ansicht in app.css
+	var NARROW_QUERY = '(max-width: 40rem)';
 
 	function fold(s) {
 		return String(s || '').toLocaleLowerCase('en-GB');
@@ -45,13 +48,32 @@
 		return { q: '', account: '', tld: '', source: '', price: '', show: '', status: [], sort: '', order: 'asc', view: '' };
 	}
 
-	// Ansicht beim Laden: aus der URL, sonst die zuletzt in diesem Browser
-	// gewählte, sonst die Tabelle
+	// Ansicht, die jemand gewählt hat: aus der URL, sonst die zuletzt in
+	// diesem Browser gewählte; leer, wenn keine gewählt ist
 	function pickView(fromUrl, stored) {
 		if (VIEW_KEYS.indexOf(fromUrl) >= 0) {
 			return fromUrl;
 		}
-		return VIEW_KEYS.indexOf(stored) >= 0 ? stored : VIEW_KEYS[0];
+		return VIEW_KEYS.indexOf(stored) >= 0 ? stored : '';
+	}
+
+	// Gezeigte Ansicht: die gewählte, sonst auf schmalen Bildschirmen
+	// (NARROW_QUERY) die kompakte und sonst die Tabelle. Die Voreinstellung
+	// kommt nicht in URL und localStorage, damit ein Lesezeichen vom Telefon
+	// am Rechner wieder die Tabelle zeigt.
+	function shownView(view, narrow) {
+		if (view) {
+			return view;
+		}
+		return narrow ? 'compact' : VIEW_KEYS[0];
+	}
+
+	// Zahl der gewählten Filter ohne die Suche; "Filters (2)" und ein
+	// offener Filterbereich zeigen sie
+	function activeFilters(state) {
+		return SELECT_KEYS.filter(function (key) {
+			return state[key];
+		}).length + state.status.length;
 	}
 
 	// localStorage kann fehlen oder gesperrt sein (privates Fenster,
@@ -153,10 +175,11 @@
 		return row;
 	}
 
-	// "INWX · INWX (demo)" für Filter und Sortierung; heißt das Konto wie
-	// der Registrar, steht der Name nur einmal da
+	// "IONOS · Shop" für Filter und Sortierung. Heißt das Konto wie der
+	// Registrar oder steckt dessen Name schon darin ("INWX (demo)"), steht
+	// nur das Konto da; dieselbe Regel wie registrarCell in render/list.go
 	function registrarLabel(registrar, accountName) {
-		if (!registrar || fold(registrar) === fold(accountName)) {
+		if (!registrar || fold(registrar) === fold(accountName) || String(accountName).indexOf(registrar) >= 0) {
 			return accountName;
 		}
 		return accountName ? registrar + ' · ' + accountName : registrar;
@@ -368,7 +391,10 @@
 			MAX_QUERY: MAX_QUERY,
 			VIEW_KEYS: VIEW_KEYS,
 			VIEW_STORAGE_KEY: VIEW_STORAGE_KEY,
+			NARROW_QUERY: NARROW_QUERY,
 			pickView: pickView,
+			shownView: shownView,
+			activeFilters: activeFilters,
 			registrarLabel: registrarLabel,
 			readStoredView: readStoredView,
 			storeView: storeView,

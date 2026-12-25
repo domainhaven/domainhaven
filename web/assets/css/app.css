@@ -739,7 +739,9 @@ dialog.mdp-enlarge-dialog::backdrop {
   }
 }
 
-/* Suche, Filter und Sortierung der Domainliste, gebaut von domain-list.js */
+/* Suche, Filter und Sortierung der Domainliste, gebaut von domain-list.js.
+   Eine Zeile: Suche, Knopf für die Filter, Zähler, Ansicht, "Clear"; die
+   Filter klappen darunter in einem Kasten auf. */
 .dh-row-data {
   display: none;
 }
@@ -747,12 +749,15 @@ dialog.mdp-enlarge-dialog::backdrop {
 .dh-list-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-  margin: 0 0 1rem;
-  padding: 0.9rem 1rem;
-  background: var(--dh-surface);
-  border: 1px solid var(--dh-border);
-  border-radius: var(--dh-radius-small);
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+}
+
+.dh-list-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
 }
 
 .dh-list-field {
@@ -769,8 +774,18 @@ dialog.mdp-enlarge-dialog::backdrop {
   color: var(--dh-text-muted);
 }
 
+/* Suche: Beschriftung links neben dem Feld, damit alles in einer Zeile steht */
 .dh-list-search {
-  max-width: 34rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 1 1 16rem;
+  max-width: 30rem;
+}
+
+.dh-list-search input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .dh-list-controls input[type="search"],
@@ -784,6 +799,71 @@ dialog.mdp-enlarge-dialog::backdrop {
   background: var(--dh-surface);
   border: 1px solid var(--dh-border-strong);
   border-radius: var(--dh-radius-small);
+}
+
+.dh-list-controls input[type="search"]::placeholder {
+  color: var(--dh-text-muted);
+}
+
+/* Knöpfe der Zeile: dieselbe Form wie der Umschalter der Ansicht */
+.dh-list-toggle,
+.dh-view-button {
+  min-height: var(--dh-target);
+  padding: 0.15rem 0.55rem;
+  font: inherit;
+  font-family: var(--dh-font-mono);
+  font-size: var(--dh-text-s);
+  color: var(--dh-text-muted);
+  background: transparent;
+  border: 1px solid var(--dh-border);
+  border-radius: var(--dh-radius-small);
+  cursor: pointer;
+}
+
+.dh-list-toggle:hover,
+.dh-view-button:hover {
+  color: var(--dh-text);
+}
+
+/* Pfeil als Rahmen, nicht als Text: Screenreader lesen nur den Namen */
+.dh-list-toggle::after {
+  content: "";
+  display: inline-block;
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 0.15em 0.2em 0.55em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.dh-list-toggle[aria-expanded="true"] {
+  color: var(--dh-text);
+  border-color: var(--dh-label);
+}
+
+.dh-list-toggle[aria-expanded="true"]::after {
+  margin-bottom: -0.05em;
+  transform: rotate(-135deg);
+}
+
+.dh-list-count {
+  margin: 0 0 0 auto;
+  font-size: var(--dh-text-s);
+  color: var(--dh-text-muted);
+}
+
+.dh-list-filters {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border);
+  border-radius: var(--dh-radius-small);
+}
+
+.dh-list-filters[hidden] {
+  display: none;
 }
 
 .dh-list-selects {
@@ -825,16 +905,18 @@ dialog.mdp-enlarge-dialog::backdrop {
   accent-color: var(--dh-label);
 }
 
-.dh-list-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.3rem 1.25rem;
+/* Auffälligkeiten (Spalte Attention): mehrere stehen nebeneinander und
+   brechen nur zwischen den Einträgen um */
+td[data-dh-col="expiry"] {
+  white-space: nowrap;
 }
 
-.dh-list-count {
-  margin: 0;
-  font-size: var(--dh-text-s);
+td[data-dh-col="attention"] {
+  white-space: normal;
+}
+
+.dh-attention-item {
+  white-space: nowrap;
 }
 
 /* Sortierbare Spaltenköpfe: der ganze Kopf ist der Knopf */
@@ -890,17 +972,20 @@ a.dh-domain:hover .dh-tld {
   color: inherit;
 }
 
-/* Registrar und daneben leise das Konto */
+/* Registrar und daneben leise das Konto; ein Konto, das allein steht
+   ("INWX (demo)"), ist ein ruhiger Link wie die Daten daneben */
 .dh-registrar-account {
   color: var(--dh-text-muted);
   font-size: var(--dh-text-s);
 }
 
+.dh-registrar a,
 .dh-registrar-account a {
   color: inherit;
   text-decoration-color: var(--dh-border-strong);
 }
 
+.dh-registrar a:hover,
 .dh-registrar-account a:hover {
   color: var(--dh-link);
 }
@@ -942,27 +1027,15 @@ a.dh-domain:hover .dh-tld {
 /* Umschalter der Ansicht: Tabelle oder kompakt */
 .dh-list-view {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.25rem;
 }
 
 .dh-list-view-label {
   margin-right: 0.35rem;
+  font-family: var(--dh-font-mono);
+  font-size: var(--dh-text-s);
   color: var(--dh-text-muted);
-}
-
-.dh-view-button {
-  padding: 0.15rem 0.55rem;
-  font: inherit;
-  color: var(--dh-text-muted);
-  background: transparent;
-  border: 1px solid var(--dh-border);
-  border-radius: var(--dh-radius-small);
-  cursor: pointer;
-}
-
-.dh-view-button:hover {
-  color: var(--dh-text);
 }
 
 .dh-view-button[aria-pressed="true"] {
@@ -971,57 +1044,96 @@ a.dh-domain:hover .dh-tld {
   box-shadow: inset 0 -2px 0 var(--dh-label);
 }
 
-/* Kompakte Ansicht: zwei Zeilen je Domain statt Spalten, keine Kacheln.
-   Oben Name und Tage, darunter leise Registrar, Ablaufdatum, Preis und
-   eine offene Sperre; die Spalten kennt das Skript aus data-dh-col.
-   Die Sortierknöpfe bleiben als Zeile über der Liste. */
-table.dh-view-compact:not([hidden]),
+/* Kompakte Ansicht: ein Raster, das Kopf und Zeilen teilen (subgrid), damit
+   die Sortierknöpfe über ihren Werten stehen. Breit eine Zeile je Domain,
+   unter 40rem zwei: oben der Name, darunter, was einen Blick braucht,
+   sonst der Registrar, und die Tage. Keine Kacheln. Jede Zelle kennt
+   ihre Spalte aus data-dh-col (domain-list.js). */
+table.dh-view-compact:not([hidden]) {
+  display: grid;
+  grid-template-columns:
+    [name] minmax(0, 2fr) [account] minmax(0, 1.3fr) [expiry] max-content
+    [days] max-content [attention] minmax(0, 1.5fr) [price] max-content;
+}
+
+/* Kontoseite: ohne Spalte Registrar */
+table.dh-view-compact:not(:has(th[data-dh-col="account"])) {
+  grid-template-columns:
+    [name] minmax(0, 2fr) [expiry] max-content [days] max-content
+    [attention] minmax(0, 1.5fr) [price] max-content;
+}
+
 .dh-view-compact thead,
 .dh-view-compact tbody {
-  display: block;
+  display: contents;
+}
+
+.dh-view-compact tr {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: 1rem;
+  align-items: baseline;
+  padding: 0.4rem 0.8rem;
+  border-bottom: 1px solid var(--dh-border);
+}
+
+.dh-view-compact tbody tr:last-child {
+  border-bottom: 0;
 }
 
 .dh-view-compact thead tr {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-.dh-view-compact thead th {
-  border-bottom: 0;
-  background: none;
-}
-
-.dh-view-compact thead th:not(:has(> .dh-sort)) {
-  display: none;
-}
-
-.dh-view-compact thead {
   background: var(--dh-surface-2);
-  border-bottom: 1px solid var(--dh-border);
 }
 
-.dh-view-compact tbody tr:not([hidden]) {
-  display: grid;
-  grid-template-columns: minmax(0, 15rem) minmax(0, 8rem) minmax(0, 7rem) minmax(0, 1fr) auto;
-  grid-template-areas:
-    "name name name name days"
-    "account expiry price lock lock";
-  gap: 0.1rem 1rem;
-  align-items: baseline;
-  padding: 0.5rem 0.8rem;
-  border-bottom: 1px solid var(--dh-border);
-}
-
-.dh-view-compact tbody tr[hidden] {
+.dh-view-compact tr[hidden] {
   display: none;
 }
 
-.dh-view-compact tbody td {
+.dh-view-compact th,
+.dh-view-compact td {
+  min-width: 0;
   padding: 0;
   border: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.dh-view-compact th {
+  background: none;
+}
+
+.dh-view-compact .dh-sort {
+  align-items: center;
+  padding: 0;
+}
+
+.dh-view-compact [data-dh-col="name"] {
+  grid-column: name;
+}
+
+.dh-view-compact [data-dh-col="account"] {
+  grid-column: account;
+}
+
+.dh-view-compact [data-dh-col="expiry"] {
+  grid-column: expiry;
+}
+
+.dh-view-compact [data-dh-col="days"] {
+  grid-column: days;
+  justify-self: end;
+  overflow: visible;
+}
+
+.dh-view-compact [data-dh-col="attention"] {
+  grid-column: attention;
+}
+
+.dh-view-compact [data-dh-col="price"] {
+  grid-column: price;
+  justify-self: end;
 }
 
 .dh-view-compact tbody tr:hover {
@@ -1032,46 +1144,31 @@ table.dh-view-compact:not([hidden]),
   background: none;
 }
 
-.dh-view-compact td[data-dh-col="name"] {
-  grid-area: name;
-}
-
-.dh-view-compact td[data-dh-col="days"] {
-  grid-area: days;
-  justify-self: end;
-  overflow: visible;
-}
-
 .dh-view-compact td[data-dh-col="account"],
 .dh-view-compact td[data-dh-col="expiry"],
-.dh-view-compact td[data-dh-col="price"],
-.dh-view-compact td[data-dh-col="lock"] {
+.dh-view-compact td[data-dh-col="price"] {
   color: var(--dh-text-muted);
   font-size: var(--dh-text-s);
 }
 
-.dh-view-compact td[data-dh-col="account"] {
-  grid-area: account;
+/* Name und Hinweise brechen um, statt abgeschnitten zu werden */
+.dh-view-compact td[data-dh-col="name"],
+.dh-view-compact td[data-dh-col="name"] a,
+.dh-view-compact td[data-dh-col="attention"],
+.dh-view-compact .dh-attention-item {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.dh-view-compact td[data-dh-col="expiry"] {
-  grid-area: expiry;
+/* Konto nur leise, ohne zweite Zeile */
+.dh-view-compact .dh-registrar-account {
+  margin-left: 0.3rem;
 }
 
-.dh-view-compact td[data-dh-col="price"] {
-  grid-area: price;
-}
-
-.dh-view-compact td[data-dh-col="lock"] {
-  grid-area: lock;
-}
-
-/* Nur eine offene Sperre ist eine Meldung wert; Status, Quelle und
-   Auto-renew stehen in der Tabelle und auf der Detailseite */
-.dh-view-compact td[data-dh-col="lock"]:not(:has(.dh-mark)),
-.dh-view-compact td[data-dh-col="renew"],
-.dh-view-compact td[data-dh-col="status"],
-.dh-view-compact td[data-dh-col="source"],
+/* Auto-renew und Quelle (Fristen-Seite) stehen in der Tabelle und auf der
+   Detailseite; leere Zellen braucht die kompakte Ansicht nicht */
+.dh-view-compact [data-dh-col="renew"],
+.dh-view-compact [data-dh-col="source"],
 .dh-view-compact td[data-dh-empty] {
   display: none;
 }
@@ -1086,13 +1183,45 @@ table.dh-view-compact:not([hidden]),
 }
 
 @media (max-width: 40rem) {
-  .dh-view-compact tbody tr:not([hidden]) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "name days"
-      "account account"
-      "expiry price"
-      "lock lock";
+  /* Die Steuerzeile bricht in zwei Zeilen: Suche, darunter der Rest */
+  .dh-list-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .dh-list-count {
+    margin-left: 0;
+  }
+
+  /* Zwei Zeilen: oben der ganze Name, darunter links, was einen Blick
+     braucht, sonst der Registrar, rechts die Tage. Ablaufdatum, Preis und
+     die übrigen Spaltenköpfe stehen in der Tabelle. */
+  table.dh-view-compact:not([hidden]),
+  table.dh-view-compact:not(:has(th[data-dh-col="account"])) {
+    grid-template-columns: [name account attention] minmax(0, 1fr) [days] max-content;
+  }
+
+  .dh-view-compact tr {
+    row-gap: 0.1rem;
+    padding: 0.5rem 0.8rem;
+  }
+
+  .dh-view-compact td[data-dh-col="name"] {
+    grid-column: 1 / -1;
+  }
+
+  .dh-view-compact td[data-dh-col="account"],
+  .dh-view-compact td[data-dh-col="attention"],
+  .dh-view-compact td[data-dh-col="days"] {
+    grid-row: 2;
+  }
+
+  .dh-view-compact tr:has(td[data-dh-col="attention"]:not([data-dh-empty])) td[data-dh-col="account"],
+  .dh-view-compact th[data-dh-col="account"],
+  .dh-view-compact th[data-dh-col="attention"],
+  .dh-view-compact [data-dh-col="expiry"],
+  .dh-view-compact [data-dh-col="price"] {
+    display: none;
   }
 }
 

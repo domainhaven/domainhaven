@@ -208,7 +208,7 @@ func TestServeLooksUpAndAddsAManualDomainOffline(t *testing.T) {
 			t.Errorf("manual page lacks %q:\n%s", want, manualPage)
 		}
 	}
-	if !strings.Contains(domainsPage, "| manual, RDAP |") || !strings.Contains(domainsPage, "fixture&#46;example") {
+	if !strings.Contains(domainsPage, `data-dh-source="manual&#45;rdap"`) || !strings.Contains(domainsPage, "fixture&#46;example") {
 		t.Errorf("domains page:\n%s", domainsPage)
 	}
 	if !strings.Contains(addPage, ":::form") {

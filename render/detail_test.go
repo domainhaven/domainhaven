@@ -124,7 +124,6 @@ func TestDetailPageShowsDatesStatusAndProvenance(t *testing.T) {
 		`<dt>Lock</dt><dd>locked</dd>`,
 		`<dt>Auto-renew</dt><dd>yes</dd>`,
 		row2(`Registered`, `<span class="dh-mono">4 May 2009</span> <span class="dh-from">rdap</span>`),
-		row2(`Last fetched`, `<span class="dh-mono">28 Nov 2026, 09:00 UTC</span>`),
 		"From the registrar API unless marked.",
 		row2(`<span class="dh-mono">clientTransferProhibited</span>`, `The registrar blocks transfers to another registrar (transfer lock).`),
 		row2(`<span class="dh-mono">server delete prohibited</span>`, `The registry blocks deletion of the domain.`),
