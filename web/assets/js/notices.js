@@ -183,7 +183,7 @@
 	function update(state) {
 		pending = Promise.resolve(state);
 		showCount(state);
-		var section = document.querySelector('main [data-dh-notices]');
+		var section = /** @type {HTMLElement | null} */ (document.querySelector('main [data-dh-notices]'));
 		if (section) {
 			showList(section, state);
 		}
@@ -202,7 +202,7 @@
 				showCount(state);
 				return;
 			}
-			var section = document.querySelector('main [data-dh-notices]');
+			var section = /** @type {HTMLElement | null} */ (document.querySelector('main [data-dh-notices]'));
 			if (!section) {
 				return;
 			}
