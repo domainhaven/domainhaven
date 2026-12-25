@@ -1,5 +1,6 @@
 // Reine Funktionen der kleinen Bausteine: Hinweise (notices.js), Knopf zum
-// Archivieren (archive.js), Kalender-Abo und Dashboard-Schlüssel (keys.js).
+// Archivieren (archive.js), Kalender-Abo und Dashboard-Schlüssel (keys.js),
+// Tage bis zum Ablauf (days.js).
 // Sie hängen sich an window.DomainHavenCore; core.js muss vorher geladen sein.
 (function (root, factory) {
 	'use strict';
@@ -86,6 +87,96 @@
 			return null;
 		}
 		return data.key;
+	}
+
+	// --- Tage bis zum Ablauf (Listen und Detailseite) ---
+
+	var DAY_MS = 86400000;
+
+	// Gruppen wie bucketFor in render/dashboard.go: Zustand (auch Filter der
+	// Liste und data-dh-when), Farbrolle, Zeichen und Klasse der Marke
+	var DAYS_GROUPS = {
+		expired: { state: 'expired', role: 'problem', glyph: '✕', className: 'dh-days dh-days-expired dh-mark dh-mark-problem' },
+		imminent: { state: 'soon', role: 'soon', glyph: '▲', className: 'dh-days dh-days-imminent dh-mark dh-mark-soon' },
+		coming: { state: 'later', role: '', glyph: '', className: 'dh-days dh-days-coming' },
+		later: { state: 'later', role: '', glyph: '', className: 'dh-days dh-days-later' },
+	};
+
+	// Inhalt von data-dh-days-ui (Texte und Grenzen aus render/strings.go);
+	// null, wenn er nicht taugt
+	function parseDaysTexts(json) {
+		var data;
+		try {
+			data = JSON.parse(json);
+		} catch (e) {
+			return null;
+		}
+		if (!data || typeof data.soonDays !== 'number' || typeof data.comingDays !== 'number') {
+			return null;
+		}
+		return data;
+	}
+
+	// Tage von now (Millisekunden) bis zum Zeitpunkt until; angebrochene Tage
+	// zählen als ganzer Tag, wie model.DeadlineFor. null ohne gültigen Zeitpunkt
+	function daysUntil(until, now) {
+		var at = Date.parse(until);
+		if (Number.isNaN(at)) {
+			return null;
+		}
+		// + 0 macht aus -0 eine 0
+		return Math.ceil((at - now) / DAY_MS) + 0;
+	}
+
+	function daysGroup(texts, days) {
+		if (days < 0) {
+			return DAYS_GROUPS.expired;
+		}
+		if (days <= texts.soonDays) {
+			return DAYS_GROUPS.imminent;
+		}
+		return days <= texts.comingDays ? DAYS_GROUPS.coming : DAYS_GROUPS.later;
+	}
+
+	function countDays(texts, n) {
+		return n === 1 ? translate(texts, 'one') : translate(texts, 'other', { n: n });
+	}
+
+	// Anzeige der verbleibenden Tage: { state, role, glyph, className, text }.
+	// Farbe und Zeichen bekommt nur, was Handlung braucht: abgelaufen und bald
+	// fällig. opts.plain (archivierte Domain) lässt beides weg; opts.left ist
+	// die Detailseite, die ruhige Werte als "45 days left" in Monospace zeigt
+	function daysView(texts, days, opts) {
+		var group = daysGroup(texts, days);
+		var o = opts || {};
+		var marked = !o.plain && group.role !== '';
+		var view = { state: group.state, role: marked ? group.role : '', glyph: marked ? group.glyph : '', className: group.className, text: '' };
+		if (days < 0) {
+			view.text = translate(texts, 'expired', { days: countDays(texts, -days) });
+		} else if (marked) {
+			view.text = translate(texts, 'soon', { days: countDays(texts, days) });
+		} else if (o.left) {
+			view.text = translate(texts, 'left', { days: countDays(texts, days) });
+		} else {
+			view.text = countDays(texts, days);
+		}
+		if (o.left && !marked) {
+			view.className = days < 0 ? '' : 'dh-mono';
+		} else if (o.plain) {
+			view.className = 'dh-days';
+		}
+		return view;
+	}
+
+	// data-dh-status einer Zeile mit dem Zustand der Frist davor ("soon
+	// unlocked"); "later" ist kein Filter
+	function daysStatus(status, state) {
+		var rest = String(status || '')
+			.split(' ')
+			.filter(function (s) {
+				return s && s !== 'expired' && s !== 'soon';
+			});
+		return (state === 'later' ? rest : [state].concat(rest)).join(' ');
 	}
 
 	// --- Hinweise (Übersicht und Kopfzeile) ---
@@ -249,6 +340,12 @@
 			placeNotices: placeNotices,
 			leaveOutReminded: leaveOutReminded,
 			countText: countText,
+		},
+		days: {
+			parseDaysTexts: parseDaysTexts,
+			daysUntil: daysUntil,
+			daysView: daysView,
+			daysStatus: daysStatus,
 		},
 		calendar: {
 			parseCalendarTexts: parseCalendarTexts,

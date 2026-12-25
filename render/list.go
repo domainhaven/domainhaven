@@ -95,7 +95,7 @@ func writeListControls(b *bytes.Buffer) {
 }
 
 // rowData ist das leere Element einer Zeile mit den Werten für das Skript.
-func rowData(d model.Domain, accounts []model.AccountStatus, now time.Time) string {
+func rowData(d model.Domain, accounts []model.AccountStatus) string {
 	var b strings.Builder
 	b.WriteString("<span class=\"dh-row-data\" data-dh-row")
 	attr := func(name, value string) {
@@ -118,12 +118,10 @@ func rowData(d model.Domain, accounts []model.AccountStatus, now time.Time) stri
 	attr("registrar", registrarName(d.Account, accounts))
 	attr("tld", tld(d.Name))
 	attr("source", listSource(d))
-	attr("status", strings.Join(listStatus(d, now), " "))
+	attr("status", strings.Join(listStatus(d), " "))
 	if expires, _ := d.ExpiryDate(); expires != nil {
 		attr("expires", expires.UTC().Format(time.DateOnly))
-	}
-	if dl, ok := model.DeadlineFor(d, now); ok {
-		attr("days", strconv.Itoa(dl.DaysLeft))
+		b.WriteString(untilAttr(d, expires))
 	}
 	if p, ok := d.RenewalPrice(); ok {
 		if units, ok := model.AmountUnits(p.Amount); ok {
@@ -153,18 +151,12 @@ func listSource(d model.Domain) string {
 	return string(d.Source)
 }
 
-// listStatus sind die Befunde einer Domain, nach denen gefiltert werden kann;
-// dieselben Grenzen wie in der Spalte Days left.
-func listStatus(d model.Domain, now time.Time) []string {
+// listStatus sind die Befunde einer Domain, nach denen gefiltert werden kann
+// und die nicht vom Datum abhängen. Abgelaufen und bald fällig
+// (listStatusExpired, listStatusSoon) ergänzt days.js aus data-dh-until,
+// ebenso data-dh-days für die Sortierung.
+func listStatus(d model.Domain) []string {
 	var status []string
-	if dl, ok := model.DeadlineFor(d, now); ok {
-		switch {
-		case dl.DaysLeft < 0:
-			status = append(status, listStatusExpired)
-		case dl.DaysLeft <= SoonDays:
-			status = append(status, listStatusSoon)
-		}
-	}
 	if d.Locked != nil && !*d.Locked {
 		status = append(status, listStatusUnlocked)
 	}

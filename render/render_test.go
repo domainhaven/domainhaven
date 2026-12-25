@@ -70,8 +70,9 @@ func TestDeadlinesAreSortedByExpiryWithUnknownLast(t *testing.T) {
 		}
 		last = i
 	}
-	if !strings.Contains(page, `dh-mark-soon"><span aria-hidden="true">▲</span> 10 days`) || !strings.Contains(page, `dh-mark-problem"><span aria-hidden="true">✕</span> expired 3 days ago`) {
-		t.Errorf("days left not marked:\n%s", page)
+	// Die Tage rechnet days.js aus dem Zeitpunkt; bis dahin steht das Datum da
+	if !strings.Contains(page, `<span class="dh-days" data-dh-until="2026&#45;12&#45;08T09&#58;00&#58;00Z">8 Dec 2026</span>`) || strings.Contains(page, "dh-mark") {
+		t.Errorf("days left carry no expiry time or a mark:\n%s", page)
 	}
 }
 
@@ -296,7 +297,7 @@ func TestTablesMarkTheSourceAndPreferTheRDAPExpiry(t *testing.T) {
 	if !strings.Contains(domains, `data-dh-source="manual&#45;rdap"`) || !strings.Contains(domains, `data-dh-source="api"`) || !strings.Contains(domains, `data-dh-source="manual"`) {
 		t.Errorf("domains page lacks source markers:\n%s", domains)
 	}
-	if !strings.Contains(domains, "▲</span> 20 days") {
+	if !strings.Contains(domains, `<span class="dh-days" data-dh-until="2026&#45;12&#45;18T09&#58;00&#58;00Z">18 Dec 2026</span>`) {
 		t.Errorf("RDAP expiry not used for days left:\n%s", domains)
 	}
 	if strings.Index(deadlines, "manual&#46;example") > strings.Index(deadlines, "münchen&#46;test") {

@@ -200,7 +200,8 @@ func TestArchivedDomainsCarryNoSoonOrExpiredMark(t *testing.T) {
 			t.Errorf("%s marks an archived domain:\n%s", name, page)
 		}
 	}
-	if !strings.Contains(string(pages["domain-soon.example"]), "10 days left") || !strings.Contains(string(pages["domain-gone.example"]), "expired 3 days ago") {
-		t.Error("detail pages lack the plain days left")
+	// days.js schreibt die Tage ohne Marke, wenn data-dh-plain gesetzt ist
+	if !strings.Contains(string(pages["domain-soon.example"]), `<span data-dh-left data-dh-until="2026&#45;12&#45;08T09&#58;00&#58;00Z" data-dh-plain></span>`) || strings.Contains(string(pages["domain-gone.example"]), "data-dh-state") {
+		t.Errorf("detail pages do not ask for plain days left:\n%s", pages["domain-soon.example"])
 	}
 }
