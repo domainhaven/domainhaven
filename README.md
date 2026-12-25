@@ -1270,7 +1270,8 @@ docker compose exec domainhaven domainhaven calendar-reset
 ```
 
 The old link stops working at once, also while DomainHaven runs, and a
-calendar app that still uses it gets `403 Forbidden`. Subscribe again with
+calendar app that still uses it gets `403 Forbidden` (with
+`DOMAINHAVEN_AUTH=none` the feed stays open to everyone). Subscribe again with
 the new link from the Deadlines page; the command does not print it, so the
 key does not end up in a terminal log. Each new link is recorded as an
 audit line (`calendar.link_renewed`) at every log level, without the key:
@@ -1384,6 +1385,10 @@ cost:
               label: Renewal cost per year
               suffix: EUR
 ```
+
+As long as no renewal price is known in a currency, its row shows
+"null EUR". Leave out the last mapping until a price is known, or set the
+currency to one your prices are in.
 
 To list the accounts whose last sync failed, use a second widget with
 `display: dynamic-list`; it shows "No items found" while every sync works:
