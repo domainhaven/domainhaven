@@ -133,7 +133,8 @@ with four items it needs no menu yet.
 | Stats | One-sentence summary, expiries per month for the next 12 months, domains per registrar and per top-level domain, known renewal cost per year, lock and auto-renew shares, registration dates by decade, a collapsed table per domain (registration date, age, expiry, cost) | built |
 | Registrars: dashboard widget | At the end of the registrars page (the stats page links to it), `// dashboard widget` with the key for dashboards such as Homepage, *Copy key* and *Create new key*; before the first key there is only *Create key*. The same field and buttons as the calendar link, without *Open* | built |
 | Timeline | One lane per registrar with a dot for each registration date, a line for today, markers only for problem deadlines, and a log by year | planned |
-| Registrars | Accounts and their sync state; one page per account; `// configured accounts` with each referenced variable marked *set* or *not set* (alarm colour), and a form to add, change and remove accounts (variable names only, never secret values) | built |
+| Add domain | Two steps: the look-up asks for the domain; its result and then the save form appear, so the domain is asked for once | built |
+| Registrars | Accounts and their sync state; one page per account; `// configured accounts` with each referenced variable marked *set* or *not set* (alarm colour), and a form to add, change and remove accounts (variable names only, never secret values); the add form starts collapsed | built |
 
 On phone width, the compact view of the domain list (see below) shows two
 lines per domain; the table view scrolls sideways.

@@ -2020,3 +2020,8 @@ main:has([data-dh-accounts]) .dh-accounts .dh-result {
     display: grid;
   }
 }
+
+/* Zweiter Schritt von "Add domain": erst nach der Abfrage (add-domain.js) */
+main form[hidden] {
+  display: none;
+}
