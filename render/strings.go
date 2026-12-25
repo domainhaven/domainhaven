@@ -563,9 +563,7 @@ var enGB = messages{
 		ColRole: "Role", ColContact: "Contact",
 		RowRegistrarRDAP:  "Registrar (RDAP)",
 		RowLastChanged:    "Last changed",
-		RowFetched:        "Last fetched",
 		RowEntered:        "Entered",
-		RowRDAPChecked:    "RDAP checked",
 		NextStep:          "Next step:",
 		RowTransfer:       "Transfer",
 		FromRegistrar:     "the registrar API",
@@ -595,7 +593,7 @@ var enGB = messages{
 		ContactsNotFound:   "The registry's RDAP service does not know this domain.",
 		ContactsFailed:     "The RDAP lookup failed: %s DomainHaven tries again at the next sync.",
 		ContactsNoneShown:  "The registry publishes no personal contact data for this domain. Most registries redact it for privacy. For .com and .net, contact data is held by the registrar's own RDAP service; DomainHaven asks the registry.",
-		ContactsFrom:       "From %s, fetched %s.",
+		ContactsFrom:       "From %s.",
 		ContactsLastFailed: "The last lookup failed (%s); this is the data from the last successful one.",
 		ContactsPrivacy:    "Contact data is stored in <code>contacts.json</code> in the data directory and refreshed once a week.",
 		ContactsRegistry: map[string]string{
@@ -801,45 +799,45 @@ func Money(amount, currency string) string {
 // Schlüssel ist der Code in Kleinbuchstaben ohne Leerzeichen
 // ("clienttransferprohibited"), damit EPP- und RDAP-Schreibweise passen.
 type detailUI struct {
-	RecordHeading                          string // %d: Nummer, %s: Konto
-	Back                                   string // %s: Link-Ziel der Domains-Seite
-	SectionRegistration, SectionStatus     string
-	SectionNotes, SectionNameservers       string
-	SectionPrices                          string
-	SectionContacts, SectionTools          string
-	ColItem, ColValue                      string
-	ColCode, ColMeaning, ColNameserver     string
-	ColRole, ColContact                    string
-	RowRegistrarRDAP, RowLastChanged       string
-	RowFetched, RowEntered, RowRDAPChecked string
-	FromRegistrar, FromRDAP, FromManual    string
-	MarkManual, NextStep, RowTransfer      string
-	SourceNote, SourceNoteMarked           string // %s: Quelle
-	Missing                                string // %s: Liste
-	MissingRegistered, MissingChanged      string
-	MissingLock, MissingAutoRenew          string
-	MissingStatus, MissingNotes            string
-	MissingNameservers, MissingPrices      string
-	StatusUnknown                          string
-	PriceKinds                             map[string]string
-	Roles, ContactFields                   map[string]string
-	NotPublished, Redacted                 string
-	RedactedFields                         string // %s: Liste der Felder
-	ContactsNotChecked                     string
-	ContactsNoService                      string // %s: Endung
-	ContactsNotFound                       string
-	ContactsFailed                         string // %s: Fehlermeldung
-	ContactsNoneShown                      string
-	ContactsFrom                           string // %s: RDAP-Server, %s: Zeitpunkt
-	ContactsLastFailed                     string // %s: Fehlermeldung
-	ContactsPrivacy                        string
-	ContactsRegistry                       map[string]string // je Endung, deren Registry keine Kontakte veröffentlicht
-	ToolsLead                              string
-	SectionArchive, ArchiveLead            string
-	ArchivedNote                           string // %s: Zeitpunkt des Archivierens
-	Archive                                archiveUI
-	Tools                                  map[string]string
-	StatusCodes                            map[string]string
+	RecordHeading                       string // %d: Nummer, %s: Konto
+	Back                                string // %s: Link-Ziel der Domains-Seite
+	SectionRegistration, SectionStatus  string
+	SectionNotes, SectionNameservers    string
+	SectionPrices                       string
+	SectionContacts, SectionTools       string
+	ColItem, ColValue                   string
+	ColCode, ColMeaning, ColNameserver  string
+	ColRole, ColContact                 string
+	RowRegistrarRDAP, RowLastChanged    string
+	RowEntered                          string
+	FromRegistrar, FromRDAP, FromManual string
+	MarkManual, NextStep, RowTransfer   string
+	SourceNote, SourceNoteMarked        string // %s: Quelle
+	Missing                             string // %s: Liste
+	MissingRegistered, MissingChanged   string
+	MissingLock, MissingAutoRenew       string
+	MissingStatus, MissingNotes         string
+	MissingNameservers, MissingPrices   string
+	StatusUnknown                       string
+	PriceKinds                          map[string]string
+	Roles, ContactFields                map[string]string
+	NotPublished, Redacted              string
+	RedactedFields                      string // %s: Liste der Felder
+	ContactsNotChecked                  string
+	ContactsNoService                   string // %s: Endung
+	ContactsNotFound                    string
+	ContactsFailed                      string // %s: Fehlermeldung
+	ContactsNoneShown                   string
+	ContactsFrom                        string // %s: RDAP-Server
+	ContactsLastFailed                  string // %s: Fehlermeldung
+	ContactsPrivacy                     string
+	ContactsRegistry                    map[string]string // je Endung, deren Registry keine Kontakte veröffentlicht
+	ToolsLead                           string
+	SectionArchive, ArchiveLead         string
+	ArchivedNote                        string // %s: Zeitpunkt des Archivierens
+	Archive                             archiveUI
+	Tools                               map[string]string
+	StatusCodes                         map[string]string
 }
 
 // historyUI sind die Texte des Änderungsverlaufs. Wie messages HTML:

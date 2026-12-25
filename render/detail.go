@@ -275,15 +275,11 @@ func writeRegistration(b *bytes.Buffer, d model.Domain, rec model.ContactRecord,
 		*missing = append(*missing, t.MissingChanged)
 	}
 
-	fetched := t.RowFetched
-	if d.Source == model.SourceManual {
-		fetched = t.RowEntered
-	}
-	if d.FetchedAt != nil {
-		tab.add(fetched, mono(dateTime(d.FetchedAt)))
-	}
-	if checked := rdapChecked(d, rec, hasRec); checked != nil {
-		tab.add(t.RowRDAPChecked, mono(dateTime(checked)))
+	// Keine Abrufzeiten: sie änderten die Seite bei jedem Sync. Wann zuletzt
+	// abgerufen wurde, steht je Konto auf der Übersicht und bei den
+	// Registraren. Der Zeitpunkt eines Handeintrags bleibt fest.
+	if d.Source == model.SourceManual && d.FetchedAt != nil {
+		tab.add(t.RowEntered, mono(dateTime(d.FetchedAt)))
 	}
 	if d.Locked == nil {
 		*missing = append(*missing, t.MissingLock)
@@ -319,24 +315,6 @@ func lastChanged(d model.Domain, rec model.ContactRecord, hasRec bool) (*time.Ti
 		return rec.LastChanged, model.SourceRDAP
 	}
 	return nil, ""
-}
-
-// rdapChecked ist die jüngste RDAP-Abfrage zu dieser Domain.
-func rdapChecked(d model.Domain, rec model.ContactRecord, hasRec bool) *time.Time {
-	var latest *time.Time
-	consider := func(t *time.Time) {
-		if t != nil && !t.IsZero() && (latest == nil || t.After(*latest)) {
-			latest = t
-		}
-	}
-	if d.RDAP != nil {
-		consider(&d.RDAP.CheckedAt)
-	}
-	consider(d.RDAPCheckedAt)
-	if hasRec {
-		consider(&rec.CheckedAt)
-	}
-	return latest
 }
 
 // provenance nennt die Quelle eines Werts in den Quellenangaben.
@@ -520,7 +498,7 @@ func writeContacts(b *bytes.Buffer, name string, rec model.ContactRecord, hasRec
 	if published == 0 {
 		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.ContactsNoneShown)
 	}
-	meta := fmt.Sprintf(t.ContactsFrom, mono(Text(rec.Server)), mono(dateTime(rec.LastSuccess)))
+	meta := fmt.Sprintf(t.ContactsFrom, mono(Text(rec.Server)))
 	if rec.Error != "" {
 		meta += " " + fmt.Sprintf(t.ContactsLastFailed, Text(rec.Error))
 	}
