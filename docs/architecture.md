@@ -149,7 +149,10 @@ One sync covers the accounts in a fixed order, first those from
    and an error text, so the overview lists it under `// needs a look` and
    notifications report it like a failed sync. A configured account without
    an API keeps its registrar records without a status. Archived records
-   stay archived (see [Archived domains](#archived-domains)).
+   stay archived (see [Archived domains](#archived-domains)). `ArchiveAccount`
+   archives all active records of such an account at once, without `lost_at`
+   (so they count as archived by the user), and drops its status; it refuses
+   an account that is configured, whether or not a sync has run since.
 7. Update the price history and the change history (see
    [Price history](#price-history) and [Change history](#change-history)),
    sort the records by name, write `domains.json` atomically, then render
@@ -456,7 +459,7 @@ reloads the page. The path is built and the answer read by functions in
 
 An archived record stays in `domains.json` with its data, change history and
 price history; archiving and restoring are recorded in the change history
-and as audit events (`domain.archive`, `domain.restore`), written at every
+and as audit events (`domain.archive`, `domain.restore`, `account.archive`), written at every
 log level.
 Effects:
 
@@ -1526,6 +1529,7 @@ numbers under *Show as table*.
 | `POST /api/domains` | Add a manual domain |
 | `POST /api/domains/{name}/archive` | Archive a domain (Punycode name) in DomainHaven; see [Archived domains](#archived-domains) |
 | `POST /api/domains/{name}/restore` | Restore an archived domain |
+| `POST /api/accounts/{id}/archive` | Archive all domains of an account that is no longer configured; `409` for a configured one, `404` if no such account keeps domains |
 | `POST /api/sync` | Start a sync now; body `{}` with `Content-Type: application/json` |
 | `GET /api/accounts` | Registrar accounts from `config.json` with the names of their variables and whether each is set, plus the adapters of the form |
 | `POST /api/accounts` | Add a registrar account to `config.json` |

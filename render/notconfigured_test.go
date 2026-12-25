@@ -68,3 +68,40 @@ func TestDetailPageSaysTheSyncArchivedALostDomain(t *testing.T) {
 		t.Errorf("user page:\n%s", page)
 	}
 }
+
+// Der Knopf zum Archivieren nennt Konto und Anzahl der aktiven Domains und
+// steht nur, solange es welche gibt.
+func TestOverviewAndRegistrarsOfferToArchiveAnUnconfiguredAccount(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ds := model.NewDataset()
+	ds.Accounts = []model.AccountStatus{{ID: "old", Label: "Old", NotConfigured: true, Error: "gone", Domains: 3}}
+	archived := fixedNow.AddDate(0, 0, -1)
+	ds.Domains = []model.Domain{
+		{Name: "a.example", Account: "old", Source: model.SourceRegistrar},
+		{Name: "b.example", Account: "old", Source: model.SourceRegistrar},
+		{Name: "c.example", Account: "old", Source: model.SourceRegistrar, ArchivedAt: &archived},
+	}
+	none := ds
+	none.Domains = ds.Domains[2:]
+
+	// Act
+	pages := Pages(ds, fixedNow)
+	empty := Pages(none, fixedNow)
+
+	// Assert
+	for _, page := range []string{PageOverview, PageRegistrars} {
+		got := string(pages[page])
+		for _, want := range []string{"data-dh-archive-account=", "Archive 2 domains", "of the account Old"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s lacks %q:\n%s", page, want, got)
+			}
+		}
+		if strings.Contains(string(empty[page]), "data-dh-archive-account") {
+			t.Errorf("%s offers to archive nothing", page)
+		}
+	}
+	if strings.Contains(string(pages[PageDomains]), "data-dh-archive-account") {
+		t.Error("the domain list has the button too")
+	}
+}

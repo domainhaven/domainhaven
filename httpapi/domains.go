@@ -69,6 +69,7 @@ func addDomain(d Domains, log *slog.Logger) http.Handler {
 // dhsync.Archiver erfüllt das.
 type Archiver interface {
 	SetArchived(ctx context.Context, name string, archived bool) (dhsync.ArchiveResult, error)
+	ArchiveAccount(ctx context.Context, id string) (dhsync.AccountArchiveResult, error)
 }
 
 // archiveDomain beantwortet POST /api/domains/{name}/archive und
@@ -87,6 +88,29 @@ func archiveDomain(a Archiver, archived bool, log *slog.Logger) http.Handler {
 			writeJSON(w, http.StatusNotFound, errorBody{Error: "this domain is not in DomainHaven"})
 		case err != nil:
 			log.Error("archive domain", "archived", archived, "err", err)
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, http.StatusText(http.StatusInternalServerError), err)})
+		default:
+			writeJSON(w, http.StatusOK, res)
+		}
+	})
+}
+
+// archiveAccount beantwortet POST /api/accounts/{id}/archive: alle Domains
+// eines nicht mehr konfigurierten Kontos archivieren. Body wie oben.
+func archiveAccount(a Archiver, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var empty struct{}
+		if !decodeJSON(w, r, &empty) {
+			return
+		}
+		res, err := a.ArchiveAccount(r.Context(), r.PathValue("id"))
+		switch {
+		case errors.Is(err, dhsync.ErrAccountConfigured):
+			writeJSON(w, http.StatusConflict, errorBody{Error: "this account is still configured; archive its domains one by one on their pages"})
+		case errors.Is(err, dhsync.ErrNoUnconfiguredAccount):
+			writeJSON(w, http.StatusNotFound, errorBody{Error: "there is no unconfigured account with domains under this id"})
+		case err != nil:
+			log.Error("archive account", "err", err)
 			writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, http.StatusText(http.StatusInternalServerError), err)})
 		default:
 			writeJSON(w, http.StatusOK, res)

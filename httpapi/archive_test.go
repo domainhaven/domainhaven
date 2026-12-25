@@ -157,3 +157,59 @@ func TestArchiveRoutesAreAbsentWithoutService(t *testing.T) {
 		t.Errorf("status = %d, want the route to be absent", rec.Code)
 	}
 }
+
+func (s *stubArchiver) ArchiveAccount(_ context.Context, id string) (dhsync.AccountArchiveResult, error) {
+	s.calls = append(s.calls, "account "+id)
+	if s.err != nil {
+		return dhsync.AccountArchiveResult{}, s.err
+	}
+	return dhsync.AccountArchiveResult{Account: id, Domains: 2}, nil
+}
+
+func TestArchiveAccountAnswersAndMapsErrors(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		err    error
+		status int
+		body   string
+	}{
+		"success":        {nil, http.StatusOK, `"domains":2`},
+		"configured":     {dhsync.ErrAccountConfigured, http.StatusConflict, "still configured"},
+		"unknown":        {dhsync.ErrNoUnconfiguredAccount, http.StatusNotFound, "no unconfigured account"},
+		"internal error": {errors.New("disk at /data"), http.StatusInternalServerError, "Internal Server Error"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			a := &stubArchiver{err: c.err}
+			h, _ := archiveHandler(t, a)
+
+			// Act
+			got := do(h, request{path: "/api/accounts/old/archive", body: "{}"})
+
+			// Assert
+			if got.Code != c.status || !strings.Contains(got.Body.String(), c.body) || strings.Contains(got.Body.String(), "/data") {
+				t.Errorf("answer = %d %s", got.Code, got.Body)
+			}
+			if strings.Join(a.calls, ",") != "account old" {
+				t.Errorf("calls = %v", a.calls)
+			}
+		})
+	}
+}
+
+func TestArchiveAccountRefusesABodyThatIsNotAnEmptyObject(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	a := &stubArchiver{}
+	h, _ := archiveHandler(t, a)
+
+	// Act
+	got := do(h, request{path: "/api/accounts/old/archive", body: `{"x":1}`})
+
+	// Assert
+	if got.Code != http.StatusBadRequest || len(a.calls) != 0 {
+		t.Errorf("answer = %d, calls = %v", got.Code, a.calls)
+	}
+}

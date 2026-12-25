@@ -188,7 +188,7 @@ func setup(ctx context.Context, name string, args []string, e env, extra func(*f
 		repo:       repo,
 		secrets:    secrets,
 		syncer:     syncer,
-		archiver:   &dhsync.Archiver{Repo: repo, Audit: auditLog, Now: now},
+		archiver:   &dhsync.Archiver{Repo: repo, Accounts: accountSet, Audit: auditLog, Now: now},
 		domains: &manual.Service{
 			Suffixes: suffixes,
 			Enricher: enricher,

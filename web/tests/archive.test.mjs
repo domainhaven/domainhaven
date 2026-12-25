@@ -51,3 +51,24 @@ describe('archiveLabel', () => {
 		assert.deepEqual([archive.archiveLabel(texts, false), archive.archiveLabel(texts, true)], ['Archive domain', 'Restore domain']);
 	});
 });
+
+describe('account archive button', () => {
+	const json = JSON.stringify({ account: 'inwx-main', texts: { button: 'Archive 2 domains' } });
+
+	test('reads the data of the page', () => {
+		// Act and assert
+		assert.deepEqual(core.archive.parseArchiveAccount(json), { account: 'inwx-main', texts: { button: 'Archive 2 domains' } });
+	});
+
+	test('rejects anything else', () => {
+		// Act and assert
+		for (const bad of [null, '', 'x', '{}', '{"account":""}', '{"account":"a"}', '{"account":"a","texts":{}}']) {
+			assert.equal(core.archive.parseArchiveAccount(bad), null, String(bad));
+		}
+	});
+
+	test('builds the path of the API', () => {
+		// Act and assert
+		assert.equal(core.archive.archiveAccountPath('a b/c'), 'api/accounts/a%20b%2Fc/archive');
+	});
+});
