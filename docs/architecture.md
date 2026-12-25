@@ -181,14 +181,20 @@ Three limits keep one registrar from holding up the others:
 | Limit | Value | Ends |
 |-------|-------|------|
 | One request | 30 seconds | an account whose registrar stops answering: the first unanswered request fails the account |
-| One account | 6 minutes, plus 3 seconds for every domain that needs its own request (IONOS and OVHcloud) | an account whose registrar answers, but too slowly or with too many pauses |
+| One account | the base limit (6 minutes by default), plus 3 seconds for every domain that needs its own request (IONOS and OVHcloud) | an account whose registrar answers, but too slowly or with too many pauses |
 | One pause after `429` or `503` | 5 minutes | an account whose registrar asks for a longer `Retry-After` |
 
 Requests of one account are at least 500 ms apart, so 1000 domains at IONOS
-or OVHcloud take at least 8 minutes; their limit is 56 minutes. The 6 minutes
-cover the sign-in, the lists and one pause of the longest allowed length. An
+or OVHcloud take at least 8 minutes; their limit is 56 minutes. The base of
+6 minutes
+covers the sign-in, the lists and one pause of the longest allowed length. An
 adapter that sends one request per domain announces them with
 `registrar.ExpectRequests` as soon as it knows their number.
+
+The base limit is `account_time_limit` (`DOMAINHAVEN_ACCOUNT_TIME_LIMIT`),
+from `1m` to `1h`, one value for all accounts. With less than 5 minutes a
+long pause no longer fits, and the account fails at once. The request limit,
+the longest pause and the 3 seconds per domain are fixed.
 
 Before a pause the client checks that it fits (`registrar.CheckWait`). If it
 is longer than 5 minutes, or than the time the account has left, the account
@@ -367,7 +373,11 @@ record (for example in two accounts), its page shows each record.
 The page starts with a summary per record: expiry with days left, lock,
 auto-renew and account, plus, for a domain that needs a look, the next step
 (the same classification and hint as on the overview, `classify` and
-`attention` in `render/overview.go`). Below follow registration,
+`attention` in `render/overview.go`). The days left and the next step depend
+on the date, so the page does not fix them: it carries the expiry time
+(`data-dh-until`) and the next step for each of the three cases, expired,
+due soon and neither (`data-dh-when`), and `days.js` shows what holds today
+(see [Days left](#days-left)). Below follow registration,
 last change and, for manual domains, when they were entered, the status codes with a
 short explanation each (RFC 5731 and RFC 8056 names and the registrars' own
 states; EPP and RDAP spelling are matched), name servers, the current prices,
@@ -581,7 +591,7 @@ functions, split by purpose:
 | `core.js` | texts and URLs, `request` (JSON request to the API with a time limit), `responseError`, the element helper `el`, the last-resort error message | every page script |
 | `core-list.js` | search, filter, sort, view and the address state of the domain list (the chosen view is also kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a browser without storage keeps it for the page only) | `domain-list.js` |
 | `core-forms.js` | the rules of the account form and the texts of the lookup | `registrars.js`, `add-domain.js` |
-| `core-widgets.js` | notices, the archive button, the checks of the calendar link and the dashboard key | `notices.js`, `archive.js`, `keys.js` |
+| `core-widgets.js` | notices, the archive button, the checks of the calendar link and the dashboard key, days left and their groups | `notices.js`, `archive.js`, `keys.js`, `days.js` |
 
 The page scripts read and change the page and call these functions. Every
 request to the API goes through `core.request`: it sends and expects JSON,
@@ -1432,9 +1442,8 @@ overwritten; do not edit them.
 After every sync and every change the renderer builds all pages in memory and
 compares each with its file. It writes only pages whose content differs, so a
 change to one domain writes the lists, the overview, the stats, its account
-page and its detail page, not the pages of the other domains. A sync gives
-every fetched domain a new *Fetched* time, so it still writes those detail
-pages. The time of the last update is not part of the pages, otherwise all of
+page and its detail page, not the pages of the other domains. The time of
+the last update is not part of the pages, otherwise all of
 them would change every time: it is in `updated.md`, and
 `web/assets/js/updated.js` puts it on the command line of the page. When
 nothing changed, for example after a restart on the same day, no file is written and the time
@@ -1483,6 +1492,41 @@ manual domains.
 
 All writes are atomic: the store writes to a temporary file in the same
 directory and renames it over the target.
+
+### Days left
+
+Values that change with the date alone would make a sync rewrite a page
+every day although no data changed. Domain pages and the lists (*Domains*,
+*By expiry*, *Entered by hand*, the account pages, the per-domain table of
+the stats) therefore name only the expiry time, in `data-dh-until` as an
+RFC 3339 time in UTC, with the expiry date as the text in its place.
+`web/assets/js/days.js` works out the rest when the page is shown, with the
+browser's clock and the rule of `model.DeadlineFor` (a started day counts
+as a whole one):
+
+- the days-left badge with its group, glyph and colour, and on a domain
+  page the days behind the expiry date (`data-dh-left`); `data-dh-plain`
+  marks an archived domain, which gets plain text;
+- `data-dh-days` and the states `expired` and `soon` in `data-dh-status` of
+  a row's `data-dh-row` element, which the list sorts and filters by, so
+  `index.html` loads `days.js` before `domain-list.js`;
+- the coloured edge of a row (`data-dh-days-row`) and, on a domain page, the
+  next step that holds today (`data-dh-state`, `data-dh-when`,
+  `data-dh-role`); the other prepared steps stay `hidden`.
+
+The texts and the limits of the groups (`ImminentDays`, `ComingDays`) come
+from `render/strings.go` as JSON in `data-dh-days-ui` on the command line
+of every page; the arithmetic is in `core-widgets.js`. If the script does not
+run, the expiry date stays where the days would be, and a domain page shows
+the next step that does not depend on the date.
+
+Two pages still count days on the server, because they group and sort by
+urgency: the overview (summary sentence, `// needs a look`, *all good*,
+expiry bar, timeline, recent changes) and the stats (months, due-soon
+count, age). Each is one file, so a day costs at most these two writes
+and `updated.md`, whatever the number of domains. Reminders, the
+calendar feed, the summary API and ntfy do not read the pages and keep
+their own dates.
 
 ### Statistics
 
@@ -1767,6 +1811,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `warn`; `debug` with `DOMAINHAVEN_ENV=dev` |
 | `log_format` | `DOMAINHAVEN_LOG_FORMAT` | `text`; `json` writes one JSON object per line |
 | `sync_interval` | `DOMAINHAVEN_SYNC_INTERVAL` | `6h` (at least `1m`); a Go duration |
+| `account_time_limit` | `DOMAINHAVEN_ACCOUNT_TIME_LIMIT` | `6m` (`1m` to `1h`); a Go duration, see [Time limits](#time-limits) |
 | `rdap_enabled` | `DOMAINHAVEN_RDAP_ENABLED` | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
 | `price_history` | `DOMAINHAVEN_PRICE_HISTORY` | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
 | `prices_with_vat` | `DOMAINHAVEN_PRICES_WITH_VAT` | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
@@ -2089,7 +2134,7 @@ and therefore in the log at the `prod` default too.
 
 | Event | Level | Message and fields |
 |-------|-------|--------------------|
-| Start | `INFO` | `starting` (always written, see above): `env`, `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
+| Start | `INFO` | `starting` (always written, see above): `env`, `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `account_time_limit`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
 | Detected accounts | `INFO`, `WARN` | `account detected from environment` (`account`, `adapter`, `variables`: names only); `incomplete credentials` (`missing`) and `variable not recognised` (`variable`, `similar`: the nearest name that would have been detected) at `WARN`; `detected credentials ignored; config.json takes precedence` (`config_account`, `reason`). Logged by `serve` and `sync` |
 | Unknown variables | `WARN` | `unknown variable; it has no effect, check the name`: `variable`, `similar` (the nearest known setting), `known`; one line per set variable with the prefix `DOMAINHAVEN_` that nothing reads, names only, never the value (see [Detected accounts](#detected-accounts)) |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
@@ -2400,8 +2445,9 @@ sketched in [ui-design.md](ui-design.md#views).
 
 - **More per-domain details.** Domain pages may later show more details of
   each domain. A time-based value added then, such as a fetch or check time,
-  must not force a rewrite of the page on every sync. Recorded 25 December
-  2026.
+  must not force a rewrite of the page on every sync or every day; a relative
+  value is worked out in the browser like [days left](#days-left). Recorded
+  25 December 2026.
 - **More statistics.** Breakdowns by SSL issuer and host, the share of
   domains with DNSSEC, certificate lifespans and response times. They need
   the data from the monitoring idea below first.

@@ -307,7 +307,10 @@ The rows of the Domains and by-expiry lists, in both views:
   Beacon with `▲`; 31–90 days and after 90 days in normal text with a small
   swatch in Deep Lagoon or Light Lagoon, the colours of the dashboard bar;
   no expiry date as muted *unknown*. Archived domains get the days as plain
-  text without a glyph or swatch.
+  text without a glyph or swatch. The page itself carries only the expiry
+  time; `days.js` fills in the badge when the page is shown, so a page does
+  not change from one day to the next (see
+  [architecture.md](architecture.md#days-left)).
 - **Attention.** Only what differs from the usual and needs a look:
   `✕ unlocked` in alarm red when the transfer lock is off, *auto-renew off*,
   and status codes other than the usual ones (`ok`, `active`, the transfer,
@@ -343,7 +346,9 @@ How it is built: the generated Markdown stays a complete table, so the page
 works without JavaScript. `render/` adds an empty `data-dh-list` element
 with the texts as JSON, a `data-dh-sort` key on sortable headings and an
 empty `data-dh-row` element per row with the values to search, filter and
-sort by (all escaped like any other value). `web/assets/js/domain-list.js`
+sort by (all escaped like any other value); days left and the states
+*expired* and *due soon* are added to it by `days.js` from the expiry time.
+`web/assets/js/domain-list.js`
 builds the controls from that with DOM APIs only; no inline script or style,
 so the Content Security Policy stays as it is. The texts live in
 `render/strings.go` (`ListUI`). Search, filter, sort and the address state

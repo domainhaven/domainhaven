@@ -39,6 +39,11 @@ type overviewRow struct {
 
 func classify(d model.Domain, now time.Time) overviewRow {
 	dl, ok := model.DeadlineFor(d, now)
+	return classifyDeadline(d, dl, ok)
+}
+
+// classifyDeadline ist classify mit schon bekannter Frist.
+func classifyDeadline(d model.Domain, dl model.Deadline, ok bool) overviewRow {
 	row := overviewRow{domain: d, deadline: dl, known: ok}
 	switch {
 	case ok && dl.DaysLeft < 0:

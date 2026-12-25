@@ -48,18 +48,21 @@ func BenchmarkPages(b *testing.B) {
 //   - unchanged: der Bestand ist derselbe
 //   - one-domain: eine Domain wechselt die Transfersperre
 //   - sync: jede Domain bekommt einen neuen Abrufzeitpunkt, alle Seiten ändern sich
+//   - next-day: der Bestand ist derselbe, aber ein Tag ist vergangen
 func BenchmarkPublish(b *testing.B) {
 	changes := []struct {
 		name  string
+		step  time.Duration
 		apply func(ds *model.Dataset, now time.Time)
 	}{
-		{"unchanged", func(*model.Dataset, time.Time) {}},
-		{"one-domain", func(ds *model.Dataset, _ time.Time) { ds.Domains[0].Locked = new(!*ds.Domains[0].Locked) }},
-		{"sync", func(ds *model.Dataset, now time.Time) {
+		{"unchanged", time.Minute, func(*model.Dataset, time.Time) {}},
+		{"one-domain", time.Minute, func(ds *model.Dataset, _ time.Time) { ds.Domains[0].Locked = new(!*ds.Domains[0].Locked) }},
+		{"sync", time.Minute, func(ds *model.Dataset, now time.Time) {
 			for i := range ds.Domains {
 				ds.Domains[i].FetchedAt = new(now)
 			}
 		}},
+		{"next-day", 24 * time.Hour, func(*model.Dataset, time.Time) {}},
 	}
 	for _, n := range benchSizes {
 		for _, change := range changes {
@@ -72,7 +75,7 @@ func BenchmarkPublish(b *testing.B) {
 				}
 				b.ReportAllocs()
 				for b.Loop() {
-					now = now.Add(time.Minute)
+					now = now.Add(change.step)
 					change.apply(&ds, now)
 					if err := r.Publish(context.Background(), ds); err != nil {
 						b.Fatal(err)

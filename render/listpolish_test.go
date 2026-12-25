@@ -1,6 +1,8 @@
 package render
 
 import (
+	"encoding/json"
+	"html"
 	"regexp"
 	"slices"
 	"strings"
@@ -131,35 +133,25 @@ func TestEveryListColumnCarriesItsKey(t *testing.T) {
 	}
 }
 
-func TestDaysLeftFollowsTheDashboardBuckets(t *testing.T) {
+func TestDaysLeftNamesTheExpiryInsteadOfCountingDays(t *testing.T) {
 	t.Parallel()
 	// Arrange
-	in := func(days int) model.Domain {
-		return model.Domain{Name: "x.example", Expires: ptr(fixedNow.AddDate(0, 0, days))}
-	}
-	archived := func(d model.Domain) model.Domain {
-		at := fixedNow
-		d.ArchivedAt = &at
-		return d
-	}
+	expires := time.Date(2027, 3, 1, 12, 30, 0, 0, time.FixedZone("CET", 3600))
+	at := fixedNow
 	cases := []struct {
 		name string
 		d    model.Domain
 		want string
 	}{
 		{"unknown", model.Domain{Name: "x.example"}, `<span class="dh-days dh-days-unknown">unknown</span>`},
-		{"expired", in(-3), `<span class="dh-days dh-days-expired dh-mark dh-mark-problem"><span aria-hidden="true">✕</span> expired 3 days ago</span>`},
-		{"imminent", in(ImminentDays), `<span class="dh-days dh-days-imminent dh-mark dh-mark-soon"><span aria-hidden="true">▲</span> 30 days</span>`},
-		{"coming", in(ImminentDays + 1), `<span class="dh-days dh-days-coming">31 days</span>`},
-		{"coming end", in(ComingDays), `<span class="dh-days dh-days-coming">90 days</span>`},
-		{"later", in(ComingDays + 1), `<span class="dh-days dh-days-later">91 days</span>`},
-		{"one day", in(1), `<span class="dh-days dh-days-imminent dh-mark dh-mark-soon"><span aria-hidden="true">▲</span> 1 day</span>`},
-		{"archived expired", archived(in(-3)), `<span class="dh-days">expired 3 days ago</span>`},
-		{"archived soon", archived(in(5)), `<span class="dh-days">5 days</span>`},
+		{"known", model.Domain{Name: "x.example", Expires: &expires},
+			`<span class="dh-days" data-dh-until="2027&#45;03&#45;01T11&#58;30&#58;00Z">1 Mar 2027</span>`},
+		{"archived", model.Domain{Name: "x.example", Expires: &expires, ArchivedAt: &at},
+			`<span class="dh-days" data-dh-until="2027&#45;03&#45;01T11&#58;30&#58;00Z" data-dh-plain>1 Mar 2027</span>`},
 	}
 	for _, c := range cases {
 		// Act
-		got := daysLeft(c.d, fixedNow)
+		got := daysLeft(c.d)
 
 		// Assert
 		if got != c.want {
@@ -168,24 +160,19 @@ func TestDaysLeftFollowsTheDashboardBuckets(t *testing.T) {
 	}
 }
 
-func TestDaysLeftBucketsAgreeWithTheDashboard(t *testing.T) {
+func TestDaysTextsCarryTheLimitsOfTheDashboard(t *testing.T) {
 	t.Parallel()
-	// Arrange
-	classes := map[expiryBucket]string{
-		bucketExpired: "dh-days-expired", bucketImminent: "dh-days-imminent",
-		bucketComing: "dh-days-coming", bucketLater: "dh-days-later",
+	// Act
+	var got daysUI
+	err := json.Unmarshal([]byte(html.UnescapeString(daysTexts())), &got)
+
+	// Assert
+	want := daysUI{One: "1 day", Other: "{n} days", Expired: "expired {days} ago", Soon: "{days}", Left: "{days} left", SoonDays: ImminentDays, ComingDays: ComingDays}
+	if err != nil || got != want {
+		t.Errorf("daysTexts = %+v (%v), want %+v", got, err, want)
 	}
-	for days := -5; days <= ComingDays+5; days++ {
-		d := model.Domain{Name: "x.example", Expires: ptr(fixedNow.Add(time.Duration(days) * 24 * time.Hour))}
-		dl, ok := model.DeadlineFor(d, fixedNow)
-
-		// Act
-		got := daysLeft(d, fixedNow)
-
-		// Assert
-		if want := classes[bucketFor(dl, ok)]; !strings.Contains(got, want+`"`) && !strings.Contains(got, want+" ") {
-			t.Errorf("%d days: %s lacks %s", days, got, want)
-		}
+	if page := string(Pages(sampleDataset(), fixedNow)[PageDomains]); !strings.Contains(page, `<p class="dh-command" data-dh-days-ui="`+daysTexts()+`">`) {
+		t.Errorf("command line lacks the texts for days.js:\n%s", page)
 	}
 }
 

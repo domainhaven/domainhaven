@@ -317,7 +317,7 @@ func writePerDomain(b *bytes.Buffer, s stats, data model.Dataset, now time.Time)
 		summary := model.SummarizePrices(data.Prices[d.Name])
 		_, regFrom := registeredFrom(d)
 		reg := mono(date(ds.Registered)) + filledMark(ds.Registered != nil, regFrom)
-		rows = append(rows, []string{domainCell(d), accountRef(d.Account, accounts), reg, age, expires, daysLeft(d, now),
+		rows = append(rows, []string{domainCell(d), accountRef(d.Account, accounts), reg, age, expires, daysLeft(d),
 			mono(renewalCost(d)), snapshotText(summary.Added), snapshotText(summary.LastRenewal)})
 	}
 	writeHTMLTable(b, []string{msg.ColDomain, msg.ColAccount, msg.ColRegistered, msg.ColAge, msg.ColExpires, msg.ColDaysLeft, msg.ColRenewal, msg.ColPriceAdded, msg.ColPriceRenewed},

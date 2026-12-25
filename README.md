@@ -419,6 +419,7 @@ names the variable.
 | `DOMAINHAVEN_ALLOWED_HOSTS` | – | – | More host names the instance answers under, comma-separated, without scheme, port or path (see [Host names](#host-names)) |
 | `DOMAINHAVEN_TRUSTED_PROXIES` | – | – | IP addresses and networks (CIDR) of your reverse proxies, comma-separated; only for requests from them does the log take the client address from `X-Forwarded-For` (see [Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy)) |
 | `DOMAINHAVEN_SYNC_INTERVAL` | `sync_interval` | `6h` | Time between two syncs, at least `1m`, such as `90m` or `12h` (see [Sync](#sync)) |
+| `DOMAINHAVEN_ACCOUNT_TIME_LIMIT` | `account_time_limit` | `6m` | Base time limit of one account in a sync, from `1m` to `1h`; IONOS and OVHcloud add 3 seconds per domain (see [Sync](#sync)) |
 | `DOMAINHAVEN_RDAP_ENABLED` | `rdap_enabled` | `true` | `true` or `false`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
 | `DOMAINHAVEN_PRICE_HISTORY` | `price_history` | `true` | `true` or `false`; `false` records only added and renewed prices (see [Price history](#price-history)) |
 | `DOMAINHAVEN_PRICES_WITH_VAT` | `prices_with_vat` | `true` | `true` or `false`; `false` fetches net prices where the registrar API distinguishes (see [Price history](#price-history)) |
@@ -928,7 +929,10 @@ DomainHaven fills the gap from RDAP (see [Sync](#sync)).
 
 `serve` syncs all accounts when it starts and then every
 `DOMAINHAVEN_SYNC_INTERVAL` (`sync_interval` in `config.json`)
-(default `6h`, at least `1m`). To sync now, send an authenticated
+(default `6h`, at least `1m`). Each account has a time limit:
+`DOMAINHAVEN_ACCOUNT_TIME_LIMIT` (`account_time_limit`, default `6m`), plus
+3 seconds for every domain at IONOS and OVHcloud (see
+[Time limits](docs/architecture.md#time-limits)). To sync now, send an authenticated
 `POST /api/sync` with the body `{}` and `Content-Type: application/json`,
 like every `POST` of the API; it answers `202` when the sync starts, `409`
 while one is running and `429` with `Retry-After` within a minute of the
