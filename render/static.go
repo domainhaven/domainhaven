@@ -42,10 +42,11 @@ func AddDomainPage() []byte {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "<h1 class=\"dh-visually-hidden\">%s</h1>\n\n", a.Title)
 	b.WriteString("<p class=\"dh-command\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">domainhaven add</span></p>\n\n")
-	fmt.Fprintf(&b, "%s\n\n", a.Intro)
-	fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n\n%s\n\n", a.SectionLookup, a.LookupLead)
+	fmt.Fprintf(&b, "<p class=\"dh-lead\">%s</p>\n\n", a.Intro)
+	writeDisclosure(&b, a.About, a.More)
+	fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n\n", a.SectionLookup)
 	fmt.Fprintf(&b, ":::form\n%s* = ___\n[[ %s ]]\n:::\n\n", a.FieldDomain, a.LookUp)
-	fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n\n%s\n\n", a.SectionSave, a.SaveLead)
+	fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n\n", a.SectionSave)
 	fmt.Fprintf(&b, ":::form\n%s* = ___\n%s* = ___\n%s = ___:date\n%s = ___\n%s = {(EUR), USD, GBP, CHF}\n%s = [___]:3\n[[ %s ]]\n:::\n\n",
 		a.FieldDomain, a.FieldAccount, a.FieldExpires, a.FieldRenewal, a.FieldCurrency, a.FieldNotes, a.Save)
 	fmt.Fprintf(&b, "<div data-dh-add=\"%s\" hidden></div>\n", Text(string(texts)))

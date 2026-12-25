@@ -12,7 +12,7 @@ import (
 
 var calendarAttr = regexp.MustCompile(`data-dh-calendar="([^"]*)"`)
 
-func TestDeadlinesOfferTheCalendarLinkBelowTheList(t *testing.T) {
+func TestDeadlinesOfferTheCalendarLinkAboveTheList(t *testing.T) {
 	t.Parallel()
 	for name, ds := range map[string]model.Dataset{"with domains": sampleDataset(), "empty": model.NewDataset()} {
 		t.Run(name, func(t *testing.T) {
@@ -24,8 +24,8 @@ func TestDeadlinesOfferTheCalendarLinkBelowTheList(t *testing.T) {
 			if section < 0 {
 				t.Fatalf("no calendar section:\n%s", page)
 			}
-			if table := strings.LastIndex(page, "|\n"); table > section {
-				t.Error("calendar section is not below the list")
+			if table := strings.Index(page, "|---"); table >= 0 && table < section {
+				t.Error("calendar section is not above the list")
 			}
 			m := calendarAttr.FindStringSubmatch(page)
 			if m == nil {

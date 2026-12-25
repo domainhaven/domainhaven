@@ -267,12 +267,11 @@ func TestManualPageShowsInputRDAPDataAndSources(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{
-		`<h2 class="dh-domain-heading">münchen&#46;de</h2>`,
-		`| Domain | <span class="dh-mono"><a href="?page=domain-xn--mnchen-3ya.de">münchen&#46;de (xn&#45;&#45;mnchen&#45;3ya&#46;de)</a></span> |`,
+		`<span class="dh-domain"><a href="?page=domain-xn--mnchen-3ya.de">münchen&#46;de (xn&#45;&#45;mnchen&#45;3ya&#46;de)</a></span>`,
 		"(entered by hand)",
 		"offers no RDAP service",
-		"| Registrar (RDAP) | Example Registrar |",
-		`| Expires | <span class="dh-mono">` + fixedNow.AddDate(0, 0, 20).Format("2 Jan 2006") + "</span> (RDAP) |",
+		`<tr><th scope="row">Registrar (RDAP)</th><td>Example Registrar</td></tr>`,
+		`<span class="dh-mono">` + fixedNow.AddDate(0, 0, 20).Format("2 Jan 2006") + "</span> (RDAP)",
 		"ns1&#46;example&#44; ns2&#46;example",
 		"Billing via Hetzner",
 		"2 manual domains",

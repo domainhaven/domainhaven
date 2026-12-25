@@ -76,7 +76,8 @@ func domainsPage(ds model.Dataset, now time.Time) []byte {
 func registrarsPage(ds model.Dataset) []byte {
 	var b bytes.Buffer
 	writeCommand(&b, msg.RegistrarsTitle, "domainhaven registrars")
-	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.RegistrarsLead+"</p>\n\n", countAccounts(len(ds.Accounts)), PageManual)
+	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.RegistrarsLead+"</p>\n\n", countAccounts(len(ds.Accounts)))
+	writeDisclosure(&b, msg.RegistrarsAbout, fmt.Sprintf(msg.RegistrarsMore, PageManual))
 	writeFailures(&b, ds.Accounts)
 	if len(ds.Accounts) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoAccounts)
@@ -89,6 +90,7 @@ func registrarsPage(ds model.Dataset) []byte {
 		}
 	}
 	writeAccountsEditor(&b)
+	writeWidget(&b)
 	return b.Bytes()
 }
 
@@ -103,7 +105,7 @@ func writeAccountsEditor(b *bytes.Buffer) {
 		panic(err)
 	}
 	fmt.Fprintf(b, "\n<h2 class=\"dh-label\">%s</h2>\n\n", msg.SectionConfigured)
-	fmt.Fprintf(b, "<p class=\"dh-lead\">%s</p>\n\n", msg.ConfiguredLead)
+	writeDisclosure(b, msg.ConfiguredAbout, msg.ConfiguredLead)
 	fmt.Fprintf(b, "<div class=\"dh-accounts\" data-dh-accounts=\"%s\"></div>\n", Text(string(texts)))
 }
 
@@ -126,10 +128,10 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 	var b bytes.Buffer
 	writeCommand(&b, msg.DeadlinesTitle, "domainhaven domains --sort expiry")
 	writeDomainViews(&b, PageDeadlines)
+	writeCalendar(&b)
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DeadlinesLead+"</p>\n\n", SoonDays)
 	if len(sorted) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
-		writeCalendar(&b)
 		return b.Bytes()
 	}
 	writeListControls(&b)
@@ -143,7 +145,6 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 		fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s |\n",
 			mono(date(expires)), daysLeft(d, now), domainCell(d), registrarCell(d.Account, ds.Accounts), yesNo(d.AutoRenew), sourceText(d))
 	}
-	writeCalendar(&b)
 	return b.Bytes()
 }
 
@@ -154,6 +155,8 @@ func writeCalendar(b *bytes.Buffer) {
 	fmt.Fprintf(b, "\n<h2 class=\"dh-label\" id=\"calendar\">%s</h2>\n\n", msg.SectionCalendar)
 	fmt.Fprintf(b, "<p class=\"dh-lead\">%s</p>\n\n", msg.CalendarLead)
 	fmt.Fprintf(b, "<div class=\"dh-keylink\" data-dh-calendar=\"%s\"></div>\n", Text(string(mustJSON(msg.Calendar))))
+	writeDisclosure(b, msg.CalendarAbout, msg.CalendarMore)
+	b.WriteString("\n")
 }
 
 // mustJSON kodiert feste Texte für ein data-Attribut.
@@ -168,7 +171,7 @@ func mustJSON(v keyLinkUI) []byte {
 
 func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte {
 	var b bytes.Buffer
-	writeCommand(&b, Text(accountName(st)), "domainhaven registrars "+Text(st.ID))
+	writeCommand(&b, Text(accountName(st)), "domainhaven registrars &#34;"+Text(accountName(st))+"&#34;")
 	if st.Error != "" {
 		fmt.Fprintf(&b, "<p class=\"dh-alert dh-alert-problem\">"+msg.AccountFailed+"</p>\n\n", Text(st.Error))
 	}
@@ -198,6 +201,7 @@ func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoAccountDomain)
 	} else {
 		writeDomainTable(&b, own, ds.Accounts, now, false)
+		writeNarrowDomains(&b, own, now)
 	}
 	if archived > 0 {
 		fmt.Fprintf(&b, "\n<p class=\"dh-hint\">"+msg.AccountArchived+"</p>\n", countDomains(archived), PageDomains)
@@ -241,62 +245,109 @@ func manualPage(ds model.Dataset, now time.Time) []byte {
 	writeCommand(&b, msg.ManualTitle, "domainhaven domains --manual")
 	writeDomainViews(&b, PageManual)
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.ManualLead+"</p>\n\n", PageAddDomain)
+	writeDisclosure(&b, msg.ManualAbout, msg.ManualMore)
 	if len(manual) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoManualDomains)
 		return b.Bytes()
 	}
 	fmt.Fprintf(&b, "<p>"+msg.ManualCount+"</p>\n\n", msg.Count(len(manual), msg.ManualDomain, msg.ManualDomains))
+	b.WriteString("<ul class=\"dh-rows\">\n")
 	for _, d := range manual {
-		display := DisplayName(d.Name)
-		fmt.Fprintf(&b, "<h2 class=\"dh-domain-heading\">%s</h2>\n\n", Text(display))
-		b.WriteString("| | |\n|---|---|\n")
-		name := Text(display)
-		if display != d.Name {
-			name += " (" + Text(d.Name) + ")"
-		}
-		if page, ok := DomainPage(d.Name); ok {
-			name = fmt.Sprintf("<a href=\"?page=%s\">%s</a>", page, name)
-		}
-		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColDomain, mono(name))
-		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColAccount, accountRef(d.Account, ds.Accounts))
-		expires, src := d.ExpiryDate()
-		suffix := ""
-		if expires != nil {
-			suffix = expirySource(src)
-		}
-		fmt.Fprintf(&b, "| %s | %s%s |\n", msg.ColExpires, mono(date(expires)), suffix)
-		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColDaysLeft, daysLeft(d, now))
-		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColRenewal, mono(renewalCost(d)))
-		summary := model.SummarizePrices(ds.Prices[d.Name])
-		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColPriceAdded, snapshotText(summary.Added))
-		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColPriceRenewed, snapshotText(summary.LastRenewal))
-		fmt.Fprintf(&b, "| %s | %s |\n", msg.ColNotes, Text(d.Notes))
-		writeRDAPRows(&b, d.RDAP)
-		b.WriteString("\n")
+		writeManualRow(&b, d, ds, now)
 	}
+	b.WriteString("</ul>\n")
 	return b.Bytes()
 }
 
-func writeRDAPRows(b *bytes.Buffer, info *model.RDAPInfo) {
+// writeManualRow ist eine Zeile je Domain; alle weiteren Werte liegen
+// eingeklappt darunter.
+func writeManualRow(b *bytes.Buffer, d model.Domain, ds model.Dataset, now time.Time) {
+	display := DisplayName(d.Name)
+	name := Text(display)
+	if display != d.Name {
+		name += " (" + Text(d.Name) + ")"
+	}
+	if page, ok := DomainPage(d.Name); ok {
+		name = fmt.Sprintf("<a href=\"?page=%s\">%s</a>", page, name)
+	}
+	expires, src := d.ExpiryDate()
+	suffix := ""
+	if expires != nil {
+		suffix = expirySource(src)
+	}
+	fmt.Fprintf(b, "<li class=\"%s\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span> <span>%s</span> <span>%s%s</span> %s <span class=\"dh-row-meta\">%s</span></div>\n",
+		rowClass(d, now), name, accountRef(d.Account, ds.Accounts), mono(date(expires)), suffix, daysLeft(d, now), rdapResult(d.RDAP))
+	fmt.Fprintf(b, "<details class=\"dh-collapsed\"><summary>%s</summary>\n<table class=\"dh-detail-table\"><tbody>\n", msg.ShowDetails)
+	row := func(label, value string) {
+		fmt.Fprintf(b, "<tr><th scope=\"row\">%s</th><td>%s</td></tr>\n", label, value)
+	}
+	row(msg.ColRenewal, mono(renewalCost(d)))
+	summary := model.SummarizePrices(ds.Prices[d.Name])
+	row(msg.ColPriceAdded, snapshotText(summary.Added))
+	row(msg.ColPriceRenewed, snapshotText(summary.LastRenewal))
+	row(msg.ColNotes, Text(d.Notes))
+	writeRDAPRows(row, d.RDAP)
+	b.WriteString("</tbody></table>\n</details></li>\n")
+}
+
+// rowClass gibt der Zeile nur dann eine Kante, wenn sie Handlung braucht.
+func rowClass(d model.Domain, now time.Time) string {
+	dl, ok := model.DeadlineFor(d, now)
+	switch bucketFor(dl, ok) {
+	case bucketExpired:
+		return "dh-row dh-row-problem"
+	case bucketImminent:
+		return "dh-row dh-row-soon"
+	}
+	return "dh-row"
+}
+
+// rdapResult ist der Stand der RDAP-Abfrage in wenigen Worten.
+func rdapResult(info *model.RDAPInfo) string {
+	switch {
+	case info == nil:
+		return "RDAP " + msg.RDAPNotChecked
+	case info.Error != "":
+		return "RDAP: " + Text(info.Error)
+	}
+	return "RDAP " + mono(date(&info.CheckedAt))
+}
+
+func writeRDAPRows(row func(label, value string), info *model.RDAPInfo) {
 	if info == nil {
-		fmt.Fprintf(b, "| RDAP | %s |\n", msg.RDAPNotChecked)
+		row("RDAP", msg.RDAPNotChecked)
 		return
 	}
 	if info.LastSuccess != nil {
-		fmt.Fprintf(b, "| %s | %s |\n", msg.ColRegistrarRDAP, Text(info.Registrar))
-		fmt.Fprintf(b, "| %s | %s |\n", msg.ColRegisteredRDAP, mono(date(info.Registered)))
-		fmt.Fprintf(b, "| %s | %s |\n", msg.ColChangedRDAP, mono(date(info.LastChanged)))
-		fmt.Fprintf(b, "| %s | %s |\n", msg.ColStatusRDAP, mono(Text(strings.Join(info.Status, ", "))))
-		fmt.Fprintf(b, "| %s | %s |\n", msg.ColNameserversRDAP, mono(Text(strings.Join(info.Nameservers, ", "))))
-		fmt.Fprintf(b, "| %s | %s |\n", msg.ColRDAPServer, mono(Text(info.Server)))
+		row(msg.ColRegistrarRDAP, Text(info.Registrar))
+		row(msg.ColRegisteredRDAP, mono(date(info.Registered)))
+		row(msg.ColChangedRDAP, mono(date(info.LastChanged)))
+		row(msg.ColStatusRDAP, mono(Text(strings.Join(info.Status, ", "))))
+		row(msg.ColNameserversRDAP, mono(Text(strings.Join(info.Nameservers, ", "))))
+		row(msg.ColRDAPServer, mono(Text(info.Server)))
 	}
-	fmt.Fprintf(b, "| %s | %s |\n", msg.ColRDAPChecked, mono(dateTime(&info.CheckedAt)))
+	row(msg.ColRDAPChecked, mono(dateTime(&info.CheckedAt)))
 	if info.Error != "" {
-		fmt.Fprintf(b, "| %s | %s |\n", msg.ColRDAPResult, Text(info.Error))
+		row(msg.ColRDAPResult, Text(info.Error))
 		if info.LastSuccess != nil {
-			fmt.Fprintf(b, "| %s | %s |\n", msg.ColRDAPLastSuccess, mono(dateTime(info.LastSuccess)))
+			row(msg.ColRDAPLastSuccess, mono(dateTime(info.LastSuccess)))
 		}
 	}
+}
+
+// writeNarrowDomains ist die Liste der Kontoseite für schmale Bildschirme;
+// app.css zeigt dort sie statt der Tabelle.
+func writeNarrowDomains(b *bytes.Buffer, domains []model.Domain, now time.Time) {
+	b.WriteString("\n<ul class=\"dh-rows dh-narrow-rows\">\n")
+	for _, d := range domains {
+		fmt.Fprintf(b, "<li class=\"%s\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span> %s</div></li>\n", rowClass(d, now), domainCell(d), daysLeft(d, now))
+	}
+	b.WriteString("</ul>\n")
+}
+
+// writeDisclosure klappt eine längere Erklärung ein; body ist HTML.
+func writeDisclosure(b *bytes.Buffer, summary, body string) {
+	fmt.Fprintf(b, "<details class=\"dh-collapsed dh-about\"><summary>%s</summary><p>%s</p></details>\n\n", summary, body)
 }
 
 func writeFailures(b *bytes.Buffer, accounts []model.AccountStatus) {

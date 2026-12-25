@@ -91,37 +91,41 @@ type messages struct {
 	DaysLeft       string // %s: Anzahl Tage
 
 	// Domains und ihre Unterseiten
-	DomainsTitle    string
-	ViewsLabel      string
-	ViewAll         string
-	ViewByExpiry    string
-	ViewManual      string
-	DomainsLead     string // %s: Anzahl Domains, %s: Anzahl Konten
-	DeadlinesTitle  string
-	DeadlinesLead   string // %d: Tage für "bald"
-	ManualTitle     string
-	ManualLead      string // %s: Link-Ziel der Seite "Add domain"
-	ManualCount     string // %s: Anzahl
-	NoDomainsYet    string
-	NoManualDomains string
+	DomainsTitle                         string
+	ViewsLabel                           string
+	ViewAll                              string
+	ViewByExpiry                         string
+	ViewManual                           string
+	DomainsLead                          string // %s: Anzahl Domains, %s: Anzahl Konten
+	DeadlinesTitle                       string
+	DeadlinesLead                        string // %d: Tage für "bald"
+	ManualTitle                          string
+	ManualLead                           string // %s: Link-Ziel der Seite "Add domain"
+	ManualAbout, ManualMore, ShowDetails string
+	ManualCount                          string // %s: Anzahl
+	NoDomainsYet                         string
+	NoManualDomains                      string
 	// Archivierte Domains: Hinweis in der Liste und Marke am Namen
 	ArchivedHidden  string // %s: Anzahl archivierter Domains
 	ArchivedTag     string
 	AccountArchived string // %s: Anzahl archivierter Domains, %s: Link-Ziel der Domains-Seite
 	// Kalender-Abo unten auf der Fristen-Seite
-	SectionCalendar string
-	CalendarLead    string
-	Calendar        keyLinkUI
+	SectionCalendar             string
+	CalendarLead                string
+	CalendarAbout, CalendarMore string
+	Calendar                    keyLinkUI
 
 	// Registrare und Kontoseiten
-	RegistrarsTitle string
-	RegistrarsLead  string // %s: Anzahl Konten, %s: Link-Ziel manuelle Domains
-	NoAccounts      string
-	SyncFailedFor   string // %s: Kontoname, %s: Link auf die Kontoseite
-	AccountDetails  string
-	AccountFailed   string // %s: Fehlermeldung
-	NoAccountDomain string
-	BackToAccounts  string // %s: Link-Ziel der Registrare
+	RegistrarsTitle                 string
+	RegistrarsLead                  string // %s: Anzahl Konten
+	RegistrarsAbout, RegistrarsMore string // Link-Ziel der manuellen Domains
+	ConfiguredAbout                 string
+	NoAccounts                      string
+	SyncFailedFor                   string // %s: Kontoname, %s: Link auf die Kontoseite
+	AccountDetails                  string
+	AccountFailed                   string // %s: Fehlermeldung
+	NoAccountDomain                 string
+	BackToAccounts                  string // %s: Link-Ziel der Registrare
 
 	// Konten in config.json, auf der Seite Registrars
 	SectionConfigured string
@@ -188,9 +192,10 @@ type messages struct {
 	RegisteredKnown                          string // %d: Anzahl, %s: Anzahl Domains
 	PerDomainSummary                         string // %s: Anzahl Domains
 	// Schlüssel für Dashboards unten auf der Statistik-Seite
-	SectionWidget string
-	WidgetLead    string
-	SummaryKey    keyLinkUI
+	SectionWidget                       string
+	WidgetLead                          string
+	WidgetAbout, WidgetMore, WidgetLink string
+	SummaryKey                          keyLinkUI
 
 	// Detailseite einer Domain
 	Detail detailUI
@@ -229,12 +234,14 @@ var enGB = messages{
 	FooterNote:    "DomainHaven brings your domains from everywhere to a safe haven.",
 
 	AddDomain: addDomainUI{
-		Title:         "Add domain",
-		Intro:         "Add a domain from a registrar without an API, for example Hetzner. DomainHaven stores it in <code>domains.json</code> and checks it through RDAP at every sync. Domains of your registrar accounts with an API are added by the sync; you do not need to add them here.",
+		Title: "Add domain",
+		Intro: "Add a domain from a registrar without an API, for example Hetzner.",
+		About: "About adding a domain",
+		More: "DomainHaven stores it in <code>domains.json</code> and checks it through RDAP at every sync. Domains of your registrar accounts with an API are added by the sync; you do not need to add them here. " +
+			"<em>Look up</em> checks the name, looks at the domains of each registrar account with an API from its last sync and asks RDAP what the registry knows; nothing is saved. Unicode names such as <code>münchen.de</code> are converted to punycode. " +
+			"<em>Account</em> is where the domain is registered, for example <code>Hetzner</code>. <em>Expires</em> is only needed where RDAP has no expiry date, for example for <code>.de</code> and <code>.eu</code>; a date from RDAP takes precedence. <em>Renewal cost</em> is the yearly price, for example <code>12.50</code>.",
 		SectionLookup: "// 1. look up",
-		LookupLead:    "Checks the name, looks at the domains of each registrar account with an API from its last sync to see whether it manages the domain, and asks RDAP what the registry knows. Nothing is saved. Unicode names such as <code>münchen.de</code> are converted to punycode.",
 		SectionSave:   "// 2. save",
-		SaveLead:      "<em>Account</em> is where the domain is registered, for example <code>Hetzner</code>. <em>Expires</em> is only needed where RDAP has no expiry date, for example for <code>.de</code> and <code>.eu</code>; a date from RDAP takes precedence. <em>Renewal cost</em> is the yearly price, for example <code>12.50</code>.",
 		FieldDomain:   "Domain", FieldAccount: "Account", FieldExpires: "Expires",
 		FieldRenewal: "Renewal cost", FieldCurrency: "Currency", FieldNotes: "Notes",
 		LookUp: "Look up", Save: "Save domain",
@@ -301,10 +308,12 @@ var enGB = messages{
 	ViewByExpiry:    "by expiry",
 	ViewManual:      "entered by hand",
 	DomainsLead:     "%s from %s. <em>Source</em> says where a row comes from: <em>API</em> is a registrar API, <em>manual</em> an entry by hand, <em>manual, RDAP</em> an entry by hand completed from RDAP. A value marked <span class=\"dh-from\">rdap</span> was missing from the registrar API and comes from RDAP.",
-	DeadlinesTitle:  "Deadlines",
-	DeadlinesLead:   "All domains by expiry date, the earliest first. Domains without a known expiry date come last. Soon means within %d days.",
+	DeadlinesTitle:  "By expiry",
+	DeadlinesLead:   "Earliest first; soon means within %d days.",
 	SectionCalendar: "// calendar",
-	CalendarLead: "Subscribe to this link in your calendar app, for example Apple Calendar, Google Calendar, Outlook or Thunderbird, to see every expiry date there, with reminders. " +
+	CalendarLead:    "Subscribe in your calendar app to see every expiry date there, with reminders.",
+	CalendarAbout:   "About the calendar link",
+	CalendarMore: "Works with Apple Calendar, Google Calendar, Outlook, Thunderbird and others. " +
 		"The link contains a secret key and works without signing in: keep it secret, like a password. If it got out, create a new link; the old one stops working.",
 	Calendar: keyLinkUI{
 		Label:        "Calendar link",
@@ -323,8 +332,11 @@ var enGB = messages{
 		Unreachable:  "DomainHaven is not reachable. Check your connection and try again.",
 		Failed:       "The calendar link could not be loaded (status {status}). The log of DomainHaven shows the reason.",
 	},
-	ManualTitle:     "Manual domains",
-	ManualLead:      "Domains entered by hand, for registrars without an API. DomainHaven checks them through RDAP at every sync where the registry offers RDAP; an expiry date from RDAP takes precedence over one entered by hand. <a href=\"?page=%s\">Add a domain</a>.",
+	ManualTitle:     "Entered by hand",
+	ManualLead:      "Domains of registrars without an API. <a href=\"?page=%s\">Add a domain</a>.",
+	ManualAbout:     "About entries by hand",
+	ManualMore:      "DomainHaven checks them through RDAP at every sync where the registry offers RDAP; an expiry date from RDAP takes precedence over one entered by hand.",
+	ShowDetails:     "details",
 	ManualCount:     "%s.",
 	NoDomainsYet:    "No domains yet. They appear here after the first successful sync.",
 	NoManualDomains: "No manual domains yet.",
@@ -333,7 +345,9 @@ var enGB = messages{
 	AccountArchived: "%s of this account archived; you find them on the <a href=\"?page=%s\">domain list</a> under <em>Show: archived</em>.",
 
 	RegistrarsTitle: "Registrars",
-	RegistrarsLead:  "%s with an API. <em>Origin</em> says whether an account is set up in <code>config.json</code> or was <em>detected</em> from its credential variables. Registrars without an API, such as Hetzner, appear as accounts of the domains <a href=\"?page=%s\">entered by hand</a>.",
+	RegistrarsLead:  "%s with an API.",
+	RegistrarsAbout: "About origin and registrars without an API",
+	RegistrarsMore:  "<em>Origin</em> says whether an account is set up in <code>config.json</code> or was <em>detected</em> from its credential variables. Registrars without an API, such as Hetzner, appear as accounts of the domains <a href=\"?page=%s\">entered by hand</a>.",
 	NoAccounts:      "No registrar accounts with an API have been synced yet. Set the credential variables of an account, such as <code>DOMAINHAVEN_INWX_MAIN_USER</code> and <code>DOMAINHAVEN_INWX_MAIN_PASSWORD</code>, or add it under <em>configured accounts</em> below.",
 	SyncFailedFor:   "<strong>Sync failed for %s.</strong> The data shown is from the last successful sync. %s",
 	AccountDetails:  "See the account page for details.",
@@ -342,6 +356,7 @@ var enGB = messages{
 	BackToAccounts:  "<a href=\"?page=%s\">Back to the registrars</a>",
 
 	SectionConfigured: "// configured accounts",
+	ConfiguredAbout:   "Where accounts and credentials are stored",
 	ConfiguredLead: "Accounts are stored in <code>config.json</code> in the data directory. DomainHaven stores only the <em>names</em> of the environment variables that hold the credentials, never the credentials themselves. " +
 		"Set the variables, or their <code>_FILE</code> variants, when you start the container. Saving here takes effect without a restart; a variable you set later needs a restart.",
 	AccountsUI: accountsUI{
@@ -486,10 +501,13 @@ var enGB = messages{
 	RegisteredKnown:  "Known for %d of %s. Dates come from the registrar API or RDAP; not every registrar returns one.",
 	PerDomainSummary: "%s with registration date, age, expiry and renewal price now, when added and at the last renewal, oldest first",
 	SectionWidget:    "// dashboard widget",
-	WidgetLead: "Dashboards such as Homepage can show the key figures of DomainHaven as a widget: the number of domains, how many expire soon and the result of the last sync. " +
+	WidgetLead:       "A key for dashboards such as Homepage to show your key figures.",
+	WidgetAbout:      "About the dashboard key",
+	WidgetMore: "The widget shows the number of domains, how many expire soon and the result of the last sync. " +
 		"The dashboard asks <code>api/summary</code> and sends this key in the header <code>Authorization: Bearer</code>; " +
 		"<a href=\"https://github.com/domainhaven/domainhaven#homepage-dashboard\">Homepage dashboard</a> in the README has a ready configuration. " +
 		"The key opens these figures without signing in: keep it secret, like a password. If it got out, create a new key; the old one stops working.",
+	WidgetLink: "<a href=\"?page=%s\">Dashboard widget key</a> on the registrars page",
 	SummaryKey: keyLinkUI{
 		Label:        "Dashboard key",
 		Loading:      "Loading the key…",
@@ -634,9 +652,9 @@ var enGB = messages{
 // Beschriftungen der Felder bilden über showdown-forms die Feldnamen, die
 // core.js liest, und dürfen deshalb nur mit core.js zusammen wechseln.
 type addDomainUI struct {
-	Title, Intro                            string
-	SectionLookup, LookupLead               string
-	SectionSave, SaveLead                   string
+	Title, Intro, About, More               string
+	SectionLookup                           string
+	SectionSave                             string
 	FieldDomain, FieldAccount, FieldExpires string
 	FieldRenewal, FieldCurrency, FieldNotes string
 	LookUp, Save                            string

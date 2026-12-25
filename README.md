@@ -963,11 +963,13 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   table per domain with registration date, age, expiry and the renewal price
   now, when the domain was added and at its last renewal. Prices come from
   the INWX API and from domains entered by hand; IONOS and OVHcloud return
-  none. The page says how many are known. At the end, `// dashboard widget`
-  holds the key for dashboards (see [Homepage dashboard](#homepage-dashboard)).
+  none. The page says how many are known. A link leads to the
+  key for dashboards on the Registrars page.
 - **Registrars** (`?page=registrars`): the accounts, their origin
   (`config.json` or detected) and their sync state, one page per account
-  (`?page=account-<id>`), and the configured accounts with the form to add,
+  (`?page=account-<id>`), the key for dashboards under
+  `// dashboard widget` (see [Homepage dashboard](#homepage-dashboard)), and
+  the configured accounts with the form to add,
   change, remove and adopt them (see
   [Manage accounts on the Registrars page](#manage-accounts-on-the-registrars-page)).
 - **Domain details** (`?page=domain-<name>`, for example
@@ -1204,8 +1206,8 @@ the registrar account or "Entered by hand", whether auto-renew is on and,
 with `DOMAINHAVEN_BASE_URL` set, a link to the domain's page. Archived
 domains are left out.
 
-**Subscribe.** Open **Deadlines** (on the domains page, *by expiry*) and
-scroll to **// calendar**. The first time, choose *Create link*. *Copy link* copies the subscription link, and
+**Subscribe.** Open **Deadlines** (on the domains page, *by expiry*);
+**// calendar** sits above the list. The first time, choose *Create link*. *Copy link* copies the subscription link, and
 *Open in calendar app* hands it to the calendar app of your system
 (`webcal://`). In Google Calendar, add it under *Other calendars → From
 URL*. Calendar apps fetch the feed again every few hours; DomainHaven
@@ -1234,7 +1236,7 @@ feed contains no version information.
 - With `DOMAINHAVEN_AUTH=none`, the feed is open like the rest of the UI.
 
 **New link.** If the link got out, create a new one with *Create new link*
-on the Deadlines page, or from the command line:
+on the by-expiry page, or from the command line:
 
 ```sh
 docker exec domainhaven domainhaven calendar-reset       # docker run
@@ -1243,10 +1245,10 @@ docker compose exec domainhaven domainhaven calendar-reset
 
 The old link stops working at once, also while DomainHaven runs, and a
 calendar app that still uses it gets `403 Forbidden`. Subscribe again with
-the new link from the Deadlines page; the command does not print it, so the
+the new link from the by-expiry page; the command does not print it, so the
 key does not end up in a terminal log. Each new link is recorded as an
 audit line (`calendar.link_renewed`) at every log level, without the key:
-a link created on the Deadlines page in the log of the server, a link
+a link created on the by-expiry page in the log of the server, a link
 created with the command in the output of the command.
 
 ## Homepage dashboard
@@ -1260,8 +1262,8 @@ fetches them on its own server, not in the browser.
 
 **Access.** There are two ways for the dashboard to sign in:
 
-- **With the dashboard key (recommended).** Open **Stats** and scroll to
-  **// dashboard widget**; the first time, choose *Create key*. *Copy key*
+- **With the dashboard key (recommended).** Open **Registrars** and scroll
+  to **// dashboard widget**; the first time, choose *Create key*. *Copy key*
   copies it. The dashboard sends it in the header
   `Authorization: Bearer <key>`. The key is 256 bits from the system's
   random source, created with *Create key* and kept in `summary.json` in the
@@ -1400,7 +1402,7 @@ page; archived domains are left out.
 ```
 
 **New key.** If the key got out, create a new one with *Create new key* on
-the stats page, or from the command line:
+the registrars page, or from the command line:
 
 ```sh
 docker exec domainhaven domainhaven summary-key-reset       # docker run
@@ -1409,7 +1411,7 @@ docker compose exec domainhaven domainhaven summary-key-reset
 
 The old key stops working at once, also while DomainHaven runs, and a
 dashboard that still sends it gets `401 Unauthorized`. Copy the new key
-from the stats page into the dashboard; the command does not print it.
+from the registrars page into the dashboard; the command does not print it.
 Each new key is recorded as an audit line (`summary.key_renewed`) at every
 log level, without the key.
 
