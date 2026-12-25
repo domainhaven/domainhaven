@@ -141,7 +141,7 @@ func TestConcurrentSaveAndLoadAlwaysSeeCompleteFile(t *testing.T) {
 	// Arrange
 	s := NewJSONFile(t.TempDir())
 	ds := model.NewDataset()
-	ds.Domains = append(ds.Domains, model.Domain{Name: "example.org", Source: model.SourceManual})
+	ds.Domains = append(ds.Domains, model.Domain{Name: "example-org.test", Source: model.SourceManual})
 	var wg sync.WaitGroup
 	errs := make(chan error, 40)
 
@@ -170,7 +170,7 @@ func TestLoadMigratesVersion1AndSeedsTheManualCost(t *testing.T) {
 	v1 := `{"schema_version": 1, "domains": [
 	  {"name": "beispiel.de", "account": "Hetzner", "source": "manual", "fetched_at": "2026-03-01T10:00:00Z", "cost": {"renewal": "9.9", "currency": "EUR"}},
 	  {"name": "ohne.de", "account": "Hetzner", "source": "manual"},
-	  {"name": "example.org", "account": "inwx-main", "source": "registrar"}]}`
+	  {"name": "example-org.test", "account": "inwx-main", "source": "registrar"}]}`
 	if err := os.WriteFile(filepath.Join(dir, DomainsFile), []byte(v1), 0o600); err != nil {
 		t.Fatal(err)
 	}

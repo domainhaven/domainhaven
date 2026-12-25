@@ -20,6 +20,9 @@ type Reader interface {
 	// ListDomains liefert alle Domains des Kontos mit Ablaufdatum,
 	// Sperrstatus, Auto-Renew, Status und Registrierungsdatum, soweit die API
 	// sie kennt. Namen sind Punycode in Kleinbuchstaben.
+	//
+	// Die Zeit für ein Konto ist begrenzt (WithTimeLimit). Wer jede Domain
+	// einzeln abfragt, kündigt die Anfragen mit ExpectRequests an.
 	ListDomains(ctx context.Context) ([]model.Domain, error)
 }
 

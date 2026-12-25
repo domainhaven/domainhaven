@@ -13,7 +13,7 @@ import (
 // dekodiert ergibt es wieder den Eingabewert ohne Steuer- und Formatzeichen.
 func FuzzText(f *testing.F) {
 	for _, seed := range []string{
-		"", "example.com", "Müller GmbH", "<script>alert(1)</script>",
+		"", "example-com.test", "Müller GmbH", "<script>alert(1)</script>",
 		"[x](javascript:alert(1))", "| a | b |", "**bold** _it_ :smile:",
 		"a\u202eb\u200bc", "line\r\nbreak\ttab", "&#60;", "\xff\xfe", "€ 12,50",
 		"![img](x \"onerror=alert(1)\")", "<!-- -->", "\x00\x1b[31m",

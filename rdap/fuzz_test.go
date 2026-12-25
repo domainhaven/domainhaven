@@ -29,22 +29,22 @@ func checkText(t *testing.T, field, s string) {
 // FuzzParse prüft den Parser für RDAP-Antworten (RFC 9083) mit beliebigen
 // Daten: kein Absturz, und alles, was er liefert, ist begrenzt und sauber.
 func FuzzParse(f *testing.F) {
-	recorded, err := os.ReadFile("testdata/domain-example.com.json")
+	recorded, err := os.ReadFile("testdata/domain-example-com.test.json")
 	if err != nil {
 		f.Fatal(err)
 	}
-	f.Add(recorded, "example.com")
+	f.Add(recorded, "example-com.test")
 	for _, seed := range []string{
-		`{}`, `null`, `[]`, `{"objectClassName":"entity"}`, `{"ldhName":"EXAMPLE.COM."}`,
+		`{}`, `null`, `[]`, `{"objectClassName":"entity"}`, `{"ldhName":"EXAMPLE-COM.TEST."}`,
 		`{"status":["active","active","\u0000x\u202e"],"events":[{"eventAction":"expiration","eventDate":"2030-01-02T03:04:05Z"}]}`,
-		`{"nameservers":[{"ldhName":"NS1.EXAMPLE.NET."},{"ldhName":"<script>"}]}`,
+		`{"nameservers":[{"ldhName":"NS1.EXAMPLE-NET.TEST."},{"ldhName":"<script>"}]}`,
 		`{"entities":[{"roles":["registrar"],"vcardArray":["vcard",[["fn",{},"text","Registrar\nInc"]]]}]}`,
 		`{"entities":[{"roles":["registrant"],"vcardArray":["vcard",[["adr",{"cc":"DE"},"text",["","","Street","City","","12345",""]],["email",{},"text","REDACTED FOR PRIVACY"]]]}]}`,
 		`{"entities":[{"entities":[{"entities":[{"entities":[{"entities":[{"roles":["registrar"],"vcardArray":["vcard",[["fn",{},"text","deep"]]]}]}]}]}]}]}`,
 		`{"redacted":[{"name":{"type":"Registrant Name"}},{"name":{"description":"Tech Email"}}]}`,
 		`{"entities":[{"roles":["tech"],"vcardArray":["vcard",[["org",{},"text",[[["a"]],["b"]]]]]}]}`,
 	} {
-		f.Add([]byte(seed), "example.com")
+		f.Add([]byte(seed), "example-com.test")
 	}
 	f.Fuzz(func(t *testing.T, data []byte, name string) {
 		r, err := Parse(data, name)

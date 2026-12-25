@@ -50,6 +50,8 @@ type fakeDomRobot struct {
 	unlocked bool
 }
 
+// Die Preise hängen an der Endung. Die Domains der Fixtures stehen deshalb
+// unter com.test, net.test und org.test.
 func newFake(t *testing.T) *fakeDomRobot {
 	return &fakeDomRobot{t: t, loginFile: "account.login.json", pricesFile: "domain.getPrices.json", status: http.StatusOK}
 }
@@ -217,30 +219,30 @@ func TestListDomainsMapsRecordedResponse(t *testing.T) {
 	for _, d := range domains {
 		names = append(names, d.Name)
 	}
-	if strings.Join(names, ",") != "example.com,example.net,example.org,xn--bcher-kva.example" {
+	if strings.Join(names, ",") != "shop.com.test,shop.net.test,shop.org.test,xn--bcher-kva.example" {
 		t.Fatalf("names = %v", names)
 	}
 	got := byName(domains)
-	org := got["example.org"]
+	org := got["shop.org.test"]
 	if org.Expires == nil || !org.Expires.Equal(time.Date(2027, 10, 30, 23, 0, 0, 0, time.UTC)) {
-		t.Errorf("example.org expires = %v", org.Expires)
+		t.Errorf("shop.org.test expires = %v", org.Expires)
 	}
 	if org.Created == nil || !org.Created.Equal(time.Date(2015, 10, 1, 12, 15, 47, 0, time.UTC)) {
-		t.Errorf("example.org created = %v", org.Created)
+		t.Errorf("shop.org.test created = %v", org.Created)
 	}
 	if org.Locked == nil || !*org.Locked || org.AutoRenew == nil || !*org.AutoRenew || org.Status != "OK" {
-		t.Errorf("example.org = %+v", org)
+		t.Errorf("shop.org.test = %+v", org)
 	}
 	if org.Account != "inwx-test" || org.Source != model.SourceRegistrar || org.FetchedAt == nil || !org.FetchedAt.Equal(fixedNow) {
-		t.Errorf("example.org origin = %+v", org)
+		t.Errorf("shop.org.test origin = %+v", org)
 	}
 	idn := got["xn--bcher-kva.example"]
 	if idn.Locked == nil || *idn.Locked || idn.AutoRenew == nil || *idn.AutoRenew || idn.Expires == nil {
 		t.Errorf("idn = %+v", idn)
 	}
-	net := got["example.net"]
+	net := got["shop.net.test"]
 	if net.Expires != nil || net.Locked != nil || net.AutoRenew != nil || net.Status != "TRANSFER PENDING" {
-		t.Errorf("example.net = %+v", net)
+		t.Errorf("shop.net.test = %+v", net)
 	}
 }
 
@@ -292,7 +294,7 @@ func TestCallRefusesMethodsOutsideTheAllowlist(t *testing.T) {
 			}
 
 			// Act
-			_, err = c.call(context.Background(), method, map[string]any{"domain": "example.org"})
+			_, err = c.call(context.Background(), method, map[string]any{"domain": "shop.org.test"})
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), "allowlist") {
@@ -481,7 +483,7 @@ func TestFactoryUsesTheOTEEndpointAndOnlyItsHost(t *testing.T) {
 		t.Errorf("url = %q", reader.opts.URL)
 	}
 	// Der Guard lehnt fremde Hosts ab, bevor eine Verbindung entsteht
-	_, err = reader.opts.HTTPClient.Get("https://example.org/")
+	_, err = reader.opts.HTTPClient.Get("https://shop.org.test/")
 	if !errors.Is(err, registrar.ErrHostNotAllowed) {
 		t.Errorf("foreign host: err = %v", err)
 	}
@@ -489,7 +491,7 @@ func TestFactoryUsesTheOTEEndpointAndOnlyItsHost(t *testing.T) {
 
 func TestFactoryRejectsBadAccounts(t *testing.T) {
 	cases := map[string]func(a *model.RegistrarAccount){
-		"unknown endpoint": func(a *model.RegistrarAccount) { a.Endpoint = "staging.example.org" },
+		"unknown endpoint": func(a *model.RegistrarAccount) { a.Endpoint = "staging.portfolio.test" },
 		"missing password": func(a *model.RegistrarAccount) { delete(a.Secrets, SecretPassword) },
 		"unknown secret":   func(a *model.RegistrarAccount) { a.Secrets["api_key"] = "DOMAINHAVEN_X" },
 		"unset variable":   func(a *model.RegistrarAccount) { a.Secrets[SecretTOTPSecret] = "DOMAINHAVEN_INWX_TEST_TOTP" },
@@ -528,18 +530,18 @@ func TestListDomainsAddsPricesFromTheAccountPriceList(t *testing.T) {
 		{Kind: model.PriceRegistration, Amount: "11.90", Currency: "EUR", VAT: model.VATExcluded},
 		{Kind: model.PriceTransfer, Amount: "0.00", Currency: "EUR", VAT: model.VATExcluded},
 	}
-	if !slices.Equal(got["example.org"].Prices, wantOrg) {
-		t.Errorf("example.org prices = %+v", got["example.org"].Prices)
+	if !slices.Equal(got["shop.org.test"].Prices, wantOrg) {
+		t.Errorf("shop.org.test prices = %+v", got["shop.org.test"].Prices)
 	}
 	if p, _ := got["xn--bcher-kva.example"].RenewalPrice(); p.Amount != "29.90" {
 		t.Errorf("idn renewal = %+v", p)
 	}
-	if got["example.com"].Prices[0].Amount != "10.71" {
-		t.Errorf("example.com prices = %+v", got["example.com"].Prices)
+	if got["shop.com.test"].Prices[0].Amount != "10.71" {
+		t.Errorf("shop.com.test prices = %+v", got["shop.com.test"].Prices)
 	}
 	// Ohne Währung oder mit Exponent bleibt der Preis unbekannt
-	if len(got["example.net"].Prices) != 0 {
-		t.Errorf("example.net prices = %+v", got["example.net"].Prices)
+	if len(got["shop.net.test"].Prices) != 0 {
+		t.Errorf("shop.net.test prices = %+v", got["shop.net.test"].Prices)
 	}
 	if h.fake.count("domain.getPrices") != 1 || h.fake.count("account.login") != 1 {
 		t.Errorf("calls = %v", h.fake.calls())
@@ -618,7 +620,7 @@ func TestListDomainsAsksForPricesWithVATWhenSwitchedOn(t *testing.T) {
 		if h.fake.pricesVAT != withVAT {
 			t.Errorf("withVAT %v: request vat = %v", withVAT, h.fake.pricesVAT)
 		}
-		if p, _ := byName(domains)["example.org"].RenewalPrice(); p.VAT != want {
+		if p, _ := byName(domains)["shop.org.test"].RenewalPrice(); p.VAT != want {
 			t.Errorf("withVAT %v: price = %+v, want vat %q", withVAT, p, want)
 		}
 	}
@@ -638,7 +640,7 @@ func paddedList(itemBytes int) http.HandlerFunc {
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		items := make([]map[string]string, req.Params.PageLimit)
 		for i := range items {
-			items[i] = map[string]string{"domain": "example.com", "pad": pad}
+			items[i] = map[string]string{"domain": "shop.com.test", "pad": pad}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": 1000, "resData": map[string]any{"count": 100000, "domain": items}})
 	}

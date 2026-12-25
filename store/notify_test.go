@@ -30,7 +30,7 @@ func TestNotifyStateRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s := NewNotifyJSON(dir)
 	at := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
-	want := model.NotifyState{Expiry: map[string]model.ExpiryReminder{"example.com": {Expires: at, Days: []int{14, 30}}}}
+	want := model.NotifyState{Expiry: map[string]model.ExpiryReminder{"example-com.test": {Expires: at, Days: []int{14, 30}}}}
 
 	// Act
 	err := s.SaveNotifyState(context.Background(), want)
@@ -40,7 +40,7 @@ func TestNotifyStateRoundTrip(t *testing.T) {
 	if err != nil || loadErr != nil {
 		t.Fatal(err, loadErr)
 	}
-	rem := got.Expiry["example.com"]
+	rem := got.Expiry["example-com.test"]
 	if !rem.Expires.Equal(at) || !slices.Equal(rem.Days, []int{14, 30}) || got.Accounts == nil {
 		t.Errorf("state = %+v", got)
 	}

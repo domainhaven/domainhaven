@@ -31,9 +31,9 @@ const hostile = {
 	'reference link': '[click][r]\n\n[r]: javascript:__pwn("reference link")',
 	'autolink': '<javascript:__pwn("autolink")>',
 	'image source': '![x](javascript:__pwn("image source"))',
-	'image title breakout': '![x](https://example.com/x.png "a\\" onerror=\\"__pwn(\'image title breakout\')")',
+	'image title breakout': '![x](https://example-com.test/x.png "a\\" onerror=\\"__pwn(\'image title breakout\')")',
 	'image dimensions breakout': '![x](x.png =1x1" onerror="__pwn(\'image dimensions breakout\'))',
-	'link title breakout': '[x](https://example.com "a\\" onmouseover=\\"__pwn(\'link title breakout\')")',
+	'link title breakout': '[x](https://example-com.test "a\\" onmouseover=\\"__pwn(\'link title breakout\')")',
 	'html link': '<a href="javascript:__pwn(\'html link\')">x</a>',
 	'data url': '<a href="data:text/html,<script>__pwn(\'data url\')</script>">x</a>',
 	'svg script': '<svg><script>__pwn("svg script")</script></svg>',
@@ -67,7 +67,7 @@ const benign = {
 	'plain link': '[DomainHaven](https://domainhaven.dev)',
 	'bold': '**bold**',
 	'heading id': '## Fonts',
-	'new window link': '<a href="https://example.com" target="_blank">x</a>',
+	'new window link': '<a href="https://example-com.test" target="_blank">x</a>',
 	'reserved id': '<p id="dompurify">x</p>\n\n<h2 id="showdown">y</h2>',
 };
 

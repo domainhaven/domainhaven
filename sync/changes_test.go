@@ -27,7 +27,7 @@ func startedDataset(domains ...model.Domain) model.Dataset {
 
 func trackedDomain() model.Domain {
 	expires := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
-	return model.Domain{Name: "example.org", Account: "inwx-main", Source: model.SourceRegistrar,
+	return model.Domain{Name: "example-org.test", Account: "inwx-main", Source: model.SourceRegistrar,
 		Expires: &expires, Locked: boolPtr(true), AutoRenew: boolPtr(true), Status: "ok"}
 }
 
@@ -70,7 +70,7 @@ func TestTrackChangesRecordsEachChangedFieldWithOldAndNewValue(t *testing.T) {
 		{At: changeT1, Event: model.ChangeUpdated, Field: "auto_renew", Old: "true", Account: "inwx-main", Source: model.SourceRegistrar},
 		{At: changeT1, Event: model.ChangeUpdated, Field: "status", Old: "ok", New: "clientHold", Account: "inwx-main", Source: model.SourceRegistrar},
 	}
-	if got := ds.Changes["example.org"]; !reflect.DeepEqual(got, want) {
+	if got := ds.Changes["example-org.test"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("changes =\n%+v\nwant\n%+v", got, want)
 	}
 }
@@ -122,7 +122,7 @@ func TestTrackChangesRecordsAMoveBetweenAccountsAsOneChange(t *testing.T) {
 	TrackChanges(&ds, []model.Domain{before}, changeT1)
 
 	// Assert
-	got := ds.Changes["example.org"]
+	got := ds.Changes["example-org.test"]
 	if len(got) != 1 || got[0].Field != model.ChangeFieldAccount || got[0].Old != "inwx-main" || got[0].New != "ionos" {
 		t.Errorf("changes = %+v, want one account change", got)
 	}
@@ -130,7 +130,7 @@ func TestTrackChangesRecordsAMoveBetweenAccountsAsOneChange(t *testing.T) {
 
 func TestTrackChangesRecordsArchivingOncePerName(t *testing.T) {
 	// Arrange
-	manual := model.Domain{Name: "example.org", Source: model.SourceManual, Account: "Hetzner"}
+	manual := model.Domain{Name: "example-org.test", Source: model.SourceManual, Account: "Hetzner"}
 	registrar := trackedDomain()
 	at := changeT1
 	archivedManual, archivedRegistrar := manual, registrar
@@ -144,7 +144,7 @@ func TestTrackChangesRecordsArchivingOncePerName(t *testing.T) {
 	TrackChanges(&restored, []model.Domain{archivedManual, archivedRegistrar}, changeT1.Add(time.Hour))
 
 	// Assert
-	got := restored.Changes["example.org"]
+	got := restored.Changes["example-org.test"]
 	if len(got) != 2 || got[0].Event != model.ChangeArchived || got[1].Event != model.ChangeRestored {
 		t.Errorf("changes = %+v, want archived then restored", got)
 	}
@@ -152,7 +152,7 @@ func TestTrackChangesRecordsArchivingOncePerName(t *testing.T) {
 
 func TestTrackChangesShortensLongNotes(t *testing.T) {
 	// Arrange
-	before := model.Domain{Name: "example.org", Source: model.SourceManual, Notes: "old"}
+	before := model.Domain{Name: "example-org.test", Source: model.SourceManual, Notes: "old"}
 	after := before
 	after.Notes = strings.Repeat("ä", maxNoteLength+5)
 	ds := startedDataset(after)
@@ -161,7 +161,7 @@ func TestTrackChangesShortensLongNotes(t *testing.T) {
 	TrackChanges(&ds, []model.Domain{before}, changeT1)
 
 	// Assert
-	got := ds.Changes["example.org"]
+	got := ds.Changes["example-org.test"]
 	if len(got) != 1 || got[0].Old != "old" || got[0].New != strings.Repeat("ä", maxNoteLength)+"…" {
 		t.Errorf("changes = %+v", got)
 	}
@@ -173,7 +173,7 @@ func TestRepoUpdateRecordsChangesFromTheSecondUpdateOn(t *testing.T) {
 	now := changeT0
 	repo := &Repo{Store: st, Now: func() time.Time { return now }}
 	add := func(ds *model.Dataset) error {
-		ds.Domains = append(ds.Domains, model.Domain{Name: "example.org", Source: model.SourceManual})
+		ds.Domains = append(ds.Domains, model.Domain{Name: "example-org.test", Source: model.SourceManual})
 		return nil
 	}
 
@@ -192,7 +192,7 @@ func TestRepoUpdateRecordsChangesFromTheSecondUpdateOn(t *testing.T) {
 		t.Errorf("history_since = %v, want the first update", ds.HistorySince)
 	}
 	saved, _ := st.Load(context.Background())
-	if got := saved.Changes["example.org"]; len(got) != 1 || got[0].Event != model.ChangeAdded || !got[0].At.Equal(changeT1) {
+	if got := saved.Changes["example-org.test"]; len(got) != 1 || got[0].Event != model.ChangeAdded || !got[0].At.Equal(changeT1) {
 		t.Errorf("saved changes = %+v", got)
 	}
 }
@@ -200,8 +200,8 @@ func TestRepoUpdateRecordsChangesFromTheSecondUpdateOn(t *testing.T) {
 func TestContactChangesNameServersAndRolesOnly(t *testing.T) {
 	// Arrange
 	then, now := changeT0, changeT1
-	old := model.ContactRecord{CheckedAt: then, LastSuccess: &then, Nameservers: []string{"NS2.example.net", "ns1.example.net"},
-		Contacts: []model.Contact{{Role: "registrant", Name: "Jane Doe"}, {Role: "technical", Email: "tech@example.net"}}}
+	old := model.ContactRecord{CheckedAt: then, LastSuccess: &then, Nameservers: []string{"NS2.example-net.test", "ns1.example-net.test"},
+		Contacts: []model.Contact{{Role: "registrant", Name: "Jane Doe"}, {Role: "technical", Email: "tech@example-net.test"}}}
 	rec := model.ContactRecord{CheckedAt: now, LastSuccess: &now, Nameservers: []string{"ns1.other.net"},
 		Contacts: []model.Contact{{Role: "registrant", Name: "Jane Doe"}, {Role: "administrative", Name: "Admin"}}}
 
@@ -210,7 +210,7 @@ func TestContactChangesNameServersAndRolesOnly(t *testing.T) {
 
 	// Assert
 	want := []model.Change{
-		{At: now, Event: model.ChangeUpdated, Field: "nameservers", Old: "ns1.example.net, ns2.example.net", New: "ns1.other.net"},
+		{At: now, Event: model.ChangeUpdated, Field: "nameservers", Old: "ns1.example-net.test, ns2.example-net.test", New: "ns1.other.net"},
 		{At: now, Event: model.ChangeUpdated, Field: "contacts", New: "administrative, technical"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -226,7 +226,7 @@ func TestContactChangesNameServersAndRolesOnly(t *testing.T) {
 func TestContactChangesIgnoreAFailedLookup(t *testing.T) {
 	// Arrange
 	then, now := changeT0, changeT1
-	old := model.ContactRecord{CheckedAt: then, LastSuccess: &then, Nameservers: []string{"ns1.example.net"}}
+	old := model.ContactRecord{CheckedAt: then, LastSuccess: &then, Nameservers: []string{"ns1.example-net.test"}}
 	failed := model.ContactRecord{CheckedAt: now, LastSuccess: &then, Error: "timeout"}
 
 	// Act
@@ -241,7 +241,7 @@ func TestContactChangesIgnoreAFailedLookup(t *testing.T) {
 func TestRunRecordsChangedNameServersFromTheContactsCache(t *testing.T) {
 	// Arrange
 	answer := rdapAnswer("a.example")
-	answer.Nameservers = []string{"ns1.example.net"}
+	answer.Nameservers = []string{"ns1.example-net.test"}
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"a.example": answer}}
 	s, _ := newContactsSyncer(t, []string{"a.example"}, lookup)
 	s.ContactsTTL = time.Nanosecond
@@ -264,7 +264,7 @@ func TestRunRecordsChangedNameServersFromTheContactsCache(t *testing.T) {
 	}
 	saved, _ := s.Repo.Load(context.Background())
 	got := saved.Changes["a.example"]
-	if len(got) != 1 || got[0].Field != model.ChangeFieldNameservers || got[0].Old != "ns1.example.net" || got[0].New != "ns1.other.net" {
+	if len(got) != 1 || got[0].Field != model.ChangeFieldNameservers || got[0].Old != "ns1.example-net.test" || got[0].New != "ns1.other.net" {
 		t.Errorf("changes = %+v", got)
 	}
 }

@@ -8,13 +8,13 @@ const lookup = core.lookup;
 describe('formValue', () => {
 	test('trims text values and treats other values as empty', () => {
 		// Arrange
-		const data = new Map([['domain', '  example.com '], ['file', { name: 'x' }]]);
+		const data = new Map([['domain', '  example-com.test '], ['file', { name: 'x' }]]);
 
 		// Act
 		const got = [lookup.formValue(data, 'domain'), lookup.formValue(data, 'file'), lookup.formValue(data, 'notes')];
 
 		// Assert
-		assert.deepEqual(got, ['example.com', '', '']);
+		assert.deepEqual(got, ['example-com.test', '', '']);
 	});
 });
 
@@ -22,7 +22,7 @@ describe('saveBody', () => {
 	test('maps the form fields to the API fields', () => {
 		// Arrange
 		const data = new Map([
-			['domain', ' example.com '], ['account', 'manual'], ['expires', '2027-01-31'],
+			['domain', ' example-com.test '], ['account', 'manual'], ['expires', '2027-01-31'],
 			['renewal_cost', '12.50'], ['currency', 'EUR'], ['notes', ' Shop '],
 		]);
 
@@ -31,7 +31,7 @@ describe('saveBody', () => {
 
 		// Assert
 		assert.deepEqual(body, {
-			domain: 'example.com', account: 'manual', expires: '2027-01-31', renewal: '12.50', currency: 'EUR', notes: 'Shop',
+			domain: 'example-com.test', account: 'manual', expires: '2027-01-31', renewal: '12.50', currency: 'EUR', notes: 'Shop',
 		});
 	});
 });
@@ -58,7 +58,7 @@ describe('requestError', () => {
 
 describe('lookupTitle', () => {
 	test('shows an ASCII name once', () => {
-		assert.equal(lookup.lookupTitle({ domain: 'example.com', unicode: 'example.com' }), 'example.com');
+		assert.equal(lookup.lookupTitle({ domain: 'example-com.test', unicode: 'example-com.test' }), 'example-com.test');
 	});
 
 	test('shows the Unicode name with the ASCII name', () => {
@@ -83,8 +83,8 @@ describe('lookupFacts', () => {
 				expires: '2027-01-31T00:00:00Z',
 				registered: '2020-01-31T00:00:00Z',
 				status: ['client transfer prohibited', 'active'],
-				nameservers: ['ns1.example.net', 'ns2.example.net'],
-				server: 'rdap.example.net',
+				nameservers: ['ns1.example-net.test', 'ns2.example-net.test'],
+				server: 'rdap.example-net.test',
 			},
 		};
 
@@ -103,8 +103,8 @@ describe('lookupFacts', () => {
 			['Expires (RDAP)', '2027-01-31'],
 			['Registered (RDAP)', '2020-01-31'],
 			['Status (RDAP)', 'client transfer prohibited, active'],
-			['Name servers (RDAP)', 'ns1.example.net, ns2.example.net'],
-			['RDAP', 'ok, server rdap.example.net'],
+			['Name servers (RDAP)', 'ns1.example-net.test, ns2.example-net.test'],
+			['RDAP', 'ok, server rdap.example-net.test'],
 		]);
 	});
 
@@ -153,14 +153,14 @@ describe('lookupPrefill', () => {
 		// Act
 		const got = [
 			lookup.lookupPrefill({ domain: 'xn--bcher-kva.de', unicode: 'bücher.de' }),
-			lookup.lookupPrefill({ domain: 'example.com', existing: [] }),
+			lookup.lookupPrefill({ domain: 'example-com.test', existing: [] }),
 		];
 
 		// Assert
-		assert.deepEqual(got, ['bücher.de', 'example.com']);
+		assert.deepEqual(got, ['bücher.de', 'example-com.test']);
 	});
 
 	test('offers nothing for a domain that is already there', () => {
-		assert.equal(lookup.lookupPrefill({ domain: 'example.com', existing: [{ source: 'manual' }] }), null);
+		assert.equal(lookup.lookupPrefill({ domain: 'example-com.test', existing: [{ source: 'manual' }] }), null);
 	});
 });

@@ -308,7 +308,7 @@ const maxHostNameLength = 253
 var hostName = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)*$`)
 
 // ParseAllowedHosts liest eine Liste von Hostnamen wie
-// "domains.example.org, domainhaven": klein geschrieben, ohne Punkt am Ende
+// "domains.portfolio.example, domainhaven": klein geschrieben, ohne Punkt am Ende
 // und ohne Doppelte. Ein Eintrag ist ein Name ohne Schema, Port und Pfad.
 // IP-Adressen und localhost nimmt der Server immer an; sie müssen nicht in
 // der Liste stehen. Alle ungültigen Einträge werden gemeinsam gemeldet.
@@ -321,7 +321,7 @@ func ParseAllowedHosts(s string) ([]string, error) {
 			continue
 		}
 		if len(h) > maxHostNameLength || !hostName.MatchString(h) {
-			errs = append(errs, fmt.Errorf("%s: %q must be a host name without scheme, port or path, for example domains.example.org", EnvAllowedHosts, h))
+			errs = append(errs, fmt.Errorf("%s: %q must be a host name without scheme, port or path, for example domains.portfolio.example", EnvAllowedHosts, h))
 			continue
 		}
 		if !slices.Contains(hosts, h) {

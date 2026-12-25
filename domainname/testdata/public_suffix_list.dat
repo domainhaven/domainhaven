@@ -3,6 +3,10 @@
 
 // ===BEGIN ICANN DOMAINS===
 
+// test : reserviert (RFC 6761), in der echten Liste nicht enthalten; die
+// Testdaten verwenden Namen darunter
+test
+
 // com : https://www.iana.org/domains/root/db/com.html
 com
 

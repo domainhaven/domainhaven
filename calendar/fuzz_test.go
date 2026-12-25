@@ -36,7 +36,7 @@ func unescapeText(t *testing.T, s string) string {
 // zurückgewandelt entsteht der Wert ohne die entfernten Steuerzeichen.
 func FuzzEscapeText(f *testing.F) {
 	for _, seed := range []string{
-		"", "example.com", "a;b,c\\d", "line\r\nbreak\nnext\rcr",
+		"", "example-com.test", "a;b,c\\d", "line\r\nbreak\nnext\rcr",
 		"END:VEVENT\r\nBEGIN:VEVENT", "\x00\x07\x1b\x7f", "Ä€😀", "\\n", "\xff",
 		"SUMMARY:x\r\n ATTACH:http://example.test",
 	} {
