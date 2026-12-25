@@ -11,6 +11,9 @@ services:
       DOMAINHAVEN_AUTH_PASSWORD_FILE: /run/secrets/auth_password
       # prod härtet die Instanz (Default); dev nur für die Entwicklung auf dem eigenen Rechner
       DOMAINHAVEN_ENV: prod
+      # Zeitzone der Zeitstempel im Log, als IANA-Name. Daten, Oberfläche,
+      # Benachrichtigungen und Kalender rechnen immer in UTC (siehe README.md, Logs)
+      TZ: ${TZ:-UTC}
       # Registrar-Konten werden an diesen Namen erkannt, config.json ist nicht nötig
       # (DOMAINHAVEN_<ADAPTER>_<NAME>_<SECRET>_FILE, siehe README.md). INWX zum Beispiel:
       # DOMAINHAVEN_INWX_MAIN_USER_FILE: /run/secrets/inwx_user

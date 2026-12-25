@@ -27,6 +27,7 @@ scripts/check.sh workflows image    # several checks
 | `vendored` | `sha256sum` | a file under `web/lib/` that differs from its checksum in `web/vendored.txt` or is not listed there (see [Embedded libraries](#embedded-libraries)) |
 | `advisories` | [OSV](https://osv.dev/), GitHub API | published advisories for the library versions in `web/vendored.txt` that are not listed as known; needs network, not part of the default run |
 | `workflows` | [actionlint](https://github.com/rhysd/actionlint), [zizmor](https://docs.zizmor.sh/) | mistakes and security problems in the GitHub Actions workflows and the Dependabot configuration |
+| `container` | [hadolint](https://github.com/hadolint/hadolint), [Docker build checks](https://docs.docker.com/build/checks/), `docker compose config` | hadolint findings from `warning` upwards and build check warnings in the `Dockerfile`, errors in `compose.yaml`; not part of the default run |
 | `image` | [Trivy](https://trivy.dev/) | fixable `CRITICAL` and `HIGH` vulnerabilities in the container image, serious misconfigurations in the `Dockerfile` |
 | `sbom` | Trivy | not a check: writes the SBOM (SPDX) and the findings (SARIF) of a built image to `sbom/<arch>/`, as the release copies them into the image (see [Releases](releases.md#known-vulnerabilities-sbom-findings-and-vex)); takes `SBOM_IMAGE` |
 | `rescan` | Trivy | not a check: scans the SBOM of a release again (`RESCAN_SBOM`, `RESCAN_NAME`), as the weekly workflow does |
@@ -63,14 +64,14 @@ bubble, so tests that start a real server on a port, as in
 
 | Workflow | When | Checks |
 |---|---|---|
-| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race` with Go coverage, JavaScript tests, the sanitizer chain in Chrome, checksums of the embedded libraries, govulncheck, actionlint and zizmor, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, rebuilds the image for comparison and publishes `edge` only after all of these passed and the binary matches the rebuild ([Releases](releases.md#edge-image)) |
+| [CI](../.github/workflows/ci.yml) | every pull request and push to `main` | `gofmt`, `go vet`, golangci-lint, `go test -race` with Go coverage, JavaScript tests, the sanitizer chain in Chrome, checksums of the embedded libraries, govulncheck, actionlint and zizmor, hadolint, Docker build checks, `docker compose config`, image build, smoke test with a read-only root file system, Trivy on image and `Dockerfile`; on a push to `main` with code changes, rebuilds the image for comparison and publishes `edge` only after all of these passed and the binary matches the rebuild ([Releases](releases.md#edge-image)) |
 | [CodeQL](../.github/workflows/codeql.yml) | pull requests that change Go, `web/` or workflows; pushes to `main`; Mondays | CodeQL for Go, JavaScript and the workflows, with the `security-extended` queries |
 | [Security](../.github/workflows/security.yml) | Mondays, and by hand | actionlint and zizmor, Trivy on image and `Dockerfile`, govulncheck (also as SARIF for code scanning), advisories for the embedded libraries, fuzzing of the parsers (one minute per target), without any code change: new vulnerabilities appear without a commit; verifies the SBOM attestations of the last three releases, scans them again and uploads the result to code scanning; new fixable `HIGH` or `CRITICAL` findings fail the run |
 | [Scorecard](../.github/workflows/scorecard.yml) | pushes to `main`, changes to branch protection, Mondays | [OpenSSF Scorecard](https://scorecard.dev/) for the repository's security practices |
-| [Release](../.github/workflows/release.yml) | version tags | the CI checks (embedded libraries included) and Trivy as a gate, in jobs with read access, before the image is pushed; each platform gets its SBOM and findings (Trivy, in a read-only job), which go into the image and, as attestation, into the registry; `scan.sarif` is attached to the release before it is published |
+| [Release](../.github/workflows/release.yml) | version tags | the CI checks (embedded libraries included), the `container` check and Trivy as a gate, in jobs with read access, before the image is pushed; each platform gets its SBOM and findings (Trivy, in a read-only job), which go into the image and, as attestation, into the registry; `scan.sarif` is attached to the release before it is published |
 
-In CI, tests, lint, workflow checks and the image job run only when code or
-the image changed (the list of paths is in
+In CI, tests, lint, workflow checks and the image job run only when code,
+the image or `compose.yaml` changed (the list of paths is in
 [`.github/scripts/code-changed.sh`](../.github/scripts/code-changed.sh)).
 For a change to documentation only, these jobs are reported as skipped, which
 counts as passed. govulncheck runs on every change.
@@ -214,7 +215,7 @@ are enabled. How to report a vulnerability: [SECURITY.md](../SECURITY.md).
 
 Every tool runs in an image that is pinned by tag and digest:
 
-- golangci-lint, Node.js, actionlint, zizmor, Trivy and Chrome (the
+- golangci-lint, Node.js, actionlint, zizmor, hadolint, Trivy and Chrome (the
   Puppeteer image for the sanitizer chain): one `FROM` line each
   in [`scripts/tools.Dockerfile`](../scripts/tools.Dockerfile). The file is
   never built; `check.sh` reads the image from the line whose stage name

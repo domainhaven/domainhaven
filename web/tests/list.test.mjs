@@ -348,6 +348,39 @@ describe('sorting', () => {
 	});
 });
 
+describe('orderKey', () => {
+	test('changes with the sort column and direction only', () => {
+		// Act
+		const got = [
+			list.orderKey(list.emptyState()),
+			list.orderKey(state({ sort: 'name' })),
+			list.orderKey(state({ sort: 'name', order: 'desc' })),
+			list.orderKey(state({ sort: 'name', q: 'shop', tld: 'de', status: ['soon'], view: 'compact' })),
+		];
+
+		// Assert
+		assert.deepEqual(got, ['', 'name asc', 'name desc', 'name asc']);
+	});
+
+	test('the order does not depend on search and filters', () => {
+		// Arrange
+		const rows = [row(0, { dhName: 'b.test', dhDays: '2' }), row(1, { dhName: 'a.test', dhDays: '1' })];
+
+		// Act
+		const got = [{ sort: 'name' }, { sort: 'name', q: 'b', tld: 'test', status: ['soon'] }]
+			.map((changes) => names(list.orderRows(rows, state(changes))));
+
+		// Assert
+		assert.deepEqual(got, [['a.test', 'b.test'], ['a.test', 'b.test']]);
+	});
+});
+
+describe('filterDelay', () => {
+	test('filters short lists at once and long lists after a pause', () => {
+		assert.deepEqual([list.filterDelay(0), list.filterDelay(200), list.filterDelay(201)], [0, 0, 150]);
+	});
+});
+
 describe('nextSort', () => {
 	test('starts ascending on a new column', () => {
 		assert.deepEqual(list.nextSort(state({ sort: 'name', order: 'desc' }), 'price'), { sort: 'price', order: 'asc' });
