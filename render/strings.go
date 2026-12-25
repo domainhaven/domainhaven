@@ -47,19 +47,16 @@ type messages struct {
 	AreFine, IsFine  string // %d: Anzahl; IsFine für genau eine
 	AllFine          string
 	NoDomains        string // %s: Link-Ziel der Seite "Add domain"
-	SectionSyncs     string
-	SectionNotices   string // Hinweise oben in der Übersicht; notices.js füllt sie
 	SectionAttention string
-	SectionGood      string
-	NothingToDo      string
-	NothingGood      string
 	GoodSummary      string // %s: Anzahl Domains, %s: Domain, %s: Datum
 	ShowTable        string // %s: Link-Ziel der Domains-Seite
-	SyncedAt         string // %s: Datum und Uhrzeit
-	SyncFailedAt     string // %s: Datum und Uhrzeit des letzten Erfolgs
+	LastSuccess      string // %s: Datum und Uhrzeit des letzten Erfolgs eines fehlgeschlagenen Kontos
+	SyncsFailed      string // %d: Anzahl fehlgeschlagener Konten, in der Sync-Zeile
+	OldestSync       string // %s: ältester letzter Erfolg, in der Sync-Zeile
+	SyncDetails      string // %s: Link-Ziel der Seite "Registrars"
 	SyncNever        string
 
-	// Dashboard oben auf der Übersicht
+	// Dashboard auf der Übersicht
 	SectionExpiry    string
 	BucketsLabel     string // aria-label der Gruppenliste
 	BucketExpired    string // %d: Anzahl
@@ -71,8 +68,6 @@ type messages struct {
 	TimelineLabel    string // %d: Monate; aria-label der Monatsliste
 	TimelineExpiring string // für Screenreader nach der Zahl eines Monats
 	TimelineLater    string // %d: Anzahl, %s: Link-Ziel der Statistik
-	SectionNext      string
-	NextNone         string
 	NextAll          string // %s: Link-Ziel der Fristen-Seite
 
 	// Gründe und Hinweise auf der Übersicht
@@ -254,16 +249,13 @@ var enGB = messages{
 	IsFine:           "%d is fine.",
 	AllFine:          "All domains are fine.",
 	NoDomains:        "No domains yet. They appear here after the first successful sync, or <a href=\"?page=%s\">add a domain by hand</a>.",
-	SectionSyncs:     "// registrars",
-	SectionNotices:   "// notices",
-	SectionAttention: "// needs attention",
-	SectionGood:      "// all good",
-	NothingToDo:      "Nothing needs a look.",
-	NothingGood:      "No domain is fine right now.",
-	GoodSummary:      "%s, next expiry <span class=\"dh-mono\">%s</span> on %s",
+	SectionAttention: "// needs a look",
+	GoodSummary:      "All good: %s, next expiry <span class=\"dh-mono\">%s</span> on %s",
 	ShowTable:        "<a href=\"?page=%s\">All domains as a table</a>",
-	SyncedAt:         "synced %s",
-	SyncFailedAt:     "sync failed, last success %s",
+	LastSuccess:      "last success %s",
+	SyncsFailed:      "%d failed to sync",
+	OldestSync:       "oldest sync %s",
+	SyncDetails:      "<a href=\"?page=%s\">Sync per account</a>",
 	SyncNever:        "never",
 
 	SectionExpiry:    "// expiry",
@@ -277,8 +269,6 @@ var enGB = messages{
 	TimelineLabel:    "Expiries per month, next %d months",
 	TimelineExpiring: "expiring",
 	TimelineLater:    "Later: %d. More in the <a href=\"?page=%s\">stats</a>.",
-	SectionNext:      "// next to expire",
-	NextNone:         "No upcoming expiry is known.",
 	NextAll:          "<a href=\"?page=%s\">All domains by expiry</a>",
 
 	TagExpired:     "expired %s ago",

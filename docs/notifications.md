@@ -50,10 +50,11 @@ their own age instead (see [Releases](releases.md)).
 
 ## Notices in the UI
 
-The overview shows a `// notices` section below the summary sentence when
-there is something to report, in the same rows as `// needs attention`:
-what needs action first, with a coloured edge, a glyph and a word, and
-update hints last in plain text. The header shows a short counter, for
+The overview shows notices in its list `// needs a look`, below the summary
+sentence. A notice about a domain or a registrar account adds **Dismiss** to
+the row that is already there, so nothing appears twice; other notices get
+a row of their own: what needs action first, with a coloured edge, a glyph
+and a word, and update hints last in plain text. The header shows a short counter, for
 example `● 2 notices`, on every page; it turns to the alarm colour when a
 notice needs action, and leads to the overview.
 

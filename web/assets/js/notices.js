@@ -1,5 +1,5 @@
-// Hinweise: Zähler in der Kopfzeile auf jeder Seite und der Abschnitt
-// "// notices" in der Übersicht. Beide holt das Skript über GET
+// Hinweise: Zähler in der Kopfzeile auf jeder Seite und die Liste
+// "// needs a look" in der Übersicht. Beide holt das Skript über GET
 // /api/notices; welche Hinweise eine Anfrage sehen darf, entscheidet der
 // Server. Wegklicken schickt POST /api/notices/dismiss, die Antwort ist die
 // neue Liste. Prüfungen und Texte kommen aus core.js; Inhalte nur über
@@ -52,9 +52,24 @@
 		el.hidden = !text;
 	}
 
+	function dismissButton(n, texts, onDismiss) {
+		var button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'dh-notice-dismiss';
+		button.setAttribute('data-dh-notice-added', '');
+		button.textContent = core.translate(texts, 'dismiss');
+		button.setAttribute('aria-label', core.translate(texts, 'dismiss') + ': ' + n.title);
+		button.addEventListener('click', function () {
+			onDismiss([n.id], button);
+		});
+		return button;
+	}
+
+	// Ein Hinweis ohne eigene Zeile in der Liste, etwa ein Update
 	function row(n, texts, onDismiss) {
 		var li = document.createElement('li');
 		li.className = noticesCore.noticeRowClass(n.level);
+		li.setAttribute('data-dh-notice-added', '');
 		var line = document.createElement('div');
 		line.className = 'dh-row-line';
 
@@ -82,16 +97,7 @@
 		mark.appendChild(glyph);
 		mark.appendChild(document.createTextNode(' ' + m.text));
 		line.appendChild(mark);
-
-		var dismiss = document.createElement('button');
-		dismiss.type = 'button';
-		dismiss.className = 'dh-notice-dismiss';
-		dismiss.textContent = core.translate(texts, 'dismiss');
-		dismiss.setAttribute('aria-label', core.translate(texts, 'dismiss') + ': ' + n.title);
-		dismiss.addEventListener('click', function () {
-			onDismiss([n.id], dismiss);
-		});
-		line.appendChild(dismiss);
+		line.appendChild(dismissButton(n, texts, onDismiss));
 		li.appendChild(line);
 
 		if (n.body) {
@@ -103,16 +109,24 @@
 		return li;
 	}
 
+	// Eine Liste für alles, was einen Blick braucht: Hinweise zu einer Domain
+	// oder einem Konto bekommen an deren Zeile den Knopf zum Wegklicken, die
+	// übrigen eine eigene Zeile. Ohne Zeilen bleibt der Abschnitt versteckt.
 	function showList(section, state) {
-		var list = section.querySelector('.dh-notice-list');
+		var list = section.querySelector('[data-dh-attention]');
 		var texts = state.texts;
-		list.textContent = '';
-		section.hidden = !state.notices.length;
-		if (!state.notices.length) {
-			return;
-		}
+		section.querySelectorAll('[data-dh-notice-added]').forEach(function (el) {
+			el.remove();
+		});
+		var rows = Array.prototype.slice.call(list.children);
+		var keys = rows.map(function (li) {
+			return li.getAttribute('data-dh-notice') || '';
+		});
+		var placed = noticesCore.placeNotices(state.notices, keys);
+
 		var status = document.createElement('p');
 		status.className = 'dh-notice-status';
+		status.setAttribute('data-dh-notice-added', '');
 		status.setAttribute('role', 'status');
 		status.setAttribute('aria-live', 'polite');
 
@@ -133,15 +147,26 @@
 			});
 		}
 
-		var ul = document.createElement('ul');
-		ul.className = 'dh-rows';
-		state.notices.forEach(function (n) {
-			ul.appendChild(row(n, texts, dismiss));
+		placed.matched.forEach(function (n, i) {
+			if (n) {
+				rows[i].querySelector('.dh-row-line').appendChild(dismissButton(n, texts, dismiss));
+			}
 		});
-		list.appendChild(ul);
+		var first = list.firstChild;
+		placed.before.forEach(function (n) {
+			list.insertBefore(row(n, texts, dismiss), first);
+		});
+		placed.after.forEach(function (n) {
+			list.appendChild(row(n, texts, dismiss));
+		});
+		section.hidden = !list.children.length;
+		if (!state.notices.length) {
+			return;
+		}
 
 		var actions = document.createElement('p');
 		actions.className = 'dh-notice-actions';
+		actions.setAttribute('data-dh-notice-added', '');
 		if (state.notices.length > 1) {
 			var all = document.createElement('button');
 			all.type = 'button';
@@ -158,8 +183,8 @@
 		hint.className = 'dh-notice-hint';
 		hint.textContent = core.translate(texts, 'dismissHint');
 		actions.appendChild(hint);
-		list.appendChild(actions);
-		list.appendChild(status);
+		section.appendChild(actions);
+		section.appendChild(status);
 	}
 
 	function update(state) {
@@ -189,10 +214,10 @@
 				return;
 			}
 			showList(section, state);
-			// Der Zähler in der Kopfzeile führt hierher; beim Laden war der
-			// Abschnitt noch versteckt
+			// Der Zähler in der Kopfzeile führt hierher; beim Laden stand die
+			// Liste noch nicht fertig da
 			var heading = section.querySelector('h2');
-			if (heading && heading.id && location.hash === '#' + heading.id && state.notices.length) {
+			if (heading && heading.id && location.hash === '#' + heading.id && !section.hidden) {
 				section.scrollIntoView();
 			}
 		});

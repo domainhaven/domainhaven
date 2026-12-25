@@ -100,11 +100,12 @@ func TestOverviewOrdersFindingsAndCollapsesTheRest(t *testing.T) {
 
 	// Assert
 	order := []string{
-		"// needs attention",
+		"// needs a look",
 		"gone&#46;example", "expired 3 days ago",
 		"soon&#46;example", "10 days left", "unlocked", "Auto-renew is off",
 		"unknown&#46;example", "no expiry date",
-		"// all good", "<details", "late&#46;example",
+		"<details", "All good: 1 domain", "late&#46;example",
+		"// expiry",
 	}
 	last := -1
 	for _, want := range order {
@@ -127,7 +128,7 @@ func TestOverviewWithoutFindingsHasNoAlarm(t *testing.T) {
 	page := string(Pages(ds, fixedNow)[PageOverview])
 
 	// Assert
-	if strings.Contains(page, "dh-alarm") || strings.Contains(page, "dh-row-problem") || !strings.Contains(page, "All domains are fine.") || !strings.Contains(page, "Nothing needs a look.") {
+	if strings.Contains(page, "dh-alarm") || strings.Contains(page, "dh-row-problem") || !strings.Contains(page, "All domains are fine.") || !strings.Contains(page, "data-dh-notices hidden") {
 		t.Errorf("overview:\n%s", page)
 	}
 }
@@ -440,5 +441,58 @@ func TestDomainTableMarksValuesFilledFromRDAPOnly(t *testing.T) {
 	}
 	if strings.Contains(apiRow, "dh-from") {
 		t.Errorf("registrar row carries a mark:\n%s", apiRow)
+	}
+}
+
+func TestOverviewRowsCarryTheKeyOfTheirNotice(t *testing.T) {
+	t.Parallel()
+	// Act
+	page := string(Pages(sampleDataset(), fixedNow)[PageOverview])
+
+	// Assert: notices.js findet die Zeile über den Anfang der Kennung
+	for _, want := range []string{
+		`<section class="dh-attention" data-dh-notices>`,
+		`<h2 class="dh-label" id="notices">// needs a look</h2>`,
+		`<li class="dh-row dh-row-problem" data-dh-notice="sync:inwx&#45;ote:">`,
+		`<li class="dh-row dh-row-problem" data-dh-notice="expiry:gone&#46;example:">`,
+		`<li class="dh-row dh-row-soon" data-dh-notice="expiry:soon&#46;example:">`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("overview lacks %q:\n%s", want, page)
+		}
+	}
+}
+
+func TestOverviewSumsUpTheSyncsInOneLine(t *testing.T) {
+	t.Parallel()
+	// Act
+	page := string(Pages(sampleDataset(), fixedNow)[PageOverview])
+
+	// Assert: der fehlgeschlagene Sync steht mit Grund in der Liste, die Zeile zählt nur
+	want := `<p class="dh-syncline">2 registrar accounts · <strong class="dh-alarm">1 failed to sync</strong> · oldest sync <span class="dh-mono">28 Nov 2026, 09:00 UTC</span> · <a href="?page=registrars">Sync per account</a></p>`
+	if !strings.Contains(page, want) {
+		t.Errorf("overview lacks the sync line %q:\n%s", want, page)
+	}
+	if !strings.Contains(page, "last success never") || strings.Contains(page, "// registrars") {
+		t.Errorf("sync state not moved into the list:\n%s", page)
+	}
+}
+
+func TestOverviewWithNothingToDoIsShort(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{{Name: "fine.example", Account: "a", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Locked: ptr(true), Source: model.SourceRegistrar}}
+	ds.Accounts = []model.AccountStatus{{ID: "a", Adapter: "inwx", LastSuccess: ptr(fixedNow), Domains: 1}}
+
+	// Act
+	page := string(Pages(ds, fixedNow)[PageOverview])
+
+	// Assert: die versteckte Liste für Hinweise, Ablaufbalken und Zeitleiste
+	if n := strings.Count(page, "<h2"); n != 3 {
+		t.Errorf("%d headings, want 3:\n%s", n, page)
+	}
+	if !strings.Contains(page, `<ul class="dh-rows" data-dh-attention>`+"\n</ul>") {
+		t.Errorf("list of what needs a look is not empty:\n%s", page)
 	}
 }
