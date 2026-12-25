@@ -160,6 +160,7 @@ func TestNotFoundPageLinksToTheOverviewAndTheDomainList(t *testing.T) {
 // Kein Skript blockiert das Rendern, und index.html lädt jede Datei unter
 // assets/js/; eine neue Datei ohne Eintrag fiele sonst erst im Browser auf.
 func TestIndexLoadsEveryScriptDeferred(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	index, err := fs.ReadFile(FS(), "index.html")
 	if err != nil {
