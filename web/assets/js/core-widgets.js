@@ -93,8 +93,7 @@
 
 	var DAY_MS = 86400000;
 
-	// Gruppen wie bucketFor in render/dashboard.go: Zustand (auch Filter der
-	// Liste und data-dh-when), Farbrolle, Zeichen und Klasse der Marke
+	// Gruppen wie bucketFor in render/dashboard.go
 	var DAYS_GROUPS = {
 		expired: { state: 'expired', role: 'problem', glyph: '✕', className: 'dh-days dh-days-expired dh-mark dh-mark-problem' },
 		imminent: { state: 'soon', role: 'soon', glyph: '▲', className: 'dh-days dh-days-imminent dh-mark dh-mark-soon' },
@@ -102,8 +101,7 @@
 		later: { state: 'later', role: '', glyph: '', className: 'dh-days dh-days-later' },
 	};
 
-	// Inhalt von data-dh-days-ui (Texte und Grenzen aus render/strings.go);
-	// null, wenn er nicht taugt
+	// Inhalt von data-dh-days-ui; null, wenn er nicht taugt
 	function parseDaysTexts(json) {
 		var data;
 		try {
@@ -117,8 +115,8 @@
 		return data;
 	}
 
-	// Tage von now (Millisekunden) bis zum Zeitpunkt until; angebrochene Tage
-	// zählen als ganzer Tag, wie model.DeadlineFor. null ohne gültigen Zeitpunkt
+	// Tage von now (ms) bis until, angebrochene ganz wie model.DeadlineFor;
+	// null ohne gültigen Zeitpunkt
 	function daysUntil(until, now) {
 		var at = Date.parse(until);
 		if (Number.isNaN(at)) {
@@ -142,10 +140,8 @@
 		return n === 1 ? translate(texts, 'one') : translate(texts, 'other', { n: n });
 	}
 
-	// Anzeige der verbleibenden Tage: { state, role, glyph, className, text }.
-	// Farbe und Zeichen bekommt nur, was Handlung braucht: abgelaufen und bald
-	// fällig. opts.plain (archivierte Domain) lässt beides weg; opts.left ist
-	// die Detailseite, die ruhige Werte als "45 days left" in Monospace zeigt
+	// Anzeige der Tage. Zeichen und Farbe nur für abgelaufen und bald fällig;
+	// opts.plain (archiviert) ohne beides, opts.left ist die Detailseite
 	function daysView(texts, days, opts) {
 		var group = daysGroup(texts, days);
 		var o = opts || {};
@@ -168,8 +164,7 @@
 		return view;
 	}
 
-	// data-dh-status einer Zeile mit dem Zustand der Frist davor ("soon
-	// unlocked"); "later" ist kein Filter
+	// data-dh-status einer Zeile mit dem Zustand der Frist davor
 	function daysStatus(status, state) {
 		var rest = String(status || '')
 			.split(' ')

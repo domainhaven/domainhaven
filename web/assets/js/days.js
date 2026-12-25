@@ -1,16 +1,8 @@
-// Tage bis zum Ablauf. Die erzeugten Seiten nennen nur den Zeitpunkt des
-// Ablaufs (data-dh-until), damit sie sich nicht mit dem Datum ändern und nicht
-// täglich neu geschrieben werden. Dieses Skript rechnet daraus beim Anzeigen:
-//   - die Marke in den Listen (.dh-days) und hinter dem Datum der Detailseite
-//     (data-dh-left),
-//   - data-dh-days und den Zustand in data-dh-status der Zeilendaten
-//     (data-dh-row), nach denen domain-list.js sortiert und filtert; deshalb
-//     steht dieses Skript in index.html davor,
-//   - die Kante der Zeile (data-dh-days-row) und auf der Detailseite den
-//     nächsten Schritt, der heute gilt (data-dh-state, data-dh-when).
-// Texte und Grenzen stehen in der Befehlszeile der Seite (data-dh-days-ui,
-// render/strings.go); gerechnet wird in core-widgets.js. Ohne dieses Skript
-// steht statt der Tage das Ablaufdatum da.
+// Tage bis zum Ablauf: Die erzeugten Seiten nennen nur den Zeitpunkt
+// (data-dh-until), damit sie sich nicht täglich ändern. Dieses Skript setzt
+// daraus Marke, Zeilenkante, die Werte für domain-list.js (deshalb steht es in
+// index.html davor) und den nächsten Schritt der Detailseite ein; gerechnet
+// wird in core-widgets.js. Mehr in docs/architecture.md, "Days left".
 (function () {
 	'use strict';
 
@@ -18,7 +10,6 @@
 	var daysCore = core.days;
 	var ROLE_CLASSES = ['dh-row-problem', 'dh-row-soon', 'dh-row-tip'];
 
-	// Marke mit Zeichen und Text, nur über textContent
 	function fill(node, view) {
 		node.className = view.className;
 		node.textContent = view.glyph ? ' ' + view.text : view.text;
@@ -29,7 +20,7 @@
 		}
 	}
 
-	// Zeigt von den vorbereiteten nächsten Schritten den zum Zustand
+	// Zeigt den vorbereiteten nächsten Schritt zum Zustand
 	function showState(box, state) {
 		box.classList.remove.apply(box.classList, ROLE_CLASSES);
 		Array.prototype.forEach.call(box.querySelectorAll('[data-dh-when]'), function (step) {
