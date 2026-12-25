@@ -290,7 +290,8 @@ func TestTablesMarkTheSourceAndPreferTheRDAPExpiry(t *testing.T) {
 	domains, deadlines := string(pages[PageDomains]), string(pages[PageDeadlines])
 
 	// Assert
-	if !strings.Contains(domains, "| manual, RDAP |") || !strings.Contains(domains, "| API |") || !strings.Contains(domains, "| manual |") {
+	// Die Quelle steht seit #103 nur noch im Filter (data-dh-source) und auf der Detailseite
+	if !strings.Contains(domains, `data-dh-source="manual&#45;rdap"`) || !strings.Contains(domains, `data-dh-source="api"`) || !strings.Contains(domains, `data-dh-source="manual"`) {
 		t.Errorf("domains page lacks source markers:\n%s", domains)
 	}
 	if !strings.Contains(domains, "▲</span> 20 days") {

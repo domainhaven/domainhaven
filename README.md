@@ -13,7 +13,8 @@ DomainHaven is a self-hosted, open-source tool. It reads your domains from
 each registrar's API, adds domains from registrars without an API by hand,
 and shows everything in one web interface with upcoming deadlines. The
 domain list shows each domain with its registrar and a days-left badge, as a
-dense table or a compact two-line list, with search, filters and sorting.
+dense table or a compact list, with search, filters and sorting; an
+Attention column shows only what needs a look.
 
 ## Why
 
@@ -975,9 +976,10 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   finding are collapsed under `// all good`. Last, `// recent changes`
   lists what changed in the last 30 days (see
   [Change history](#change-history)).
-- **Domains** (`?page=domains`): all domains with expiry date, days left,
-  lock status, auto-renew, registrar status, renewal cost and the source of
-  each row (`API`, `manual` or `manual, RDAP`). Its tabs lead to
+- **Domains** (`?page=domains`): all domains with registrar, expiry date,
+  days left, renewal cost and an **Attention** column that shows only what
+  needs a look: transfer lock off, auto-renew off, unusual status codes.
+  Lock, auto-renew and status are on each domain's page. Its tabs lead to
   **by expiry** (`?page=deadlines`) and **entered by hand**
   (`?page=manual`, with the RDAP data). On **all** and **by expiry** you can
   search, filter and sort the table; see
@@ -1015,17 +1017,21 @@ Above the tables on **Domains** and **by expiry**:
   account and the notes of domains entered by hand. Several words must all
   match. Press `/` anywhere on the page to jump to the search field. With
   more than 200 domains the list updates when you pause typing.
-- **Filters** narrow the table to one account, one top-level domain, one
-  source (`API`, `manual` or `manual, RDAP`) and domains with or without a
-  known renewal price. Under *Show only* you can tick *due soon* (within 30
-  days), *expired*, *unlocked* and *auto-renew off*; with several ticked, a
-  domain appears if it has at least one of them.
+- **Filters** opens a panel below the search field; it reads *Filters (2)*
+  while two filters are set. The filters narrow the table to one account,
+  one top-level domain, one source (`API`, `manual` or `manual, RDAP`) and
+  domains with or without a known renewal price. Under *Show only* you can
+  tick *due soon* (within 30 days), *expired*, *unlocked* and *auto-renew
+  off*; with several ticked, a domain appears if it has at least one of them.
 - **Sort** by clicking a column heading: domain, account, expiry, days left
   and renewal price. A second click reverses the order. Domains without a
   value come last either way; prices in different currencies are grouped by
   currency.
 
-A line under the filters says how many domains are shown, such as
+**View** switches between a table and a compact list. Your choice is kept
+in the browser; without one, phone screens get the compact list.
+
+A line next to the search field says how many domains are shown, such as
 "4 of 11 domains", and screen readers announce it. The search, filters and
 sort order are kept in the address, so you can bookmark or share a view:
 
@@ -1044,6 +1050,7 @@ sort order are kept in the address, so you can bookmark or share a view:
 | `status` | comma-separated: `soon`, `expired`, `unlocked`, `renew-off` |
 | `sort` | `name`, `account`, `expiry`, `days` or `price` |
 | `order` | `desc` for the reverse order; ascending is the default |
+| `view` | `compact`; the table is the default |
 
 Values that do not occur in the table are ignored. Everything runs in the
 browser; without JavaScript the pages show the full table.
