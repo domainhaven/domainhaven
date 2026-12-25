@@ -32,6 +32,7 @@ func trackedDomain() model.Domain {
 }
 
 func TestTrackChangesStartsWithABaselineAndRecordsNothing(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	before := trackedDomain()
 	after := trackedDomain()
@@ -51,6 +52,7 @@ func TestTrackChangesStartsWithABaselineAndRecordsNothing(t *testing.T) {
 }
 
 func TestTrackChangesRecordsEachChangedFieldWithOldAndNewValue(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	before := trackedDomain()
 	after := trackedDomain()
@@ -76,6 +78,7 @@ func TestTrackChangesRecordsEachChangedFieldWithOldAndNewValue(t *testing.T) {
 }
 
 func TestTrackChangesRecordsNothingWhenNothingChanged(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	d := trackedDomain()
 	fetched := changeT1
@@ -94,6 +97,7 @@ func TestTrackChangesRecordsNothingWhenNothingChanged(t *testing.T) {
 }
 
 func TestTrackChangesRecordsAddedAndRemovedRecords(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	gone := model.Domain{Name: "gone.example", Account: "inwx-main", Source: model.SourceRegistrar}
 	added := model.Domain{Name: "new.example", Source: model.SourceManual, Account: "Hetzner"}
@@ -112,6 +116,7 @@ func TestTrackChangesRecordsAddedAndRemovedRecords(t *testing.T) {
 }
 
 func TestTrackChangesRecordsAMoveBetweenAccountsAsOneChange(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	before := trackedDomain()
 	after := trackedDomain()
@@ -129,6 +134,7 @@ func TestTrackChangesRecordsAMoveBetweenAccountsAsOneChange(t *testing.T) {
 }
 
 func TestTrackChangesRecordsArchivingOncePerName(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	manual := model.Domain{Name: "example-org.test", Source: model.SourceManual, Account: "Hetzner"}
 	registrar := trackedDomain()
@@ -151,6 +157,7 @@ func TestTrackChangesRecordsArchivingOncePerName(t *testing.T) {
 }
 
 func TestTrackChangesShortensLongNotes(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	before := model.Domain{Name: "example-org.test", Source: model.SourceManual, Notes: "old"}
 	after := before
@@ -168,6 +175,7 @@ func TestTrackChangesShortensLongNotes(t *testing.T) {
 }
 
 func TestRepoUpdateRecordsChangesFromTheSecondUpdateOn(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	now := changeT0
@@ -198,6 +206,7 @@ func TestRepoUpdateRecordsChangesFromTheSecondUpdateOn(t *testing.T) {
 }
 
 func TestContactChangesNameServersAndRolesOnly(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	then, now := changeT0, changeT1
 	old := model.ContactRecord{CheckedAt: then, LastSuccess: &then, Nameservers: []string{"NS2.example-net.test", "ns1.example-net.test"},
@@ -224,6 +233,7 @@ func TestContactChangesNameServersAndRolesOnly(t *testing.T) {
 }
 
 func TestContactChangesIgnoreAFailedLookup(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	then, now := changeT0, changeT1
 	old := model.ContactRecord{CheckedAt: then, LastSuccess: &then, Nameservers: []string{"ns1.example-net.test"}}
@@ -239,6 +249,7 @@ func TestContactChangesIgnoreAFailedLookup(t *testing.T) {
 }
 
 func TestRunRecordsChangedNameServersFromTheContactsCache(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	answer := rdapAnswer("a.example")
 	answer.Nameservers = []string{"ns1.example-net.test"}

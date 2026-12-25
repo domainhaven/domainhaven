@@ -38,6 +38,7 @@ func detectRegistry(t *testing.T) *registrar.Registry {
 }
 
 func TestDetectBuildsCompleteAccountFromPlainAndFileVariables(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	environ := []string{
 		"DOMAINHAVEN_INWX_MAIN_USER=test-user",
@@ -68,6 +69,7 @@ func TestDetectBuildsCompleteAccountFromPlainAndFileVariables(t *testing.T) {
 }
 
 func TestDetectUsesAdapterAsIDWithoutAccountName(t *testing.T) {
+	t.Parallel()
 	// Act
 	d := detectRegistry(t).Detect(prefix, []string{"DOMAINHAVEN_IONOS_API_KEY=test-prefix.test-secret"})
 
@@ -78,6 +80,7 @@ func TestDetectUsesAdapterAsIDWithoutAccountName(t *testing.T) {
 }
 
 func TestDetectReportsMissingRequiredSecretsAndKeepsTheirReference(t *testing.T) {
+	t.Parallel()
 	// Act
 	d := detectRegistry(t).Detect(prefix, []string{"DOMAINHAVEN_INWX_SHOP_EU_USER=test-user"})
 
@@ -98,6 +101,7 @@ func TestDetectReportsMissingRequiredSecretsAndKeepsTheirReference(t *testing.T)
 }
 
 func TestDetectMatchesTheLongestSecretName(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	environ := []string{
 		"DOMAINHAVEN_OVHCLOUD_MAIN_APPLICATION_KEY=test-ak",
@@ -116,6 +120,7 @@ func TestDetectMatchesTheLongestSecretName(t *testing.T) {
 }
 
 func TestDetectIgnoresUnsetUnrelatedAndUnknownVariables(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	environ := []string{
 		"PATH=/usr/bin",
@@ -142,6 +147,7 @@ func TestDetectIgnoresUnsetUnrelatedAndUnknownVariables(t *testing.T) {
 }
 
 func TestDetectionHoldsNoValues(t *testing.T) {
+	t.Parallel()
 	// Act
 	d := detectRegistry(t).Detect(prefix, []string{"DOMAINHAVEN_INWX_MAIN_USER=test-user-value", "DOMAINHAVEN_INWX_MAIN_PASWORD=test-typo-value"})
 
@@ -152,6 +158,7 @@ func TestDetectionHoldsNoValues(t *testing.T) {
 }
 
 func TestMergePutsConfigFirstAndSkipsSetsItAlreadyCovers(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	d := detectRegistry(t).Detect(prefix, []string{
 		"DOMAINHAVEN_INWX_MAIN_USER=test-user",
@@ -189,6 +196,7 @@ func TestMergePutsConfigFirstAndSkipsSetsItAlreadyCovers(t *testing.T) {
 }
 
 func TestSetCredentialsNeedsRegisteredAdapterAndRequiredSecret(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	r := registrar.NewRegistry()
 	f := func(context.Context, model.RegistrarAccount, registrar.Deps) (registrar.Reader, error) {
@@ -209,6 +217,7 @@ func TestSetCredentialsNeedsRegisteredAdapterAndRequiredSecret(t *testing.T) {
 }
 
 func TestDetectCollectsSetVariablesWithoutAnAdapter(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	environ := []string{
 		"PATH=/usr/bin",
@@ -242,6 +251,7 @@ func TestDetectCollectsSetVariablesWithoutAnAdapter(t *testing.T) {
 }
 
 func TestMergeKeepsUnknownVariablesThatConfigDoesNotReference(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	d := detectRegistry(t).Detect(prefix, []string{"DOMAINHAVEN_MY_USER=test-user", "DOMAINHAVEN_MY_PASSWORD_FILE=/run/secrets/test", "DOMAINHAVEN_EVN=dev"})
 	configured := []model.RegistrarAccount{{ID: "work", Adapter: "inwx",
@@ -257,6 +267,7 @@ func TestMergeKeepsUnknownVariablesThatConfigDoesNotReference(t *testing.T) {
 }
 
 func TestCandidatesNameWhatDetectWouldHaveRecognised(t *testing.T) {
+	t.Parallel()
 	r := detectRegistry(t)
 	cases := map[string]struct {
 		name     string

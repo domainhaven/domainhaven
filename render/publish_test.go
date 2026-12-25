@@ -69,6 +69,7 @@ func readUpdated(t *testing.T, dir string) string {
 }
 
 func TestUnchangedPublishWritesNoFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := publishedDir(t, sampleDataset())
 
@@ -85,6 +86,7 @@ func TestUnchangedPublishWritesNoFile(t *testing.T) {
 }
 
 func TestChangedDomainWritesOnlyItsPagesAndTheTime(t *testing.T) {
+	t.Parallel()
 	// Arrange: late.example verliert die Transfersperre
 	dir := publishedDir(t, sampleDataset())
 	ds := sampleDataset()
@@ -104,6 +106,7 @@ func TestChangedDomainWritesOnlyItsPagesAndTheTime(t *testing.T) {
 }
 
 func TestPublishReplacesADamagedPage(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := publishedDir(t, sampleDataset())
 	page := filepath.Join(dir, "domains.md")
@@ -122,6 +125,7 @@ func TestPublishReplacesADamagedPage(t *testing.T) {
 }
 
 func TestPublishRestoresAMissingUpdateTime(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := publishedDir(t, sampleDataset())
 	if err := os.Remove(filepath.Join(dir, "updated.md")); err != nil {
@@ -138,6 +142,7 @@ func TestPublishRestoresAMissingUpdateTime(t *testing.T) {
 }
 
 func TestEveryPageLeavesRoomForTheUpdateTime(t *testing.T) {
+	t.Parallel()
 	for name, content := range Pages(manualDataset(), fixedNow) {
 		if strings.Count(string(content), "data-dh-updated") != 1 {
 			t.Errorf("%s: no single place for the update time", name)

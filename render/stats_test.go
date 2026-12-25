@@ -34,6 +34,7 @@ func statsDataset() model.Dataset {
 }
 
 func TestStatsCountsExpiriesPerMonthFromTheCurrentMonth(t *testing.T) {
+	t.Parallel()
 	// Act
 	s := computeStats(statsDataset(), fixedNow)
 
@@ -54,6 +55,7 @@ func TestStatsCountsExpiriesPerMonthFromTheCurrentMonth(t *testing.T) {
 }
 
 func TestStatsGroupsByAccountAndTopLevelDomainLargestFirst(t *testing.T) {
+	t.Parallel()
 	// Act
 	s := computeStats(statsDataset(), fixedNow)
 
@@ -69,6 +71,7 @@ func TestStatsGroupsByAccountAndTopLevelDomainLargestFirst(t *testing.T) {
 }
 
 func TestStatsSumsKnownCostsPerAccountAndCurrencyWithoutRounding(t *testing.T) {
+	t.Parallel()
 	// Act
 	s := computeStats(statsDataset(), fixedNow)
 
@@ -86,6 +89,7 @@ func TestStatsSumsKnownCostsPerAccountAndCurrencyWithoutRounding(t *testing.T) {
 }
 
 func TestRenewalMoneyRejectsWhatIsNotAPlainAmount(t *testing.T) {
+	t.Parallel()
 	for _, renewal := range []string{"", "1.23456", "-5", "1,50", "abc", ".5", "1e3"} {
 		// Act
 		_, ok := renewalMoney(model.Domain{Cost: &model.Cost{Renewal: renewal, Currency: "EUR"}})
@@ -98,6 +102,7 @@ func TestRenewalMoneyRejectsWhatIsNotAPlainAmount(t *testing.T) {
 }
 
 func TestStatsCountsLockAndAutoRenewWithUnknowns(t *testing.T) {
+	t.Parallel()
 	// Act
 	s := computeStats(statsDataset(), fixedNow)
 
@@ -111,6 +116,7 @@ func TestStatsCountsLockAndAutoRenewWithUnknowns(t *testing.T) {
 }
 
 func TestStatsTakesRegistrationFromRegistrarOrRDAPAndSortsOldestFirst(t *testing.T) {
+	t.Parallel()
 	// Act
 	s := computeStats(statsDataset(), fixedNow)
 
@@ -124,6 +130,7 @@ func TestStatsTakesRegistrationFromRegistrarOrRDAPAndSortsOldestFirst(t *testing
 }
 
 func TestAgeCountsOnlyFullYears(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	reg := *day(1995, 11, 29)
 
@@ -138,6 +145,7 @@ func TestAgeCountsOnlyFullYears(t *testing.T) {
 }
 
 func TestStatsPageColoursOnlyWhatNeedsALook(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(statsDataset(), fixedNow)[PageStats])
 
@@ -164,6 +172,7 @@ func TestStatsPageColoursOnlyWhatNeedsALook(t *testing.T) {
 }
 
 func TestStatsPageEscapesAccountNames(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.NewDataset()
 	ds.Domains = []model.Domain{{Name: "x.example", Account: `<script>alert(1)</script>`, Source: model.SourceManual}}
@@ -178,6 +187,7 @@ func TestStatsPageEscapesAccountNames(t *testing.T) {
 }
 
 func TestStatsPageWithoutDomainsPointsToAddDomain(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(model.NewDataset(), fixedNow)[PageStats])
 
@@ -188,6 +198,7 @@ func TestStatsPageWithoutDomainsPointsToAddDomain(t *testing.T) {
 }
 
 func TestMoneyFormatsAmountsTheEnGBWay(t *testing.T) {
+	t.Parallel()
 	cases := map[[2]string]string{
 		{"1234.50", "EUR"}:    "€1,234.50",
 		{"12.00", "GBP"}:      "£12.00",
@@ -207,6 +218,7 @@ func TestMoneyFormatsAmountsTheEnGBWay(t *testing.T) {
 }
 
 func TestStatsSumsRecordedRenewalsPerYear(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.Dataset{Prices: map[string][]model.PriceSnapshot{
 		"a.org": {

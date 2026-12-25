@@ -8,6 +8,7 @@ import (
 )
 
 func TestPunycodeMatchesKnownEncodings(t *testing.T) {
+	t.Parallel()
 	// Beispiele aus RFC 3492, Abschnitt 7.1, und bekannte deutsche IDNs
 	cases := map[string]string{
 		"bücher":            "bcher-kva",
@@ -36,6 +37,7 @@ func TestPunycodeMatchesKnownEncodings(t *testing.T) {
 }
 
 func TestPunyDecodeRejectsGarbage(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"!!", "zzzzzzzzzzzzzzzzzzzz", "ä-abc", "abc-9"} {
 		t.Run(input, func(t *testing.T) {
 			// Act
@@ -50,6 +52,7 @@ func TestPunyDecodeRejectsGarbage(t *testing.T) {
 }
 
 func TestToASCIINormalisesAcceptedNames(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ input, ascii, unicode string }{
 		{"Example-Com.TEST", "example-com.test", "example-com.test"},
 		{"  example-org.test.  ", "example-org.test", "example-org.test"},
@@ -76,6 +79,7 @@ func TestToASCIINormalisesAcceptedNames(t *testing.T) {
 }
 
 func TestToASCIIRejectsWhatItCannotHandleCorrectly(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"empty":                   "",
 		"single label":            "localhost",
@@ -117,6 +121,7 @@ func TestToASCIIRejectsWhatItCannotHandleCorrectly(t *testing.T) {
 }
 
 func TestToUnicodeKeepsForeignScriptsInPunycode(t *testing.T) {
+	t.Parallel()
 	// Act
 	latin := ToUnicode("xn--mnchen-3ya.de")
 	cyrillic := ToUnicode("xn--e1afmkfd.xn--p1ai")
@@ -146,6 +151,7 @@ func loadSuffixList(t *testing.T) *SuffixList {
 // Hier stehen echte Endungen wie co.uk und kawasaki.jp, weil die Regeln
 // der Public Suffix List geprüft werden.
 func TestRegistrableAcceptsOneLabelBelowAPublicSuffix(t *testing.T) {
+	t.Parallel()
 	l := loadSuffixList(t)
 	for _, input := range []string{"example-com.test", "beispiel.de", "example.co.uk", "example.uk", "city.kawasaki.jp", "foo.bar.kawasaki.jp", "münchen.de"} {
 		t.Run(input, func(t *testing.T) {
@@ -167,6 +173,7 @@ func TestRegistrableAcceptsOneLabelBelowAPublicSuffix(t *testing.T) {
 }
 
 func TestRegistrableRejectsSuffixesSubdomainsAndUnknownTLDs(t *testing.T) {
+	t.Parallel()
 	l := loadSuffixList(t)
 	cases := map[string]error{
 		"co.uk":                ErrPublicSuffix,
@@ -197,6 +204,7 @@ func TestRegistrableRejectsSuffixesSubdomainsAndUnknownTLDs(t *testing.T) {
 }
 
 func TestRegistrableNamesTheRegistrableDomainOfASubdomain(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	l := loadSuffixList(t)
 	name, _ := ToASCII("shop.münchen.de")
@@ -211,6 +219,7 @@ func TestRegistrableNamesTheRegistrableDomainOfASubdomain(t *testing.T) {
 }
 
 func TestSuffixListEncodesUnicodeRules(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	l := loadSuffixList(t)
 	encoded, err := punyEncode("香港")
@@ -228,6 +237,7 @@ func TestSuffixListEncodesUnicodeRules(t *testing.T) {
 }
 
 func TestParseSuffixListRequiresTheICANNSection(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := ParseSuffixList([]byte("com\nnet\n"))
 

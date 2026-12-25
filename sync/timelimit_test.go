@@ -141,6 +141,7 @@ func forEachLimitedAdapter(t *testing.T, test func(t *testing.T, fake *fakeRegis
 }
 
 func TestAccountOf1000DomainsSyncs(t *testing.T) {
+	t.Parallel()
 	forEachLimitedAdapter(t, func(t *testing.T, fake *fakeRegistrar, sync func() (model.AccountStatus, time.Duration)) {
 		// Arrange: langsamer als der Mindestabstand, und einmal gedrosselt
 		fake.size = 1000
@@ -158,6 +159,7 @@ func TestAccountOf1000DomainsSyncs(t *testing.T) {
 }
 
 func TestRequestsKeepTheirMinimumInterval(t *testing.T) {
+	t.Parallel()
 	forEachLimitedAdapter(t, func(t *testing.T, fake *fakeRegistrar, sync func() (model.AccountStatus, time.Duration)) {
 		// Arrange
 		fake.size = 1000
@@ -176,6 +178,7 @@ func TestRequestsKeepTheirMinimumInterval(t *testing.T) {
 }
 
 func TestSilentRegistrarEndsAfterOneRequestTimeout(t *testing.T) {
+	t.Parallel()
 	forEachLimitedAdapter(t, func(t *testing.T, fake *fakeRegistrar, sync func() (model.AccountStatus, time.Duration)) {
 		// Arrange: die Listen und die ersten Details kommen noch an
 		fake.size = 1000
@@ -195,6 +198,7 @@ func TestSilentRegistrarEndsAfterOneRequestTimeout(t *testing.T) {
 }
 
 func TestSlowRegistrarEndsAtTheAccountTimeLimit(t *testing.T) {
+	t.Parallel()
 	forEachLimitedAdapter(t, func(t *testing.T, fake *fakeRegistrar, sync func() (model.AccountStatus, time.Duration)) {
 		// Arrange: jede Antwort bleibt knapp unter der Grenze einer Anfrage
 		fake.size = 1000
@@ -214,6 +218,7 @@ func TestSlowRegistrarEndsAtTheAccountTimeLimit(t *testing.T) {
 }
 
 func TestRetryAfterThatCannotBeHonouredFailsAtOnce(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		limited map[int]string
 		want    string
@@ -245,6 +250,7 @@ func TestRetryAfterThatCannotBeHonouredFailsAtOnce(t *testing.T) {
 }
 
 func TestFetchKeepsTheErrorOfAnAdapterThatIgnoresTheCause(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange
 		registry := registrar.NewRegistry()

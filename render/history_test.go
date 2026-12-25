@@ -42,6 +42,7 @@ func historyDataset() model.Dataset {
 }
 
 func TestDetailPageShowsTheHistoryWithOldAndNewValues(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := historyDataset()
 
@@ -81,6 +82,7 @@ func TestDetailPageShowsTheHistoryWithOldAndNewValues(t *testing.T) {
 }
 
 func TestDetailPageSaysWhenNothingChangedSinceTheStart(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := sampleDataset()
 	since := fixedNow
@@ -96,6 +98,7 @@ func TestDetailPageSaysWhenNothingChangedSinceTheStart(t *testing.T) {
 }
 
 func TestOverviewListsRecentChangesWithLinksOnlyToListedDomains(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := historyDataset()
 
@@ -122,6 +125,7 @@ func TestOverviewListsRecentChangesWithLinksOnlyToListedDomains(t *testing.T) {
 }
 
 func TestOverviewLeavesOutRecentChangesWhenThereAreNone(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := sampleDataset()
 
@@ -135,6 +139,7 @@ func TestOverviewLeavesOutRecentChangesWhenThereAreNone(t *testing.T) {
 }
 
 func TestOverviewLeavesOutChangesOfArchivedDomains(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := historyDataset()
 	for i := range ds.Domains {
@@ -153,6 +158,7 @@ func TestOverviewLeavesOutChangesOfArchivedDomains(t *testing.T) {
 }
 
 func TestHistoryTextCoversUnknownValuesAndRenewals(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	at := fixedNow
 	until := fixedNow.AddDate(1, 0, 0)

@@ -23,6 +23,7 @@ func stubFactory(context.Context, model.RegistrarAccount, Deps) (Reader, error) 
 }
 
 func TestRegistryCreatesReaderForRegisteredAdapter(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	r := NewRegistry()
 	if err := r.Register("stub", stubFactory); err != nil {
@@ -39,6 +40,7 @@ func TestRegistryCreatesReaderForRegisteredAdapter(t *testing.T) {
 }
 
 func TestRegistryRefusesDuplicateAndEmptyAdapters(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	r := NewRegistry()
 	_ = r.Register("stub", stubFactory)
@@ -54,6 +56,7 @@ func TestRegistryRefusesDuplicateAndEmptyAdapters(t *testing.T) {
 }
 
 func TestRegistryReportsUnknownAdapters(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	r := NewRegistry()
 	_ = r.Register("stub", stubFactory)
@@ -82,6 +85,7 @@ func (m mapSecrets) Lookup(_ context.Context, ref string) (secret.Value, error) 
 }
 
 func TestSecretsResolvesRequiredAndOptional(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	backend := mapSecrets{"DOMAINHAVEN_A_USER": "u", "DOMAINHAVEN_A_PASSWORD": "p"}
 	account := model.RegistrarAccount{ID: "a", Adapter: "x", Secrets: map[string]string{"user": "DOMAINHAVEN_A_USER", "password": "DOMAINHAVEN_A_PASSWORD"}}
@@ -96,6 +100,7 @@ func TestSecretsResolvesRequiredAndOptional(t *testing.T) {
 }
 
 func TestSecretsReportsAllProblems(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	account := model.RegistrarAccount{ID: "a", Adapter: "x", Secrets: map[string]string{"pasword": "DOMAINHAVEN_A_PW", "totp_secret": "DOMAINHAVEN_A_TOTP"}}
 
@@ -111,6 +116,7 @@ func TestSecretsReportsAllProblems(t *testing.T) {
 }
 
 func TestClientRefusesUnknownHostsAndPlainHTTP(t *testing.T) {
+	t.Parallel()
 	cases := []string{
 		"https://attacker.example/",
 		"http://api.example.test/",
@@ -133,6 +139,7 @@ func TestClientRefusesUnknownHostsAndPlainHTTP(t *testing.T) {
 }
 
 func TestClientAllowingHTTPReachesAllowedHostOverPlainHTTP(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -155,6 +162,7 @@ func TestClientAllowingHTTPReachesAllowedHostOverPlainHTTP(t *testing.T) {
 }
 
 func TestClientAllowingHTTPStillRefusesOtherHostsAndSchemes(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"http://attacker.example/", "ftp://api.example.test/", "http://api.example.test.attacker.example/"} {
 		t.Run(target, func(t *testing.T) {
 			// Arrange
@@ -172,6 +180,7 @@ func TestClientAllowingHTTPStillRefusesOtherHostsAndSchemes(t *testing.T) {
 }
 
 func TestClientRefusesRedirectToUnknownHost(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://attacker.example/steal", http.StatusFound)
@@ -190,6 +199,7 @@ func TestClientRefusesRedirectToUnknownHost(t *testing.T) {
 }
 
 func TestClientReachesAllowedHostWithRateLimit(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -216,6 +226,7 @@ func TestClientReachesAllowedHostWithRateLimit(t *testing.T) {
 }
 
 func TestLimiterStopsWaitingWhenContextEnds(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	l := newLimiter(time.Hour)
 	if err := l.wait(context.Background()); err != nil {
@@ -234,6 +245,7 @@ func TestLimiterStopsWaitingWhenContextEnds(t *testing.T) {
 }
 
 func TestDefaultRefFollowsTheAccountID(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ adapter, id, secret, want string }{
 		{"inwx", "inwx-main", "user", "DOMAINHAVEN_INWX_MAIN_USER"},
 		{"inwx", "inwx-ote-test", "totp_secret", "DOMAINHAVEN_INWX_OTE_TEST_TOTP_SECRET"},
@@ -253,6 +265,7 @@ func TestDefaultRefFollowsTheAccountID(t *testing.T) {
 }
 
 func TestManualAccountsNeedNoAdapter(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	r := NewRegistry()
 	accounts := []model.RegistrarAccount{{ID: "hetzner", Adapter: AdapterManual}}
@@ -270,6 +283,7 @@ func TestManualAccountsNeedNoAdapter(t *testing.T) {
 }
 
 func TestAccountSetReturnsCopies(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	set := NewAccountSet([]model.RegistrarAccount{{ID: "a"}})
 

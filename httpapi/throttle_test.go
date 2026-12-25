@@ -166,6 +166,7 @@ func waitDone(t *testing.T, done <-chan struct{}) {
 }
 
 func TestFailedSignInGetsItsAnswerAfterTheDelay(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _, clock, _ := guardFixture(t)
 
@@ -194,6 +195,7 @@ func TestFailedSignInGetsItsAnswerAfterTheDelay(t *testing.T) {
 }
 
 func TestSignInDelayIsRealThroughNewHandler(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{ds: model.NewDataset()}, nil)
 	start := time.Now()
@@ -210,6 +212,7 @@ func TestSignInDelayIsRealThroughNewHandler(t *testing.T) {
 }
 
 func TestOnlyWrongCredentialsWait(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		password string
 		want     int
@@ -244,6 +247,7 @@ func TestOnlyWrongCredentialsWait(t *testing.T) {
 }
 
 func TestFailedSignInsAboveTheCapGet429(t *testing.T) {
+	t.Parallel()
 	// Arrange: so viele Fehlversuche, wie es Plätze gibt
 	h, _, clock, _ := guardFixture(t)
 	waiting := make([]<-chan struct{}, 0, MaxWaitingSignIns)
@@ -314,6 +318,7 @@ func TestFailedSignInsAboveTheCapGet429(t *testing.T) {
 // richtigen Zugangsdaten 429, und geprüft wird keine der Anfragen. So sagt
 // 429 nichts über das Passwort.
 func TestEverySignInGets429WithoutACheckAtTheCap(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, guard, clock, logs, auth := countingGuardFixture(t)
 	for range MaxWaitingSignIns {
@@ -356,6 +361,7 @@ func TestEverySignInGets429WithoutACheckAtTheCap(t *testing.T) {
 // Wartezeit nur so viele geprüft, wie es Plätze gibt; alle anderen bekommen
 // sofort 429. Erst wenn die Wartezeit vorbei ist, sind wieder Plätze frei.
 func TestAFloodChecksAtMostOnePlaceFullPerDelay(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange: Platz für die ganze Flut, damit nur die Bremse antwortet.
 		// Mit MaxConcurrentRequests liefen unter Last mehr Anfragen zugleich,
@@ -411,6 +417,7 @@ func TestAFloodChecksAtMostOnePlaceFullPerDelay(t *testing.T) {
 // Die richtigen Zugangsdaten brauchen einen Platz nur für die Prüfung: sie
 // warten nicht und lassen den Platz gleich wieder frei.
 func TestRightCredentialsTakeAPlaceOnlyForTheCheck(t *testing.T) {
+	t.Parallel()
 	// Arrange: bis auf einen sind alle Plätze belegt
 	h, guard, clock, _, auth := countingGuardFixture(t)
 	for range MaxWaitingSignIns - 1 {
@@ -445,6 +452,7 @@ func TestRightCredentialsTakeAPlaceOnlyForTheCheck(t *testing.T) {
 // sonst wüsste er schon am Ausbleiben der schnellen Antwort, dass die
 // Zugangsdaten falsch waren, und hätte den Platz gleich wieder.
 func TestFailedSignInKeepsItsPlaceWhenTheClientLeaves(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange
 		h, guard, clock, _ := guardFixture(t)
@@ -478,6 +486,7 @@ func TestFailedSignInKeepsItsPlaceWhenTheClientLeaves(t *testing.T) {
 // Mit DOMAINHAVEN_AUTH=none gibt es nichts zu prüfen: auch Anfragen mit
 // Zugangsdaten kommen durch und halten keinen Platz.
 func TestNoAuthPassesWithAndWithoutCredentials(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	guard := newSignInGuard(slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -492,6 +501,7 @@ func TestNoAuthPassesWithAndWithoutCredentials(t *testing.T) {
 }
 
 func TestCalendarFeedWithAWrongTokenUsesTheSameDelay(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		password string
 		waits    bool
@@ -528,6 +538,7 @@ func TestCalendarFeedWithAWrongTokenUsesTheSameDelay(t *testing.T) {
 }
 
 func TestCalendarFeedWithAWrongTokenGets429AtTheCap(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _, clock, _ := guardFixture(t)
 	for range MaxWaitingSignIns {
@@ -554,6 +565,7 @@ func TestCalendarFeedWithAWrongTokenGets429AtTheCap(t *testing.T) {
 }
 
 func TestFailedSignInsAreLoggedAsOneLinePerMinute(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, guard, clock, logs := guardFixture(t)
 	clock.release()
@@ -601,6 +613,7 @@ func TestFailedSignInsAreLoggedAsOneLinePerMinute(t *testing.T) {
 }
 
 func TestRejectedCalendarTokensAreLoggedAsOneLinePerMinute(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, guard, _, logs := guardFixture(t)
 
@@ -625,6 +638,7 @@ func TestRejectedCalendarTokensAreLoggedAsOneLinePerMinute(t *testing.T) {
 }
 
 func TestRefusedSignInsAreLoggedAsOneLinePerMinute(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, guard, clock, logs := guardFixture(t)
 	for range MaxWaitingSignIns {
@@ -650,6 +664,7 @@ func TestRefusedSignInsAreLoggedAsOneLinePerMinute(t *testing.T) {
 }
 
 func TestEventLogStartsItsWindowWithTheFirstEvent(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	logs := &strings.Builder{}
 	e := newEventLog(slog.New(slog.NewTextHandler(logs, nil)), "something happened")
@@ -678,6 +693,7 @@ func TestEventLogStartsItsWindowWithTheFirstEvent(t *testing.T) {
 }
 
 func TestEventLogCloseStopsTheTimerAndWritesTheRest(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	logs := &strings.Builder{}
 	e := newEventLog(slog.New(slog.NewTextHandler(logs, nil)), "something happened")
@@ -706,6 +722,7 @@ func TestEventLogCloseStopsTheTimerAndWritesTheRest(t *testing.T) {
 }
 
 func TestServeClosesTheHandlerAtShutdown(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

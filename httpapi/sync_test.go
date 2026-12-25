@@ -54,6 +54,7 @@ func postSync(h http.Handler, withAuth bool, headers map[string]string) *httptes
 }
 
 func TestPostSyncStartsSync(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	trigger := &stubTrigger{}
 	h := syncHandler(t, trigger)
@@ -68,6 +69,7 @@ func TestPostSyncStartsSync(t *testing.T) {
 }
 
 func TestPostSyncWhileRunningIsAConflict(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := syncHandler(t, &stubTrigger{err: dhsync.ErrBusy})
 
@@ -81,6 +83,7 @@ func TestPostSyncWhileRunningIsAConflict(t *testing.T) {
 }
 
 func TestPostSyncHidesUnexpectedErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := syncHandler(t, &stubTrigger{err: errors.New("internal detail /data")})
 
@@ -94,6 +97,7 @@ func TestPostSyncHidesUnexpectedErrors(t *testing.T) {
 }
 
 func TestPostSyncNeedsAuthentication(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	trigger := &stubTrigger{}
 	h := syncHandler(t, trigger)
@@ -108,6 +112,7 @@ func TestPostSyncNeedsAuthentication(t *testing.T) {
 }
 
 func TestPostSyncFromForeignSiteIsRefused(t *testing.T) {
+	t.Parallel()
 	cases := map[string]map[string]string{
 		"sec-fetch-site": {"Sec-Fetch-Site": "cross-site"},
 		"origin":         {"Origin": "https://attacker.example"},
@@ -130,6 +135,7 @@ func TestPostSyncFromForeignSiteIsRefused(t *testing.T) {
 }
 
 func TestSyncRouteIsAbsentWithoutScheduler(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := syncHandler(t, nil)
 
@@ -154,6 +160,7 @@ func newTestRequest(method, target string) *http.Request {
 }
 
 func TestPostRoutesWithoutStateRequireAnEmptyJSONBody(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, err := NewHandler(Options{AllowedHosts: testHosts,
 		Store: stubStore{ds: model.NewDataset()}, Auth: NoAuth{}, UI: testUI(), Sync: &stubTrigger{},

@@ -203,6 +203,7 @@ func boolValue(b *bool) string {
 }
 
 func TestSignMatchesIndependentlyComputedValues(t *testing.T) {
+	t.Parallel()
 	// Die erwarteten Werte stammen aus sha1sum über die Zeichenkette der
 	// Doku, nicht aus diesem Paket.
 	cases := []struct {
@@ -225,6 +226,7 @@ func TestSignMatchesIndependentlyComputedValues(t *testing.T) {
 }
 
 func TestListDomainsMapsRecordedResponse(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{})
 
@@ -270,6 +272,7 @@ func TestListDomainsMapsRecordedResponse(t *testing.T) {
 }
 
 func TestRequestsAreSignedWithTheServerTime(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{})
 
@@ -299,6 +302,7 @@ func TestRequestsAreSignedWithTheServerTime(t *testing.T) {
 }
 
 func TestOnlyReadEndpointsAreCalled(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{})
 
@@ -323,6 +327,7 @@ func TestOnlyReadEndpointsAreCalled(t *testing.T) {
 }
 
 func TestAllowlistRefusesOtherEndpoints(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c := newClient("https://api.eu.ovhcloud.com/1.0", credentials{}, &http.Client{
 		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
@@ -360,6 +365,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestKeysAndContactDataNeverLeave(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{})
 
@@ -382,6 +388,7 @@ func TestKeysAndContactDataNeverLeave(t *testing.T) {
 }
 
 func TestRateLimitRespectsRetryAfterAndRetries(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{limited: []string{"7", ""}}, Options{})
 
@@ -402,6 +409,7 @@ func TestRateLimitRespectsRetryAfterAndRetries(t *testing.T) {
 }
 
 func TestRateLimitGivesUpAfterTooLongOrTooManyWaits(t *testing.T) {
+	t.Parallel()
 	cases := map[string][]string{
 		"retry-after too long": {"7200"},
 		"too many retries":     {"1", "1", "1", "1"},
@@ -427,6 +435,7 @@ func TestRateLimitGivesUpAfterTooLongOrTooManyWaits(t *testing.T) {
 }
 
 func TestWrongKeysExplainWithoutLeakingThem(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		opts Options
 		want []string
@@ -469,6 +478,7 @@ func TestWrongKeysExplainWithoutLeakingThem(t *testing.T) {
 }
 
 func TestDetailFailureFailsTheSync(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{detailStatus: http.StatusInternalServerError}, Options{})
 
@@ -482,6 +492,7 @@ func TestDetailFailureFailsTheSync(t *testing.T) {
 }
 
 func TestImplausibleServerTimeFailsBeforeSigning(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	var calls atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -537,6 +548,7 @@ func testAccount() model.RegistrarAccount {
 }
 
 func TestFactoryChoosesTheRegionAndOnlyItsHost(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"":   "https://api.eu.ovhcloud.com/1.0",
 		"eu": "https://api.eu.ovhcloud.com/1.0",
@@ -568,6 +580,7 @@ func TestFactoryChoosesTheRegionAndOnlyItsHost(t *testing.T) {
 }
 
 func TestFactoryRejectsBadAccounts(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		appSecret string
 		mutate    func(a *model.RegistrarAccount)

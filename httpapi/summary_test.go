@@ -76,6 +76,7 @@ func summaryRequest(h http.Handler, method, target, authorization string, basic 
 }
 
 func TestSummaryAccess(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		noAuth        bool
@@ -128,6 +129,7 @@ func TestSummaryAccess(t *testing.T) {
 }
 
 func TestSummaryAnswersJSON(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := summaryHandlerForTest(t, calendarBasicAuth(t), &fakeSummary{key: summaryTestKey})
 
@@ -153,6 +155,7 @@ func TestSummaryAnswersJSON(t *testing.T) {
 }
 
 func TestSummaryHidesErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := summaryHandlerForTest(t, NoAuth{}, &fakeSummary{summaryErr: errors.New("disk on fire")})
 
@@ -169,6 +172,7 @@ func TestSummaryHidesErrors(t *testing.T) {
 }
 
 func TestSummaryKeyCheckErrorFallsBackToRefusal(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := &fakeSummary{checkErr: errors.New("summary.json: invalid token")}
 	h, logs := summaryHandlerForTest(t, calendarBasicAuth(t), s)
@@ -186,6 +190,7 @@ func TestSummaryKeyCheckErrorFallsBackToRefusal(t *testing.T) {
 }
 
 func TestSummaryKeyNeedsSignIn(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := summaryHandlerForTest(t, calendarBasicAuth(t), &fakeSummary{key: summaryTestKey})
 
@@ -214,6 +219,7 @@ func TestSummaryKeyNeedsSignIn(t *testing.T) {
 }
 
 func TestSummaryKeyReportsErrorsWithoutDetails(t *testing.T) {
+	t.Parallel()
 	h, _ := summaryHandlerForTest(t, NoAuth{}, &fakeSummary{keyErr: errors.New("permission denied: /data/summary.json")})
 	for _, req := range []struct{ method, path string }{{http.MethodGet, SummaryPath + "/key"}, {http.MethodPost, SummaryPath + "/key/reset"}} {
 		rec := summaryRequest(h, req.method, req.path, "", false)
@@ -224,6 +230,7 @@ func TestSummaryKeyReportsErrorsWithoutDetails(t *testing.T) {
 }
 
 func TestSummaryKeyResetReplacesTheKey(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := &fakeSummary{key: summaryTestKey}
 	h, _ := summaryHandlerForTest(t, calendarBasicAuth(t), s)
@@ -244,6 +251,7 @@ func TestSummaryKeyResetReplacesTheKey(t *testing.T) {
 }
 
 func TestSummaryKeyResetRefusesForeignOrigins(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := &fakeSummary{key: summaryTestKey}
 	h, _ := summaryHandlerForTest(t, NoAuth{}, s)
@@ -262,6 +270,7 @@ func TestSummaryKeyResetRefusesForeignOrigins(t *testing.T) {
 }
 
 func TestSummaryChecksTheHost(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := summaryHandlerForTest(t, NoAuth{}, &fakeSummary{key: summaryTestKey})
 	req := httptest.NewRequest(http.MethodGet, "http://elsewhere.example"+SummaryPath, nil)
@@ -278,6 +287,7 @@ func TestSummaryChecksTheHost(t *testing.T) {
 }
 
 func TestWithoutSummaryThereAreNoRoutes(t *testing.T) {
+	t.Parallel()
 	h, _ := summaryHandlerForTest(t, NoAuth{}, nil)
 	for _, target := range []string{SummaryPath, SummaryPath + "/key"} {
 		if rec := summaryRequest(h, http.MethodGet, target, "", false); rec.Code != http.StatusNotFound {
@@ -287,6 +297,7 @@ func TestWithoutSummaryThereAreNoRoutes(t *testing.T) {
 }
 
 func TestSummaryKeyWithoutKeyIsEmptyUntilReset(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := &fakeSummary{}
 	h, _ := summaryHandlerForTest(t, calendarBasicAuth(t), s)

@@ -35,6 +35,7 @@ func sampleDataset() model.Dataset {
 }
 
 func TestPublishWritesOverviewDeadlinesAndAccountPages(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := filepath.Join(t.TempDir(), "pages")
 	r := Renderer{Dir: dir, Now: func() time.Time { return fixedNow }}
@@ -54,6 +55,7 @@ func TestPublishWritesOverviewDeadlinesAndAccountPages(t *testing.T) {
 }
 
 func TestDeadlinesAreSortedByExpiryWithUnknownLast(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(sampleDataset(), fixedNow)[PageDeadlines])
 
@@ -73,6 +75,7 @@ func TestDeadlinesAreSortedByExpiryWithUnknownLast(t *testing.T) {
 }
 
 func TestOverviewLinksAccountsAndFlagsFailures(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(sampleDataset(), fixedNow)[PageOverview])
 
@@ -91,6 +94,7 @@ func TestOverviewLinksAccountsAndFlagsFailures(t *testing.T) {
 }
 
 func TestOverviewOrdersFindingsAndCollapsesTheRest(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(sampleDataset(), fixedNow)[PageOverview])
 
@@ -113,6 +117,7 @@ func TestOverviewOrdersFindingsAndCollapsesTheRest(t *testing.T) {
 }
 
 func TestOverviewWithoutFindingsHasNoAlarm(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.NewDataset()
 	ds.Domains = []model.Domain{{Name: "fine.example", Account: "a", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Locked: ptr(true), Source: model.SourceRegistrar}}
@@ -128,6 +133,7 @@ func TestOverviewWithoutFindingsHasNoAlarm(t *testing.T) {
 }
 
 func TestAccountPageShowsErrorAndOwnDomainsOnly(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(sampleDataset(), fixedNow)
 
@@ -142,6 +148,7 @@ func TestAccountPageShowsErrorAndOwnDomainsOnly(t *testing.T) {
 }
 
 func TestRegistrarDataCannotInjectMarkdownOrHTML(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	evil := []string{
 		"<script>alert(1)</script>",
@@ -177,6 +184,7 @@ func TestRegistrarDataCannotInjectMarkdownOrHTML(t *testing.T) {
 }
 
 func TestTextKeepsLettersAndEncodesTheRest(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"Müller GmbH":  "Müller GmbH",
 		"a|b":          "a&#124;b",
@@ -197,6 +205,7 @@ func TestTextKeepsLettersAndEncodesTheRest(t *testing.T) {
 }
 
 func TestPublishRemovesPagesOfRemovedAccounts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	stale := filepath.Join(dir, "account-removed.md")
@@ -224,6 +233,7 @@ func TestPublishRemovesPagesOfRemovedAccounts(t *testing.T) {
 }
 
 func TestPagesAreDeterministic(t *testing.T) {
+	t.Parallel()
 	// Act
 	first := Pages(sampleDataset(), fixedNow)
 	second := Pages(sampleDataset(), fixedNow)
@@ -251,6 +261,7 @@ func manualDataset() model.Dataset {
 }
 
 func TestManualPageShowsInputRDAPDataAndSources(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(manualDataset(), fixedNow)[PageManual])
 
@@ -273,6 +284,7 @@ func TestManualPageShowsInputRDAPDataAndSources(t *testing.T) {
 }
 
 func TestTablesMarkTheSourceAndPreferTheRDAPExpiry(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(manualDataset(), fixedNow)
 	domains, deadlines := string(pages[PageDomains]), string(pages[PageDeadlines])
@@ -290,6 +302,7 @@ func TestTablesMarkTheSourceAndPreferTheRDAPExpiry(t *testing.T) {
 }
 
 func TestManualDataCannotInjectMarkdownOrHTML(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	input := "<img src=x onerror=alert(1)> [x](javascript:alert(1)) | **b**"
 	ds := model.NewDataset()
@@ -308,6 +321,7 @@ func TestManualDataCannotInjectMarkdownOrHTML(t *testing.T) {
 }
 
 func TestDisplayNameKeepsLookalikeScriptsInPunycode(t *testing.T) {
+	t.Parallel()
 	// Act
 	latin, cyrillic := DisplayName("xn--mnchen-3ya.de"), DisplayName("xn--80ak6aa92e.com")
 
@@ -318,6 +332,7 @@ func TestDisplayNameKeepsLookalikeScriptsInPunycode(t *testing.T) {
 }
 
 func TestPublishLogsRenderedPagesAtDebug(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	logs := &strings.Builder{}
 	r := Renderer{Dir: filepath.Join(t.TempDir(), "pages"), Now: func() time.Time { return fixedNow },
@@ -337,6 +352,7 @@ func TestPublishLogsRenderedPagesAtDebug(t *testing.T) {
 }
 
 func TestRegistrarsPageCarriesTheAccountFormTexts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.NewDataset()
 
@@ -368,6 +384,7 @@ func TestRegistrarsPageCarriesTheAccountFormTexts(t *testing.T) {
 }
 
 func TestRegistrarsPageShowsWhereAccountsComeFrom(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.NewDataset()
 	ds.Accounts = []model.AccountStatus{
@@ -395,6 +412,7 @@ func TestRegistrarsPageShowsWhereAccountsComeFrom(t *testing.T) {
 }
 
 func TestDomainTableMarksValuesFilledFromRDAPOnly(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.NewDataset()
 	ds.Domains = []model.Domain{
