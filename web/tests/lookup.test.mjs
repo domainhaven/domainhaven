@@ -5,6 +5,30 @@ import core from '../assets/js/core-forms.js';
 
 const lookup = core.lookup;
 
+// Wie addScriptUI in render/strings.go
+const texts = {
+	factExisting: 'Already in DomainHaven',
+	fromManual: 'entered by hand',
+	fromApi: 'from the registrar API',
+	withAccount: ', account {account}',
+	factAccount: 'Account {label}',
+	managed: 'manages this domain; it is added by the sync',
+	notManaged: 'does not manage this domain',
+	syncFailed: 'not synced yet; the last sync failed: {error}',
+	notSynced: 'not synced yet; the next sync fetches its domains',
+	factAccounts: 'Registrar accounts',
+	noAccounts: 'none with an API configured',
+	factRdap: 'RDAP',
+	rdapOff: 'switched off',
+	rdapOk: 'ok, server {server}',
+	factRegistrar: 'Registrar (RDAP)',
+	factExpires: 'Expires (RDAP)',
+	notPublished: 'not published',
+	factRegistered: 'Registered (RDAP)',
+	factStatus: 'Status (RDAP)',
+	factNameservers: 'Name servers (RDAP)',
+};
+
 describe('formValue', () => {
 	test('trims text values and treats other values as empty', () => {
 		// Arrange
@@ -75,7 +99,7 @@ describe('lookupFacts', () => {
 		};
 
 		// Act
-		const facts = lookup.lookupFacts(data);
+		const facts = lookup.lookupFacts(texts, data);
 
 		// Assert
 		assert.deepEqual(facts, [
@@ -96,8 +120,8 @@ describe('lookupFacts', () => {
 
 	test('notes missing accounts and RDAP switched off', () => {
 		// Act
-		const withoutLists = lookup.lookupFacts({});
-		const emptyAccounts = lookup.lookupFacts({ accounts: [], rdap: null });
+		const withoutLists = lookup.lookupFacts(texts, {});
+		const emptyAccounts = lookup.lookupFacts(texts, { accounts: [], rdap: null });
 
 		// Assert
 		const expected = [['Registrar accounts', 'none with an API configured'], ['RDAP', 'switched off']];
@@ -109,7 +133,7 @@ describe('lookupFacts', () => {
 		const data = { accounts: [{ label: 'INWX', managed: false, synced_at: '2026-12-01T09:00:00Z' }], rdap: { error: 'no RDAP server for .example' } };
 
 		// Act
-		const facts = lookup.lookupFacts(data);
+		const facts = lookup.lookupFacts(texts, data);
 
 		// Assert
 		assert.deepEqual(facts, [
@@ -123,7 +147,7 @@ describe('lookupFacts', () => {
 		const data = { accounts: [{ label: 'INWX', managed: false, synced_at: '2026-12-01T09:00:00Z' }], rdap: { last_success: '2026-12-01', server: 'rdap.example' } };
 
 		// Act
-		const facts = lookup.lookupFacts(data);
+		const facts = lookup.lookupFacts(texts, data);
 
 		// Assert
 		assert.deepEqual(facts, [

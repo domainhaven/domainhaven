@@ -525,7 +525,8 @@ blocks of showdown-forms. The field names come from the labels, so the labels
 in `render/strings.go` and the names `core-forms.js` reads change together. The
 forms have no `action`; the script `web/assets/js/add-domain.js` (a plain
 file, no inline script, no build step) listens for their `mdp:form-submit`
-event, sends the JSON requests and shows the answer. Its texts come as JSON
+event, sends the JSON requests and shows the answer. Its texts, including the
+labels and values of the lookup result that `core-forms.js` builds, come as JSON
 in the `data-dh-add` attribute of the page. It inserts values only as text
 (`textContent`), never as HTML.
 
@@ -1418,11 +1419,12 @@ English); a translation is a second value of the same type.
 
 Pages of accounts that are no longer configured and of domains that left
 the portfolio are removed. Until the first
-sync, embedded placeholders are shown. The header, the footer and the *Add
+sync, embedded placeholders are shown. The header, its menu, the footer and the *Add
 domain* page do not depend on the data: `web.FS` puts them in from
 `render` (`static.go`), so their texts live in `render/strings.go` as well.
 An unknown address shows the embedded `404.md`, with links to the overview
-and the domain list. The menu in the header (`menu.json`) links to the
+and the domain list. The menu in the header (`menu.json`, from
+`render.MenuPage`) links to the
 overview, the domains, the stats and the registrars; *add domain* sits on the
 right of the header, and the domains page links to the deadlines and the
 manual domains.

@@ -6,11 +6,11 @@ import (
 	"fmt"
 )
 
-// Kopfzeile, Fußleiste und die Seite "Add domain" hängen nicht vom Bestand
+// Kopfzeile, Menü, Fußleiste und die Seite "Add domain" hängen nicht vom Bestand
 // ab. Sie werden beim Start in die eingebettete Oberfläche eingesetzt (web),
 // damit ihre Texte wie alle anderen in strings.go stehen.
 
-// HeaderPage ist header.md. Die Menüeinträge kommen aus menu.json; den
+// HeaderPage ist header.md. Die Menüeinträge kommen aus menu.json (MenuPage); den
 // Zähler der Hinweise füllt notices.js.
 func HeaderPage() []byte {
 	var b bytes.Buffer
@@ -51,4 +51,27 @@ func AddDomainPage() []byte {
 		a.FieldDomain, a.FieldAccount, a.FieldExpires, a.FieldRenewal, a.FieldCurrency, a.FieldNotes, a.Save)
 	fmt.Fprintf(&b, "<div data-dh-add=\"%s\" hidden></div>\n", Text(string(texts)))
 	return b.Bytes()
+}
+
+// menuItem ist ein Eintrag im Hauptmenü von markdown-pages.js.
+type menuItem struct {
+	Title string `json:"title"`
+	Href  string `json:"href,omitempty"`
+	Page  string `json:"page,omitempty"`
+}
+
+// MenuPage ist menu.json: das Hauptmenü der Kopfzeile ({{menu:main}}).
+func MenuPage() []byte {
+	menu := map[string][]menuItem{"main": {
+		{Title: msg.MenuOverview, Href: "."},
+		{Title: msg.MenuDomains, Page: PageDomains},
+		{Title: msg.MenuStats, Page: PageStats},
+		{Title: msg.MenuRegistrars, Page: PageRegistrars},
+	}}
+	content, err := json.MarshalIndent(menu, "", "  ")
+	if err != nil {
+		// Feste Strings; Marshal kann hier nicht scheitern
+		panic(err)
+	}
+	return append(content, '\n')
 }

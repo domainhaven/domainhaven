@@ -1,5 +1,5 @@
 // Package web enthält die Oberfläche (markdown-pages.js und Markdown-Seiten),
-// eingebettet in das Binary. header.md, footer.md und pages/add-domain.md
+// eingebettet in das Binary. header.md, menu.json, footer.md und pages/add-domain.md
 // kommen aus render, damit alle Texte dort stehen.
 package web
 
@@ -15,21 +15,23 @@ import (
 	"github.com/domainhaven/domainhaven/render"
 )
 
-//go:embed index.html 404.md menu.json pages assets lib
+//go:embed index.html 404.md pages assets lib
 var files embed.FS
 
 // FS liefert die Dateien der Oberfläche mit index.html an der Wurzel.
 func FS() fs.FS {
 	var ui fs.FS = files
 	ui = overlay{base: ui, name: headerFile, content: render.HeaderPage}
+	ui = overlay{base: ui, name: menuFile, content: render.MenuPage}
 	ui = overlay{base: ui, name: footerFile, content: render.FooterPage}
 	return overlay{base: ui, name: addDomainFile, content: render.AddDomainPage}
 }
 
-// Kopf- und Fußleiste, die markdown-pages.js auf jeder Seite zeigt, und die
+// Kopfzeile mit Menü und Fußleiste, die markdown-pages.js auf jeder Seite zeigt, und die
 // Seite "Add domain".
 const (
 	headerFile    = "header.md"
+	menuFile      = "menu.json"
 	footerFile    = "footer.md"
 	addDomainFile = "pages/" + render.PageAddDomain + ".md"
 )
