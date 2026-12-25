@@ -68,6 +68,16 @@ DomainHaven is one Go binary, `domainhaven`, with seven subcommands:
 | `summary-key-reset` | Replaces the key for dashboards; the old key stops working at once (see [Summary for dashboards](#summary-for-dashboards)). It does not print the new key. |
 | `version` | Prints version, commit and build date. |
 
+### Exit codes
+
+Every subcommand uses the same codes:
+
+| Code | Meaning |
+|------|---------|
+| `0` | Success, or help was requested (`-h`, `--help`; the usage goes to stdout). |
+| `1` | The command failed: invalid configuration, a registrar account that did not sync, a server that does not answer. The message goes to stderr. |
+| `2` | Wrong usage: no command, an unknown command or an unknown or invalid flag. The message and the usage go to stderr. |
+
 `serve` contains:
 
 - **Scheduler.** Starts a sync when `serve` starts, then at a fixed interval
@@ -93,7 +103,8 @@ One sync works through the accounts one after the other, first those from
 1. Load the current `domains.json`.
 2. For each account, create its reader through the adapter registry. This
    resolves the account's secrets afresh, so a rotated secret file takes
-   effect at the next sync. Each account has a time limit of 2 minutes.
+   effect at the next sync. Each account has a time limit that grows
+   with its work (see [Time limits](#time-limits)).
 3. Replace the account's registrar records with the fresh list. If the
    account fails (missing secret, wrong password, timeout, API error), its
    error is recorded in the account status, and its records from the last
@@ -133,6 +144,27 @@ into their API errors (for example a rejected TOTP code at INWX), and
 secret, network). `domainhaven sync` runs
 the same sync once, prints one line per account and exits with code 1 if an
 account failed.
+
+#### Time limits
+
+Three limits keep one registrar from holding up the others:
+
+| Limit | Value | Ends |
+|-------|-------|------|
+| One request | 30 seconds | an account whose registrar stops answering: the first unanswered request fails the account |
+| One account | 6 minutes, plus 3 seconds for every domain that needs its own request (IONOS and OVHcloud) | an account whose registrar answers, but too slowly or with too many pauses |
+| One pause after `429` or `503` | 5 minutes | an account whose registrar asks for a longer `Retry-After` |
+
+Requests of one account are at least 500 ms apart, so 1000 domains at IONOS
+or OVHcloud take at least 8 minutes; their limit is 56 minutes. The 6 minutes
+cover the sign-in, the lists and one pause of the longest allowed length. An
+adapter that sends one request per domain announces them with
+`registrar.ExpectRequests` as soon as it knows their number.
+
+Before a pause the client checks that it fits (`registrar.CheckWait`). If it
+is longer than 5 minutes, or than the time the account has left, the account
+fails at once and the error says so, for example `the next try is due in
+1h0m0s, a sync waits at most 5m0s`. The next sync tries again.
 
 ### INWX adapter
 
@@ -178,8 +210,9 @@ are never kept, stored or logged, and responses are never logged at all.
 left empty. IONOS has no prices and no registration date in the API.
 
 The API allows 1200 requests per hour per key. After `429` or `503` the
-client waits for `Retry-After` (at most 5 minutes) or backs off 10, 20 and
-40 seconds, then gives up until the next sync. There is only one endpoint,
+client waits for `Retry-After` or backs off 10, 20 and 40 seconds, then gives
+up until the next sync; a pause that does not fit fails the account at once
+(see [Time limits](#time-limits)). There is only one endpoint,
 `production`, for every market: the per-country developer portals differ
 only in where the key is created, not in the API host. Field mapping,
 sources and open points are in
@@ -472,11 +505,14 @@ stay on the page itself. The styles of the button and the dialog are in
 script sets positions through the CSSOM and the dialog uses no inline
 styles or scripts.
 
-The *Add domain* page (`web/pages/add-domain.md`) consists of two `:::form`
-blocks of showdown-forms. The forms have no `action`; the script
-`web/assets/js/add-domain.js` (a plain file, no inline script, no build step)
-listens for their `mdp:form-submit` event, sends the JSON requests and shows
-the answer. It inserts values only as text (`textContent`), never as HTML.
+The *Add domain* page (`render.AddDomainPage`) consists of two `:::form`
+blocks of showdown-forms. The field names come from the labels, so the labels
+in `render/strings.go` and the names `core.js` reads change together. The
+forms have no `action`; the script `web/assets/js/add-domain.js` (a plain
+file, no inline script, no build step) listens for their `mdp:form-submit`
+event, sends the JSON requests and shows the answer. Its texts come as JSON
+in the `data-dh-add` attribute of the page. It inserts values only as text
+(`textContent`), never as HTML.
 
 The *Registrars* page has a `// configured accounts` section to add, change
 and remove registrar accounts. The generated page contains only an empty
@@ -1281,11 +1317,14 @@ English); a translation is a second value of the same type.
 
 Pages of accounts that are no longer configured and of domains that left
 the portfolio are removed. Until the first
-sync, embedded placeholders are shown. The *Add domain* page is embedded and
-never generated. The menu in the header (`menu.json`) links to the overview,
-the domains, the stats and the registrars; *add domain* sits on the right of
-the header, and the domains page links to the deadlines and the manual
-domains.
+sync, embedded placeholders are shown. The header, the footer and the *Add
+domain* page do not depend on the data: `web.FS` puts them in from
+`render` (`static.go`), so their texts live in `render/strings.go` as well.
+An unknown address shows the embedded `404.md`, with links to the overview
+and the domain list. The menu in the header (`menu.json`) links to the
+overview, the domains, the stats and the registrars; *add domain* sits on the
+right of the header, and the domains page links to the deadlines and the
+manual domains.
 
 All writes are atomic: the store writes to a temporary file in the same
 directory and renames it over the target.
@@ -1905,7 +1944,7 @@ and therefore in the log at the `prod` default too.
 | Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
 | Busy | `WARN` | `request refused: too many requests at the same time`: `remote`, `limit`, `status`, `hint`; for a request above the limit of 32 at the same time, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
 | Limits | `WARN` | `request refused: look-up quota used up` (`remote`, `path`, `status`, `retry_after_s`, `hint`) and `request refused: manual sync too soon` (`remote`, `status`, `retry_after_s`, `hint`) for a `429` from the quota of look-ups and new manual domains or the interval between manual syncs, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
-| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a sign-in that got `429` because all places were taken. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
+| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a sign-in that got `429` because all places were taken. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`); what is still only counted at shutdown is written then |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Dashboard key | `WARN`, `ERROR` | `summary key rejected` (`remote`, `hint`) for a wrong bearer token on `/api/summary`, never the key, summarised per minute like failed sign-ins; `check summary key`, `summary key`, `renew summary key` and `build summary` at `ERROR` with `err`. A new key is an audit line `summary.key_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |

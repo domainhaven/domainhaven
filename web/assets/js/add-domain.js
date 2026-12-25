@@ -1,12 +1,26 @@
 // Seite "Add domain": Abfrage und Speichern über die JSON-API.
-// Die Formulare kommen aus :::form-Blöcken in pages/add-domain.md; showdown-forms
+// Die Formulare kommen aus :::form-Blöcken der Seite (render/static.go); showdown-forms
 // meldet das Absenden als Ereignis "mdp:form-submit". Antworten werden nur über
-// textContent eingefügt, nie als HTML. Texte und Anfragedaten baut core.js.
+// textContent eingefügt, nie als HTML. Die Texte stehen als JSON im Attribut
+// data-dh-add der Seite (render/strings.go); Anfragedaten und Ergebniszeilen
+// baut core.js.
 (function () {
 	'use strict';
 
 	var core = window.DomainHavenCore;
 	var lookupCore = core.lookup;
+
+	// Ohne lesbare Texte zeigt translate den Schlüssel
+	function t(key, vars) {
+		var root = document.querySelector('main [data-dh-add]');
+		var texts = {};
+		try {
+			texts = JSON.parse(root.getAttribute('data-dh-add')) || {};
+		} catch (e) {
+			// bleibt leer
+		}
+		return core.translate(texts, key, vars);
+	}
 
 	function post(path, body) {
 		return fetch(core.apiUrl(path, location), {
@@ -76,7 +90,7 @@
 	function lookup(form, data) {
 		var box = resultBox(form);
 		box.classList.remove('dh-result-error');
-		box.appendChild(el('p', 'Looking up …'));
+		box.appendChild(el('p', t('lookingUp')));
 		return post('api/domains/lookup', { domain: lookupCore.formValue(data, 'domain') }).then(function (res) {
 			box.textContent = '';
 			if (!res.ok) {
@@ -96,15 +110,15 @@
 	function save(form, data) {
 		var box = resultBox(form);
 		box.classList.remove('dh-result-error');
-		box.appendChild(el('p', 'Saving …'));
+		box.appendChild(el('p', t('saving')));
 		return post('api/domains', lookupCore.saveBody(data)).then(function (res) {
 			box.textContent = '';
 			if (!res.ok) {
 				showError(box, res);
 				return;
 			}
-			box.appendChild(el('p', 'Saved ' + res.data.name + '. The pages are updated.'));
-			var link = el('a', 'Show the manual domains');
+			box.appendChild(el('p', t('saved', { name: res.data.name })));
+			var link = el('a', t('showManual'));
 			link.href = '?page=manual';
 			box.appendChild(link);
 			form.reset();
@@ -125,7 +139,7 @@
 		action.catch(function () {
 			var box = resultBox(form);
 			box.classList.add('dh-result-error');
-			box.appendChild(el('p', 'The server could not be reached.'));
+			box.appendChild(el('p', t('unreachable')));
 		}).then(function () {
 			if (button) {
 				button.disabled = false;

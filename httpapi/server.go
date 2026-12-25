@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -144,7 +145,27 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 	mux.Handle("/", limit.handler(hosts.handler(requireAuth(o.Auth, guard, http.NewCrossOriginProtection().Handler(protected)))))
 	// Die Adresse des Clients steht vor dem Log fest, damit jede Zeile zu
 	// einer Anfrage dieselbe nennt
-	return clientAddress(o.TrustedProxies, accessLog(o.Logger, securityHeaders(o.HSTS, errorDetails(o.DetailedErrors, mux)))), nil
+	return &appHandler{
+		Handler: clientAddress(o.TrustedProxies, accessLog(o.Logger, securityHeaders(o.HSTS, errorDetails(o.DetailedErrors, mux)))),
+		events: []*eventLog{guard.failed, guard.refused, guard.tokens, guard.keys,
+			limit.busy, costs.lookupLog, costs.syncLog},
+	}, nil
+}
+
+// appHandler ist der Handler von NewHandler. Er ist ein io.Closer: Close hält
+// die Timer seiner zusammengefassten Log-Zeilen an; Serve ruft es nach dem
+// Herunterfahren auf.
+type appHandler struct {
+	http.Handler
+	events []*eventLog
+}
+
+// Close implementiert io.Closer und liefert nie einen Fehler.
+func (h *appHandler) Close() error {
+	for _, e := range h.events {
+		e.close()
+	}
+	return nil
 }
 
 // MaxConcurrentRequests ist die Zahl der Anfragen, die der Server
@@ -356,7 +377,12 @@ func NewServer(h http.Handler, log *slog.Logger) *http.Server {
 }
 
 // Serve bedient ln, bis ctx endet, und fährt den Server dann geordnet herunter.
+// Ist srv.Handler ein io.Closer, wie der von NewHandler, wird er danach
+// geschlossen.
 func Serve(ctx context.Context, srv *http.Server, ln net.Listener) error {
+	if c, ok := srv.Handler.(io.Closer); ok {
+		defer func() { _ = c.Close() }()
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 
@@ -366,7 +392,7 @@ func Serve(ctx context.Context, srv *http.Server, ln net.Listener) error {
 	case <-ctx.Done():
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)

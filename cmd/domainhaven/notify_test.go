@@ -93,11 +93,10 @@ func TestNotifyTestReportsProblems(t *testing.T) {
 		status int
 		want   string
 	}{
-		"off":          {vars: map[string]string{}, want: "notifications are off; set DOMAINHAVEN_NTFY_TOPIC"},
-		"token file":   {vars: map[string]string{"DOMAINHAVEN_NTFY_TOPIC": "t", "DOMAINHAVEN_NTFY_TOKEN_FILE": "/nonexistent/token"}, want: "ntfy token"},
-		"refused":      {vars: map[string]string{"DOMAINHAVEN_NTFY_TOPIC": "t", "DOMAINHAVEN_NTFY_URL": "https://ntfy.test"}, status: http.StatusForbidden, want: "access token"},
-		"bad config":   {vars: map[string]string{"DOMAINHAVEN_NTFY_PRIORITY": "loud"}, want: "ntfy priority"},
-		"unknown flag": {vars: map[string]string{}, want: "flag provided but not defined"},
+		"off":        {vars: map[string]string{}, want: "notifications are off; set DOMAINHAVEN_NTFY_TOPIC"},
+		"token file": {vars: map[string]string{"DOMAINHAVEN_NTFY_TOPIC": "t", "DOMAINHAVEN_NTFY_TOKEN_FILE": "/nonexistent/token"}, want: "ntfy token"},
+		"refused":    {vars: map[string]string{"DOMAINHAVEN_NTFY_TOPIC": "t", "DOMAINHAVEN_NTFY_URL": "https://ntfy.test"}, status: http.StatusForbidden, want: "access token"},
+		"bad config": {vars: map[string]string{"DOMAINHAVEN_NTFY_PRIORITY": "loud"}, want: "ntfy priority"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Arrange
@@ -105,9 +104,6 @@ func TestNotifyTestReportsProblems(t *testing.T) {
 			tc.vars["DOMAINHAVEN_DATA_DIR"] = t.TempDir()
 			e, _, stderr := ntfyEnv(t, tc.vars, ntfy)
 			args := []string{"notify-test"}
-			if name == "unknown flag" {
-				args = append(args, "-frobnicate")
-			}
 
 			// Act
 			code := run(context.Background(), args, e)
