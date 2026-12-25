@@ -10,6 +10,7 @@ import (
 )
 
 func TestNoticeStateMissingFileIsEmpty(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewNoticesJSON(t.TempDir())
 
@@ -23,6 +24,7 @@ func TestNoticeStateMissingFileIsEmpty(t *testing.T) {
 }
 
 func TestNoticeStateRoundTrip(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewNoticesJSON(t.TempDir())
 	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
@@ -43,6 +45,7 @@ func TestNoticeStateRoundTrip(t *testing.T) {
 }
 
 func TestNoticeStateRejectsBrokenFiles(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"invalid JSON":   "{",
 		"unknown schema": `{"schema_version": 9, "dismissed": {}}`,
@@ -67,6 +70,7 @@ func TestNoticeStateRejectsBrokenFiles(t *testing.T) {
 }
 
 func TestNoticeStateWithoutDismissedIsEmpty(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, NoticesFile), []byte(`{"schema_version": 1}`), 0o600); err != nil {
@@ -83,6 +87,7 @@ func TestNoticeStateWithoutDismissedIsEmpty(t *testing.T) {
 }
 
 func TestNoticeStateReportsUnreadableFile(t *testing.T) {
+	t.Parallel()
 	// Arrange: ein Verzeichnis an Stelle der Datei
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, NoticesFile), 0o700); err != nil {

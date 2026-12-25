@@ -23,6 +23,7 @@ func noAuthHandler(t *testing.T, d Domains) http.Handler {
 }
 
 func TestNoAuthServesWithoutCredentials(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/", "/api/domains", "/healthz"} {
 		t.Run(path, func(t *testing.T) {
 			// Arrange
@@ -45,6 +46,7 @@ func TestNoAuthServesWithoutCredentials(t *testing.T) {
 }
 
 func TestNoAuthKeepsThePostProtections(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		req  request
 		want int

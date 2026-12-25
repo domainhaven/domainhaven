@@ -75,6 +75,7 @@ func loadDomain(t *testing.T, st store.Store, name string) model.Domain {
 }
 
 func TestFillKeepsRegistrarValuesAndFillsOnlyEmptyFields(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	exp := registrarExpiry
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"partial.example": rdapAnswer("partial.example")}}
@@ -103,6 +104,7 @@ func TestFillKeepsRegistrarValuesAndFillsOnlyEmptyFields(t *testing.T) {
 }
 
 func TestFillDoesNotAskForCompleteRegistrarData(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	exp, created := registrarExpiry, rdapRegistered.AddDate(1, 0, 0)
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"full.example": rdapAnswer("full.example")}}
@@ -124,6 +126,7 @@ func TestFillDoesNotAskForCompleteRegistrarData(t *testing.T) {
 }
 
 func TestFillAsksForTheRegistrationDateOnlyOnce(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	exp := registrarExpiry
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"ionos.example": rdapAnswer("ionos.example")}}
@@ -150,6 +153,7 @@ func TestFillAsksForTheRegistrationDateOnlyOnce(t *testing.T) {
 }
 
 func TestFillRefreshesAFilledExpiryOnlyAfterTheTTL(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"noexpiry.example": rdapAnswer("noexpiry.example")}}
 	s, st := newFillSyncer(t, []model.Domain{{Name: "noexpiry.example", Status: "ok"}}, lookup)
@@ -179,6 +183,7 @@ func TestFillRefreshesAFilledExpiryOnlyAfterTheTTL(t *testing.T) {
 }
 
 func TestFillSkipsTopLevelDomainsWithoutRDAPQuietly(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	var logs bytes.Buffer
 	lookup := &fakeRDAP{errs: map[string]error{"beispiel.de": rdap.ErrNoServer}}
@@ -201,6 +206,7 @@ func TestFillSkipsTopLevelDomainsWithoutRDAPQuietly(t *testing.T) {
 }
 
 func TestFillTriesAgainAtTheNextSyncAfterARateLimit(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	lookup := &fakeRDAP{errs: map[string]error{"busy.example": rdap.ErrRateLimited}, results: map[string]rdap.Result{"busy.example": rdapAnswer("busy.example")}}
 	s, st := newFillSyncer(t, []model.Domain{{Name: "busy.example", Status: "ok"}}, lookup)
@@ -226,6 +232,7 @@ func TestFillTriesAgainAtTheNextSyncAfterARateLimit(t *testing.T) {
 }
 
 func TestFillIsOffWithoutALookup(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, st := newFillSyncer(t, []model.Domain{{Name: "partial.example"}}, nil)
 	s.Fill = nil
@@ -243,6 +250,7 @@ func TestFillIsOffWithoutALookup(t *testing.T) {
 }
 
 func TestFilledFieldsDoNotCountAsChanges(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	var logs bytes.Buffer
 	exp := registrarExpiry

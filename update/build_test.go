@@ -8,6 +8,7 @@ import (
 const testCommit = "0123456789abcdef0123456789abcdef01234567"
 
 func TestBuild(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		build      Build
@@ -61,6 +62,7 @@ func TestBuild(t *testing.T) {
 }
 
 func TestBuiltOn(t *testing.T) {
+	t.Parallel()
 	if got := (Build{Date: "2026-12-04T10:00:00+01:00"}).BuiltOn(); !got.Equal(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)) {
 		t.Fatalf("BuiltOn = %v", got)
 	}
@@ -70,6 +72,7 @@ func TestBuiltOn(t *testing.T) {
 }
 
 func TestBuildsWithoutAVersionNumberGetOldAfter30Days(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
 	cases := map[string]struct {

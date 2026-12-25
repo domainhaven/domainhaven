@@ -13,6 +13,7 @@ import (
 var calendarAttr = regexp.MustCompile(`data-dh-calendar="([^"]*)"`)
 
 func TestDeadlinesOfferTheCalendarLinkBelowTheList(t *testing.T) {
+	t.Parallel()
 	for name, ds := range map[string]model.Dataset{"with domains": sampleDataset(), "empty": model.NewDataset()} {
 		t.Run(name, func(t *testing.T) {
 			// Act
@@ -50,6 +51,7 @@ func TestDeadlinesOfferTheCalendarLinkBelowTheList(t *testing.T) {
 }
 
 func TestCalendarTextsArePlain(t *testing.T) {
+	t.Parallel()
 	c := Calendar()
 	for _, s := range []string{c.Name, c.Description, c.Summary, c.Category} {
 		if s == "" || strings.ContainsAny(s, "<>&") {

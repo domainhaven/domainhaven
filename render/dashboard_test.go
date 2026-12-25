@@ -31,6 +31,7 @@ func dashboardOf(t *testing.T, ds model.Dataset) string {
 }
 
 func TestBucketForUsesTheNamedThresholds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		days  int
 		known bool
@@ -56,6 +57,7 @@ func TestBucketForUsesTheNamedThresholds(t *testing.T) {
 }
 
 func TestDashboardCountsEveryBucketAndMarksOnlyWhatNeedsAction(t *testing.T) {
+	t.Parallel()
 	// Arrange: sampleDataset hat je eine abgelaufene, bald fällige, späte und unbekannte Domain
 	ds := sampleDataset()
 
@@ -79,6 +81,7 @@ func TestDashboardCountsEveryBucketAndMarksOnlyWhatNeedsAction(t *testing.T) {
 }
 
 func TestDashboardWithoutFindingsStaysPlain(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := dashboardDataset(map[string]*time.Time{"a.example": inDays(60), "b.example": inDays(200)})
 
@@ -97,6 +100,7 @@ func TestDashboardWithoutFindingsStaysPlain(t *testing.T) {
 }
 
 func TestDashboardLeavesOutArchivedDomains(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := dashboardDataset(map[string]*time.Time{"kept.example": inDays(200), "old.example": inDays(5)})
 	for i := range ds.Domains {
@@ -115,6 +119,7 @@ func TestDashboardLeavesOutArchivedDomains(t *testing.T) {
 }
 
 func TestDashboardWithOnlyUnknownExpiriesHasNoBarAndNoUpcoming(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := dashboardDataset(map[string]*time.Time{"a.example": nil})
 
@@ -128,6 +133,7 @@ func TestDashboardWithOnlyUnknownExpiriesHasNoBarAndNoUpcoming(t *testing.T) {
 }
 
 func TestTimelineCountsMonthsMarksTodayAndPointsToLaterExpiries(t *testing.T) {
+	t.Parallel()
 	// Arrange: fixedNow ist der 28. November 2026, 9 Uhr
 	ds := dashboardDataset(map[string]*time.Time{
 		"dec.example":  ptr(time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)),
@@ -164,6 +170,7 @@ func TestTimelineCountsMonthsMarksTodayAndPointsToLaterExpiries(t *testing.T) {
 }
 
 func TestTimelineStacksExpiriesThatAreClose(t *testing.T) {
+	t.Parallel()
 	// Arrange: fünf Domains am selben Tag, mehr als es Spuren gibt
 	day := ptr(time.Date(2027, 3, 10, 0, 0, 0, 0, time.UTC))
 	ds := dashboardDataset(map[string]*time.Time{"a.example": day, "b.example": day, "c.example": day, "d.example": day, "e.example": day})
@@ -181,6 +188,7 @@ func TestTimelineStacksExpiriesThatAreClose(t *testing.T) {
 }
 
 func TestNextExpiriesListsTheEarliestFiveWithLinks(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := dashboardDataset(map[string]*time.Time{
 		"one.example": inDays(3), "two.example": inDays(40), "three.example": inDays(41),
@@ -219,6 +227,7 @@ func TestNextExpiriesListsTheEarliestFiveWithLinks(t *testing.T) {
 }
 
 func TestOverviewWithoutDomainsHasNoDashboard(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(model.NewDataset(), fixedNow)[PageOverview])
 

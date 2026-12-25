@@ -86,6 +86,7 @@ func newSyncer(t *testing.T, readers fakeReaders, accts []model.RegistrarAccount
 }
 
 func TestRunWritesDomainsOfAllAccountsSorted(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	readers := fakeReaders{domains: map[string][]model.Domain{
@@ -121,6 +122,7 @@ func TestRunWritesDomainsOfAllAccountsSorted(t *testing.T) {
 }
 
 func TestFailingAccountKeepsOthersAndItsPreviousDomains(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	readers := fakeReaders{domains: map[string][]model.Domain{
@@ -171,6 +173,7 @@ func TestFailingAccountKeepsOthersAndItsPreviousDomains(t *testing.T) {
 }
 
 func TestRunKeepsManualDomainsAndDropsRemovedAccounts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	prev := model.NewDataset()
@@ -201,6 +204,7 @@ func TestRunKeepsManualDomainsAndDropsRemovedAccounts(t *testing.T) {
 }
 
 func TestRunIsIdempotent(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	st := store.NewJSONFile(dir)
@@ -227,6 +231,7 @@ func TestRunIsIdempotent(t *testing.T) {
 }
 
 func TestAdapterCannotWriteIntoOtherAccounts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	forged := domain("x.example")
@@ -252,6 +257,7 @@ func (failingStore) Load(context.Context) (model.Dataset, error) { return model.
 func (failingStore) Save(context.Context, model.Dataset) error   { return errors.New("disk full") }
 
 func TestRunReportsStoreFailure(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _, pub := newSyncer(t, fakeReaders{}, accounts(), failingStore{})
 
@@ -265,6 +271,7 @@ func TestRunReportsStoreFailure(t *testing.T) {
 }
 
 func TestShortenKeepsValidUTF8(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	long := strings.Repeat("ä", maxErrorLength)
 
@@ -278,6 +285,7 @@ func TestShortenKeepsValidUTF8(t *testing.T) {
 }
 
 func TestRunLogsEachAccountWithDurationAndAHintOnFailure(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	readers := fakeReaders{
 		domains: map[string][]model.Domain{"ok": {domain("fine.example")}},
@@ -304,6 +312,7 @@ func TestRunLogsEachAccountWithDurationAndAHintOnFailure(t *testing.T) {
 }
 
 func TestFailureHint(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		err  error
 		want string
@@ -329,6 +338,7 @@ func TestFailureHint(t *testing.T) {
 }
 
 func TestRunLogsEachDomainChangeAtDebug(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	first, _, _ := newSyncer(t, fakeReaders{domains: map[string][]model.Domain{"a": {domain("kept.example"), domain("moved.example")}}}, accounts("a"), st)
@@ -361,6 +371,7 @@ func TestRunLogsEachDomainChangeAtDebug(t *testing.T) {
 }
 
 func TestRunLogsRemovedDomainsAndNothingAtInfo(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	first, _, _ := newSyncer(t, fakeReaders{domains: map[string][]model.Domain{"a": {domain("gone.example")}}}, accounts("a"), st)
@@ -387,6 +398,7 @@ func TestRunLogsRemovedDomainsAndNothingAtInfo(t *testing.T) {
 }
 
 func TestChangedFieldsIgnoresFetchTime(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	a, b := domain("x.example"), domain("x.example")
 	fetched := fixedNow
@@ -404,6 +416,7 @@ func TestChangedFieldsIgnoresFetchTime(t *testing.T) {
 }
 
 func TestRunSkipsAccountsWithoutAPIAndReadsTheCurrentAccounts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	readers := fakeReaders{domains: map[string][]model.Domain{"a": {domain("a.example")}, "b": {domain("b.example")}}}
@@ -431,6 +444,7 @@ type recordingObserver struct{ seen []model.Dataset }
 func (o *recordingObserver) Observe(_ context.Context, ds model.Dataset) { o.seen = append(o.seen, ds) }
 
 func TestRunHandsTheSavedDatasetToTheObserver(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	readers := fakeReaders{domains: map[string][]model.Domain{"a": {domain("alpha.example")}}, errs: map[string]error{"b": errors.New("down")}}
@@ -451,6 +465,7 @@ func TestRunHandsTheSavedDatasetToTheObserver(t *testing.T) {
 }
 
 func TestRunDoesNotObserveAFailedSave(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _, _ := newSyncer(t, fakeReaders{}, accounts(), failingStore{})
 	obs := &recordingObserver{}

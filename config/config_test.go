@@ -27,6 +27,7 @@ func files(contents map[string]string) func(string) ([]byte, error) {
 }
 
 func TestLoadUsesDefaultsWithoutConfigFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	getenv := env(nil)
 
@@ -44,6 +45,7 @@ func TestLoadUsesDefaultsWithoutConfigFile(t *testing.T) {
 }
 
 func TestLoadReadsConfigFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	content := `{
 	  "listen_addr": "127.0.0.1:9000",
@@ -69,6 +71,7 @@ func TestLoadReadsConfigFile(t *testing.T) {
 }
 
 func TestEnvironmentOverridesConfigFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	getenv := env(map[string]string{EnvListenAddr: ":9090", EnvLogLevel: "WARN"})
 	content := `{"listen_addr": ":7000", "log_level": "debug"}`
@@ -83,6 +86,7 @@ func TestEnvironmentOverridesConfigFile(t *testing.T) {
 }
 
 func TestLoadRejectsUnknownFields(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	content := `{"listen_adr": ":9000"}`
 
@@ -96,6 +100,7 @@ func TestLoadRejectsUnknownFields(t *testing.T) {
 }
 
 func TestLoadReportsAllValidationErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	content := `{
 	  "listen_addr": "nonsense",
@@ -124,6 +129,7 @@ func TestLoadReportsAllValidationErrors(t *testing.T) {
 }
 
 func TestLoadReportsUnreadableConfigFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	readFile := func(string) ([]byte, error) { return nil, fs.ErrPermission }
 
@@ -137,6 +143,7 @@ func TestLoadReportsUnreadableConfigFile(t *testing.T) {
 }
 
 func TestDataDirPrecedence(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, flag, envValue, want string
 	}{
@@ -161,6 +168,7 @@ func TestDataDirPrecedence(t *testing.T) {
 }
 
 func TestParseLevel(t *testing.T) {
+	t.Parallel()
 	cases := map[string]slog.Level{"": slog.LevelInfo, "DEBUG": slog.LevelDebug, "warning": slog.LevelWarn, "error": slog.LevelError}
 	for in, want := range cases {
 		// Act
@@ -174,6 +182,7 @@ func TestParseLevel(t *testing.T) {
 }
 
 func TestLogFormatIsTextByDefaultAndEnvironmentOverridesFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	file := files(map[string]string{"/data/config.json": `{"log_format": "text"}`})
 	getenv := env(map[string]string{EnvLogFormat: "JSON"})
@@ -192,6 +201,7 @@ func TestLogFormatIsTextByDefaultAndEnvironmentOverridesFile(t *testing.T) {
 }
 
 func TestUnknownLogFormatIsAnError(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	getenv := env(map[string]string{EnvLogFormat: "logfmt"})
 
@@ -205,6 +215,7 @@ func TestUnknownLogFormatIsAnError(t *testing.T) {
 }
 
 func TestRDAPIsOnByDefaultAndCanBeSwitchedOff(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	off := files(map[string]string{"/data/config.json": `{"rdap_enabled": false}`})
 
@@ -222,6 +233,7 @@ func TestRDAPIsOnByDefaultAndCanBeSwitchedOff(t *testing.T) {
 }
 
 func TestAuthIsBasicByDefault(t *testing.T) {
+	t.Parallel()
 	// Act
 	cfg, err := Load("/data", env(nil), files(nil))
 
@@ -232,6 +244,7 @@ func TestAuthIsBasicByDefault(t *testing.T) {
 }
 
 func TestAuthCanBeSwitchedOffOnlyThroughTheEnvironment(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"none", "NONE", " None "} {
 		t.Run(value, func(t *testing.T) {
 			// Act
@@ -246,6 +259,7 @@ func TestAuthCanBeSwitchedOffOnlyThroughTheEnvironment(t *testing.T) {
 }
 
 func TestAuthKeyInConfigFileIsRefused(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	content := files(map[string]string{"/data/config.json": `{"auth": "none"}`})
 
@@ -259,6 +273,7 @@ func TestAuthKeyInConfigFileIsRefused(t *testing.T) {
 }
 
 func TestUnknownAuthValueIsAnErrorAndKeepsBasicAuth(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"off", "false", "disabled", "no ne", "nonee"} {
 		t.Run(value, func(t *testing.T) {
 			// Act
@@ -276,6 +291,7 @@ func TestUnknownAuthValueIsAnErrorAndKeepsBasicAuth(t *testing.T) {
 }
 
 func TestUpdateAccountsKeepsOtherSettingsAndWritesAtomically(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
@@ -302,6 +318,7 @@ func TestUpdateAccountsKeepsOtherSettingsAndWritesAtomically(t *testing.T) {
 }
 
 func TestUpdateAccountsCreatesTheFileAndRefusesInvalidResults(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	add := func(a model.RegistrarAccount) func([]model.RegistrarAccount) ([]model.RegistrarAccount, error) {
@@ -324,6 +341,7 @@ func TestUpdateAccountsCreatesTheFileAndRefusesInvalidResults(t *testing.T) {
 }
 
 func TestUpdateAccountsLeavesAnInvalidFileAlone(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	path := filepath.Join(dir, FileName)
@@ -346,6 +364,7 @@ func TestUpdateAccountsLeavesAnInvalidFileAlone(t *testing.T) {
 }
 
 func TestPriceHistoryIsOnByDefaultAndCanBeSwitchedOff(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	on := files(map[string]string{})
 	off := files(map[string]string{"/data/config.json": `{"price_history": false}`})
@@ -364,6 +383,7 @@ func TestPriceHistoryIsOnByDefaultAndCanBeSwitchedOff(t *testing.T) {
 }
 
 func TestPricesWithVATIsOnByDefaultAndCanBeSwitchedOff(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	off := files(map[string]string{"/data/config.json": `{"prices_with_vat": false}`})
 

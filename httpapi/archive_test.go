@@ -56,6 +56,7 @@ func archiveHandler(t *testing.T, a Archiver) (http.Handler, *strings.Builder) {
 }
 
 func TestArchiveAndRestoreAnswerWithTheNewState(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	a := &stubArchiver{}
 	h, _ := archiveHandler(t, a)
@@ -81,6 +82,7 @@ func TestArchiveAndRestoreAnswerWithTheNewState(t *testing.T) {
 }
 
 func TestArchiveRefusesUnsafeRequests(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	a := &stubArchiver{}
 	h, _ := archiveHandler(t, a)
@@ -111,6 +113,7 @@ func TestArchiveRefusesUnsafeRequests(t *testing.T) {
 }
 
 func TestArchiveErrorsAreMappedAndInternalDetailsHidden(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		err  error
@@ -142,6 +145,7 @@ func TestArchiveErrorsAreMappedAndInternalDetailsHidden(t *testing.T) {
 }
 
 func TestArchiveRoutesAreAbsentWithoutService(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := archiveHandler(t, nil)
 

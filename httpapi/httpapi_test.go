@@ -88,6 +88,7 @@ func (f fixture) get(path string, withAuth bool) *httptest.ResponseRecorder {
 }
 
 func TestNewBasicAuthRefusesMissingCredentials(t *testing.T) {
+	t.Parallel()
 	cases := map[string]Credentials{
 		"no user":     {Password: secret.NewValue("pw")},
 		"no password": {User: "admin"},
@@ -107,6 +108,7 @@ func TestNewBasicAuthRefusesMissingCredentials(t *testing.T) {
 }
 
 func TestBasicAuth(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name           string
 		user, password string
@@ -145,6 +147,7 @@ func TestBasicAuth(t *testing.T) {
 }
 
 func TestFailedLoginIsLoggedWithoutCredentials(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{}, nil)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -161,6 +164,7 @@ func TestFailedLoginIsLoggedWithoutCredentials(t *testing.T) {
 }
 
 func TestAccessLogShowsRequestWithoutCredentialsQueryOrBody(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{}, nil)
 	req := httptest.NewRequest(http.MethodGet, "http://domainhaven.test/api/domains?token=query-secret", strings.NewReader("body-secret"))
@@ -187,6 +191,7 @@ func TestAccessLogShowsRequestWithoutCredentialsQueryOrBody(t *testing.T) {
 }
 
 func TestAccessLogRecordsTheStatusOfRefusedRequests(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{}, nil)
 
@@ -200,6 +205,7 @@ func TestAccessLogRecordsTheStatusOfRefusedRequests(t *testing.T) {
 }
 
 func TestHealthzIsLoggedOnlyAtDebug(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		level slog.Level
 		want  bool
@@ -231,6 +237,7 @@ func TestHealthzIsLoggedOnlyAtDebug(t *testing.T) {
 }
 
 func TestSecurityHeadersOnEveryResponse(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		path     string
@@ -267,6 +274,7 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 }
 
 func TestCSPForbidsFramingAndForeignScripts(t *testing.T) {
+	t.Parallel()
 	// Assert
 	for _, part := range []string{"frame-ancestors 'none'", "script-src 'self'", "object-src 'none'", "default-src 'self'"} {
 		if !strings.Contains(ContentSecurityPolicy, part) {
@@ -276,6 +284,7 @@ func TestCSPForbidsFramingAndForeignScripts(t *testing.T) {
 }
 
 func TestHealthzNeedsNoAuth(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{}, nil)
 
@@ -289,6 +298,7 @@ func TestHealthzNeedsNoAuth(t *testing.T) {
 }
 
 func TestListDomainsReturnsDataset(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.NewDataset()
 	ds.Domains = append(ds.Domains, model.Domain{Name: "example-org.test", Source: model.SourceManual})
@@ -311,6 +321,7 @@ func TestListDomainsReturnsDataset(t *testing.T) {
 }
 
 func TestListDomainsHidesStoreErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{err: errors.New("open /data/domains.json: permission denied")}, nil)
 
@@ -324,6 +335,7 @@ func TestListDomainsHidesStoreErrors(t *testing.T) {
 }
 
 func TestDetailedErrorsNameTheReasonOnlyWhenOn(t *testing.T) {
+	t.Parallel()
 	for _, detailed := range []bool{false, true} {
 		// Arrange
 		h, err := NewHandler(Options{AllowedHosts: testHosts,
@@ -353,6 +365,7 @@ func TestDetailedErrorsNameTheReasonOnlyWhenOn(t *testing.T) {
 }
 
 func TestStaticFilesServeIndexAndMarkdown(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"/":                     "text/html; charset=utf-8",
 		"/home.md":              "text/markdown; charset=utf-8",
@@ -376,6 +389,7 @@ func TestStaticFilesServeIndexAndMarkdown(t *testing.T) {
 }
 
 func TestDataPagesOverrideAndExtendEmbeddedPages(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	pages := fstest.MapFS{
 		"shared.md":   {Data: []byte("# Generated shared")},
@@ -406,6 +420,7 @@ func TestDataPagesOverrideAndExtendEmbeddedPages(t *testing.T) {
 }
 
 func TestPathTraversalIsRefused(t *testing.T) {
+	t.Parallel()
 	paths := []string{
 		"/../config.json",
 		"/pages/../../config.json",
@@ -453,6 +468,7 @@ func TestPathTraversalIsRefused(t *testing.T) {
 }
 
 func TestSymlinkOutOfDataDirIsRefused(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	outside := filepath.Join(t.TempDir(), "secret.md")
 	if err := os.WriteFile(outside, []byte("TOP-SECRET"), 0o600); err != nil {
@@ -483,6 +499,7 @@ func TestSymlinkOutOfDataDirIsRefused(t *testing.T) {
 }
 
 func TestSafePath(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"/":                  true,
 		"/home.md":           true,
@@ -508,6 +525,7 @@ func TestSafePath(t *testing.T) {
 }
 
 func TestServeShutsDownWhenContextEnds(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -539,6 +557,7 @@ func TestServeShutsDownWhenContextEnds(t *testing.T) {
 }
 
 func TestServerHasTimeouts(t *testing.T) {
+	t.Parallel()
 	// Act
 	srv := NewServer(http.NotFoundHandler(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -549,6 +568,7 @@ func TestServerHasTimeouts(t *testing.T) {
 }
 
 func TestDebugAccessLogShowsHeaderNamesButNoValues(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	logs := &strings.Builder{}
 	auth, err := NewBasicAuth(Credentials{User: testUser, Password: secret.NewValue(testPassword)})
@@ -587,6 +607,7 @@ func TestDebugAccessLogShowsHeaderNamesButNoValues(t *testing.T) {
 }
 
 func TestInfoAccessLogHasNoRequestDetails(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{}, nil)
 
@@ -600,6 +621,7 @@ func TestInfoAccessLogHasNoRequestDetails(t *testing.T) {
 }
 
 func TestAccessLogNeutralisesLineBreaksInThePath(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	logs := &strings.Builder{}
 	h, err := NewHandler(Options{AllowedHosts: testHosts,
@@ -622,6 +644,7 @@ func TestAccessLogNeutralisesLineBreaksInThePath(t *testing.T) {
 }
 
 func TestBasicAuthKeyDiffersPerInstance(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c := Credentials{User: testUser, Password: secret.NewValue(testPassword)}
 	a, errA := NewBasicAuth(c)
@@ -645,6 +668,7 @@ func TestBasicAuthKeyDiffersPerInstance(t *testing.T) {
 }
 
 func TestPagesAreNotStoredByTheBrowser(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{}, fstest.MapFS{"overview.md": {Data: []byte("# Generated overview")}})
 	cases := map[string]string{
@@ -666,6 +690,7 @@ func TestPagesAreNotStoredByTheBrowser(t *testing.T) {
 }
 
 func TestStrictTransportSecurityOnlyWithHTTPS(t *testing.T) {
+	t.Parallel()
 	for _, hsts := range []bool{false, true} {
 		// Arrange
 		h, err := NewHandler(Options{AllowedHosts: testHosts,

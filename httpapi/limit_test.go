@@ -80,15 +80,19 @@ func fill(t *testing.T, h http.Handler, st *blockingStore, password string) ([]*
 	t.Helper()
 	recs := make([]*httptest.ResponseRecorder, 0, MaxConcurrentRequests)
 	dones := make([]<-chan struct{}, 0, MaxConcurrentRequests)
+	// Nacheinander: angemeldete Anfragen brauchen zur Prüfung einen von
+	// MaxWaitingSignIns Plätzen. Kämen alle zugleich, bekämen unter Last
+	// einige 429 und erreichten den Store nie
 	for range MaxConcurrentRequests {
 		rec, done := serveAsync(h, signInRequest("/api/domains", password))
 		recs, dones = append(recs, rec), append(dones, done)
+		st.waitFor(t, 1)
 	}
-	st.waitFor(t, MaxConcurrentRequests)
 	return recs, dones
 }
 
 func TestRequestsAboveTheCapGet503AtOnce(t *testing.T) {
+	t.Parallel()
 	// Arrange: 32 Anfragen stehen im Handler
 	h, _, st, _ := limitFixture(t, NoAuth{})
 	recs, dones := fill(t, h, st, "")
@@ -158,13 +162,16 @@ func TestRequestsAboveTheCapGet503AtOnce(t *testing.T) {
 }
 
 func TestTheCapComesBeforeTheSignIn(t *testing.T) {
+	t.Parallel()
 	// Arrange: 32 angemeldete Anfragen stehen im Handler
-	auth, err := NewBasicAuth(Credentials{User: testUser, Password: secret.NewValue(testPassword)})
+	basic, err := NewBasicAuth(Credentials{User: testUser, Password: secret.NewValue(testPassword)})
 	if err != nil {
 		t.Fatal(err)
 	}
+	auth := &countingAuth{Authenticator: basic}
 	h, _, st, _ := limitFixture(t, auth)
 	fill(t, h, st, testPassword)
+	checked := auth.checks.Load()
 	cases := map[string]string{
 		"no credentials":    "",
 		"wrong password":    "wrong-password",
@@ -175,24 +182,25 @@ func TestTheCapComesBeforeTheSignIn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Act
 			rec := httptest.NewRecorder()
-			start := time.Now()
 			h.ServeHTTP(rec, signInRequest("/api/domains", password))
 
-			// Assert: 503 ohne Prüfung und ohne die Wartezeit eines Fehlversuchs
+			// Assert: 503 ohne Prüfung und damit ohne die Wartezeit eines
+			// Fehlversuchs
+			if got := auth.checks.Load(); got != checked {
+				t.Errorf("%d sign-ins were checked above the cap", got-checked)
+			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Fatalf("status = %d, want 503", rec.Code)
 			}
 			if rec.Header().Get("WWW-Authenticate") != "" {
 				t.Error("503 asks for credentials")
 			}
-			if took := time.Since(start); took >= SignInDelay {
-				t.Errorf("the answer took %s", took)
-			}
 		})
 	}
 }
 
 func TestWaitingFailedSignInsLeaveRoomUnderTheCap(t *testing.T) {
+	t.Parallel()
 	// Assert: Fehlversuche warten auf einem Platz der Obergrenze. Es dürfen
 	// nie so viele warten, dass für andere Anfragen kein Platz bleibt
 	if MaxWaitingSignIns > MaxConcurrentRequests/2 {
@@ -201,6 +209,7 @@ func TestWaitingFailedSignInsLeaveRoomUnderTheCap(t *testing.T) {
 }
 
 func TestRequestLimitFreesItsSlotWhenTheHandlerPanics(t *testing.T) {
+	t.Parallel()
 	// Arrange: ein Platz, und der erste Handler endet mit einer Panic
 	limit := newRequestLimit(1, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	calls := 0
@@ -231,6 +240,7 @@ func TestRequestLimitFreesItsSlotWhenTheHandlerPanics(t *testing.T) {
 }
 
 func TestRefusedRequestsAreLoggedAsOneLinePerMinute(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, limit, st, logs := limitFixture(t, NoAuth{})
 	fill(t, h, st, "")
@@ -274,6 +284,7 @@ func TestRefusedRequestsAreLoggedAsOneLinePerMinute(t *testing.T) {
 }
 
 func TestServerKeepsTheCapOverRealConnections(t *testing.T) {
+	t.Parallel()
 	// Arrange: ein echter Server und 200 Verbindungen zugleich
 	const clients = 200
 	h, _, st, _ := limitFixture(t, NoAuth{})

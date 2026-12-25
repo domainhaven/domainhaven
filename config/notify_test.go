@@ -12,6 +12,7 @@ import (
 )
 
 func TestNotificationsAreOffByDefault(t *testing.T) {
+	t.Parallel()
 	// Act
 	cfg, err := Load("/data", env(nil), files(nil))
 
@@ -25,6 +26,7 @@ func TestNotificationsAreOffByDefault(t *testing.T) {
 }
 
 func TestNotificationsFromConfigFileAndEnvironment(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	file := `{"accounts": [], "base_url": "https://file.example", "ntfy_url": "https://file.example/ntfy/",
 		"ntfy_topic": "file-topic", "ntfy_priority": "low", "ntfy_tags": "a, b", "notify_days": "7,30,7"}`
@@ -48,6 +50,7 @@ func TestNotificationsFromConfigFileAndEnvironment(t *testing.T) {
 }
 
 func TestNotificationSettingsAreValidated(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	vars := map[string]string{
 		EnvNtfyURL: "http://ntfy.example", EnvNtfyTopic: "has space secret-topic", EnvNtfyPriority: "loud",
@@ -72,6 +75,7 @@ func TestNotificationSettingsAreValidated(t *testing.T) {
 }
 
 func TestParseNtfyURL(t *testing.T) {
+	t.Parallel()
 	for in, ok := range map[string]bool{
 		"https://ntfy.sh":              true,
 		"https://ntfy.example/base/":   true,
@@ -95,6 +99,7 @@ func TestParseNtfyURL(t *testing.T) {
 }
 
 func TestParseBaseURL(t *testing.T) {
+	t.Parallel()
 	for in, ok := range map[string]bool{
 		"https://dh.example/":        true,
 		"http://192.168.1.2:8080/dh": true,
@@ -110,6 +115,7 @@ func TestParseBaseURL(t *testing.T) {
 }
 
 func TestParsePriority(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]int{"1": 1, "min": 1, "LOW": 2, "2": 2, "default": 3, "3": 3, "high": 4, "4": 4, "max": 5, "urgent": 5, "5": 5} {
 		if got, err := ParsePriority(in); err != nil || got != want {
 			t.Errorf("ParsePriority(%q) = %d, %v", in, got, err)
@@ -121,6 +127,7 @@ func TestParsePriority(t *testing.T) {
 }
 
 func TestParseTags(t *testing.T) {
+	t.Parallel()
 	// Act
 	tags, err := ParseTags(" a ,, b+c ")
 	_, tooMany := ParseTags(strings.Repeat("t,", 11))
@@ -132,6 +139,7 @@ func TestParseTags(t *testing.T) {
 }
 
 func TestParseDays(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string][]int{"30, 14,7,1": {30, 14, 7, 1}, "0": {0}, "1,1,90": {90, 1}, "none": {}, "Off": {}} {
 		got, err := ParseDays(in)
 		if err != nil || !slices.Equal(got, want) || got == nil {
@@ -146,6 +154,7 @@ func TestParseDays(t *testing.T) {
 }
 
 func TestParseNtfyURLAllowsPlainHTTPOnlyInDev(t *testing.T) {
+	t.Parallel()
 	for in, ok := range map[string]bool{
 		"https://ntfy.sh":            true,
 		"http://ntfy.local":          true,
@@ -169,6 +178,7 @@ func TestParseNtfyURLAllowsPlainHTTPOnlyInDev(t *testing.T) {
 }
 
 func TestParseNtfyURLNamesDevForPlainHTTPInProd(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := ParseNtfyURL("http://ntfy.local", ModeProd)
 
@@ -179,6 +189,7 @@ func TestParseNtfyURLNamesDevForPlainHTTPInProd(t *testing.T) {
 }
 
 func TestShortPublicTopic(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		n    Notify
 		want bool
@@ -208,6 +219,7 @@ func TestShortPublicTopic(t *testing.T) {
 }
 
 func TestKnownEnvListsSettingsAndTheirFileVariants(t *testing.T) {
+	t.Parallel()
 	// Act
 	known := KnownEnv()
 
@@ -229,6 +241,7 @@ func TestKnownEnvListsSettingsAndTheirFileVariants(t *testing.T) {
 }
 
 func TestEverySettingNameInTheSourceIsKnown(t *testing.T) {
+	t.Parallel()
 	// Arrange: die Konstanten Env… aus dem Quelltext des Pakets. Eine neue
 	// Einstellung, die in ReservedEnv fehlt, meldete der Start sonst als
 	// unbekannte Variable

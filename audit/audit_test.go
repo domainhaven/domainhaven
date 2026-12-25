@@ -13,6 +13,7 @@ import (
 )
 
 func TestSlogWritesStructuredAuditLine(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	var buf bytes.Buffer
 	e := Slog{Logger: slog.New(slog.NewTextHandler(&buf, nil))}
@@ -33,6 +34,7 @@ func TestSlogWritesStructuredAuditLine(t *testing.T) {
 }
 
 func TestSlogNeutralisesLineBreaksAndKeepsTypes(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	var buf bytes.Buffer
 	e := Slog{Logger: slog.New(slog.NewJSONHandler(&buf, nil))}
@@ -64,6 +66,7 @@ var logLevels = map[string]slog.Level{
 }
 
 func TestSlogWritesChangesAtEveryLogLevel(t *testing.T) {
+	t.Parallel()
 	changes := []string{
 		"account.add", "account.update", "account.remove",
 		"domain.add", "domain.archive", "domain.restore", "calendar.link_renewed",
@@ -101,6 +104,7 @@ func TestSlogWritesChangesAtEveryLogLevel(t *testing.T) {
 }
 
 func TestSlogWritesRoutineEventsOnlyAtTheirLevel(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		level   slog.Level
 		outcome Outcome
@@ -138,6 +142,7 @@ func TestSlogWritesRoutineEventsOnlyAtTheirLevel(t *testing.T) {
 }
 
 func TestSlogKeepsTheAttributesOfTheLogger(t *testing.T) {
+	t.Parallel()
 	// Arrange: ein Logger mit eigenen Attributen, Stufe wie in prod
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: config.ModeProd.DefaultLogLevel()})).With("instance", "test")

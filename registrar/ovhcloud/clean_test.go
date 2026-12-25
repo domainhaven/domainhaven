@@ -6,6 +6,7 @@ import (
 )
 
 func TestCleanRemovesControlAndFormatCharacters(t *testing.T) {
+	t.Parallel()
 	tests := map[string]struct {
 		in    string
 		limit int

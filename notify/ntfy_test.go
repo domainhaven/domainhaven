@@ -67,6 +67,7 @@ func (s *ntfyStub) ntfy() *Ntfy {
 }
 
 func TestNtfyPublishesJSONWithToken(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	stub := newNtfyStub(t)
 	n := stub.ntfy()
@@ -97,6 +98,7 @@ func TestNtfyPublishesJSONWithToken(t *testing.T) {
 }
 
 func TestNtfyConfiguredPriorityWinsAndNoTokenMeansNoHeader(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	stub := newNtfyStub(t)
 	n := stub.ntfy()
@@ -116,6 +118,7 @@ func TestNtfyConfiguredPriorityWinsAndNoTokenMeansNoHeader(t *testing.T) {
 }
 
 func TestNtfyRetriesServerErrorsAndRateLimits(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	stub := newNtfyStub(t, http.StatusServiceUnavailable, http.StatusTooManyRequests)
 	n := stub.ntfy()
@@ -133,6 +136,7 @@ func TestNtfyRetriesServerErrorsAndRateLimits(t *testing.T) {
 }
 
 func TestNtfyGivesUpAfterTheLastAttempt(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	stub := newNtfyStub(t, 500, 500, 500, 500)
 	n := stub.ntfy()
@@ -151,6 +155,7 @@ func TestNtfyGivesUpAfterTheLastAttempt(t *testing.T) {
 }
 
 func TestNtfyDoesNotRetryAuthErrorsAndKeepsSecretsOutOfTheError(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		status int
 		hint   string
@@ -191,6 +196,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestNtfyStopsWaitingWhenTheContextEnds(t *testing.T) {
+	t.Parallel()
 	// In der synctest-Bubble läuft eine künstliche Uhr: der Abbruch kommt
 	// sicher, während Notify nach der ersten 503 wartet, und nicht schon
 	// während der Anfrage. Echtes Netz blockiert in der Bubble nicht
@@ -229,6 +235,7 @@ func TestNtfyStopsWaitingWhenTheContextEnds(t *testing.T) {
 }
 
 func TestNtfyRetriesNetworkErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange: der Server ist schon geschlossen
 	stub := newNtfyStub(t)
 	n := stub.ntfy()
@@ -244,6 +251,7 @@ func TestNtfyRetriesNetworkErrors(t *testing.T) {
 }
 
 func TestNtfyRejectsAnInvalidURL(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	n := &Ntfy{URL: "https://bad host", Topic: "t", Client: http.DefaultClient}
 
