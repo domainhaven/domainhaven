@@ -35,6 +35,9 @@ services:
       # RDAP und Preise, jeweils true oder false. Leer heißt: Wert aus
       # config.json, sonst der Standard (siehe README.md, Configuration)
       DOMAINHAVEN_SYNC_INTERVAL: ${DOMAINHAVEN_SYNC_INTERVAL:-}
+      # Zeitgrenze eines Kontos beim Sync ohne Zuschlag je Domain (Standard 6m,
+      # 1m bis 1h)
+      DOMAINHAVEN_ACCOUNT_TIME_LIMIT: ${DOMAINHAVEN_ACCOUNT_TIME_LIMIT:-}
       DOMAINHAVEN_RDAP_ENABLED: ${DOMAINHAVEN_RDAP_ENABLED:-}
       DOMAINHAVEN_PRICE_HISTORY: ${DOMAINHAVEN_PRICE_HISTORY:-}
       DOMAINHAVEN_PRICES_WITH_VAT: ${DOMAINHAVEN_PRICES_WITH_VAT:-}

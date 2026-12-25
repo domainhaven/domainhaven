@@ -318,7 +318,7 @@ func TestFailureHint(t *testing.T) {
 		want string
 	}{
 		"wait too long":  {fmt.Errorf("ionos: %w", registrar.ErrWaitTooLong), "longer sync_interval"},
-		"time limit":     {fmt.Errorf("%w: %w", registrar.ErrTimeLimit, context.Canceled), "answered too slowly"},
+		"time limit":     {fmt.Errorf("%w: %w", registrar.ErrTimeLimit, context.Canceled), "DOMAINHAVEN_ACCOUNT_TIME_LIMIT"},
 		"timeout":        {fmt.Errorf("inwx: %w", context.DeadlineExceeded), "did not answer in time"},
 		"missing secret": {fmt.Errorf("secret %q: %w", "api_key", secret.ErrNotFound), "_FILE variant"},
 		"network":        {&net.DNSError{Err: "no such host", Name: "api.example"}, "DNS and outbound HTTPS"},

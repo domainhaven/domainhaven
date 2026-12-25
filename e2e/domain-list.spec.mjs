@@ -73,3 +73,20 @@ test('the slash key jumps to the search field', async ({ page }) => {
 
 	await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused();
 });
+
+test('a search without matches hides the table with its frame and brings it back', async ({ page }) => {
+	const search = page.getByRole('searchbox', { name: 'Search' });
+	const frame = page.locator('main .mdp-table');
+	await expect(frame).toBeVisible();
+
+	await search.fill('no-such-domain-anywhere');
+
+	await expect(page.locator('.dh-list-none')).toBeVisible();
+	await expect(frame).toBeHidden();
+
+	await search.fill('');
+
+	await expect(frame).toBeVisible();
+	await expect(row(page, 'portfolio.example')).toBeVisible();
+	await expect(page.locator('.dh-list-none')).toBeHidden();
+});

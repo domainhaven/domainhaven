@@ -509,7 +509,7 @@ func FailureHint(err error) string {
 	case errors.Is(err, registrar.ErrWaitTooLong):
 		return "the registrar limits the number of requests; the next sync tries again. If it keeps happening, set a longer sync_interval (DOMAINHAVEN_SYNC_INTERVAL)"
 	case errors.Is(err, registrar.ErrTimeLimit):
-		return "the registrar answered too slowly or asked for long pauses; the next sync tries again. DOMAINHAVEN_LOG_LEVEL=debug logs the duration of every request"
+		return "the registrar answered too slowly or asked for long pauses; the next sync tries again. If it keeps happening, set a longer account_time_limit (DOMAINHAVEN_ACCOUNT_TIME_LIMIT); DOMAINHAVEN_LOG_LEVEL=debug logs the duration of every request"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "the registrar did not answer in time; check that the container can reach the registrar API over HTTPS"
 	case errors.Is(err, secret.ErrNotFound):

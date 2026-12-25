@@ -56,6 +56,9 @@ const (
 	EnvUpdateCheck = EnvPrefix + "UPDATE_CHECK"
 	// Abstand der Syncs, als Go-Dauer wie 6h oder 90m
 	EnvSyncInterval = EnvPrefix + "SYNC_INTERVAL"
+	// Zeitgrenze eines Kontos beim Sync ohne die Zuschläge je Domain, als
+	// Go-Dauer wie 10m
+	EnvAccountTimeLimit = EnvPrefix + "ACCOUNT_TIME_LIMIT"
 	// Schalter, jeweils true oder false (siehe ParseBool)
 	EnvRDAPEnabled   = EnvPrefix + "RDAP_ENABLED"
 	EnvPriceHistory  = EnvPrefix + "PRICE_HISTORY"
@@ -67,7 +70,7 @@ const (
 // Passwort der Oberfläche an einen Registrar.
 var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvMode, EnvAuthUser, EnvAuthPassword,
 	EnvBaseURL, EnvAllowedHosts, EnvTrustedProxies, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck,
-	EnvSyncInterval, EnvRDAPEnabled, EnvPriceHistory, EnvPricesWithVAT}
+	EnvSyncInterval, EnvAccountTimeLimit, EnvRDAPEnabled, EnvPriceHistory, EnvPricesWithVAT}
 
 // SecretEnv sind die Variablen der Instanz, die ein Geheimnis tragen. Nur
 // sie gibt es auch mit der Endung _FILE.
@@ -115,6 +118,12 @@ const (
 	DefaultListenAddr   = ":8080"
 	DefaultSyncInterval = 6 * time.Hour
 	MinSyncInterval     = time.Minute
+	// DefaultAccountTimeLimit entspricht sync.DefaultAccountTimeout
+	DefaultAccountTimeLimit = 6 * time.Minute
+	// Unter einer Minute bliebe kaum Zeit für Anmeldung und Listen, über
+	// einer Stunde hielte ein hängendes Konto den Sync zu lange auf
+	MinAccountTimeLimit = time.Minute
+	MaxAccountTimeLimit = time.Hour
 	FileName            = "config.json"
 )
 
@@ -125,7 +134,10 @@ type Config struct {
 	LogLevel     slog.Level
 	LogFormat    LogFormat
 	SyncInterval time.Duration
-	Accounts     []model.RegistrarAccount
+	// AccountTimeLimit ist die Zeitgrenze eines Kontos beim Sync, ohne die
+	// Zuschläge je einzeln abgefragter Domain
+	AccountTimeLimit time.Duration
+	Accounts         []model.RegistrarAccount
 	// RDAPEnabled schaltet RDAP-Abfragen ein (Default): für manuelle Domains
 	// und zum Ergänzen von Feldern, die ein Registrar leer lässt.
 	RDAPEnabled bool
@@ -182,6 +194,7 @@ type file struct {
 	LogLevel      string                   `json:"log_level,omitempty"`
 	LogFormat     string                   `json:"log_format,omitempty"`
 	SyncInterval  string                   `json:"sync_interval,omitempty"`
+	AccountLimit  string                   `json:"account_time_limit,omitempty"`
 	Accounts      []model.RegistrarAccount `json:"accounts"`
 	RDAPEnabled   *bool                    `json:"rdap_enabled,omitempty"`
 	PriceHistory  *bool                    `json:"price_history,omitempty"`
@@ -211,15 +224,17 @@ func DataDir(flagValue string, getenv func(string) string) string {
 // gemeinsam gemeldet.
 func Load(dataDir string, getenv func(string) string, readFile func(string) ([]byte, error)) (Config, error) {
 	cfg := Config{
-		DataDir:       dataDir,
-		ListenAddr:    DefaultListenAddr,
-		LogLevel:      slog.LevelInfo,
-		LogFormat:     LogFormatText,
-		SyncInterval:  DefaultSyncInterval,
-		RDAPEnabled:   true,
-		PriceHistory:  true,
-		PricesWithVAT: true,
-		Auth:          AuthBasic,
+		DataDir:      dataDir,
+		ListenAddr:   DefaultListenAddr,
+		LogLevel:     slog.LevelInfo,
+		LogFormat:    LogFormatText,
+		SyncInterval: DefaultSyncInterval,
+
+		AccountTimeLimit: DefaultAccountTimeLimit,
+		RDAPEnabled:      true,
+		PriceHistory:     true,
+		PricesWithVAT:    true,
+		Auth:             AuthBasic,
 	}
 
 	var f file
@@ -254,7 +269,7 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 		cfg.LogFormat, err = ParseLogFormat(v)
 		errs = append(errs, err)
 	}
-	errs = append(errs, loadSyncInterval(&cfg, f, getenv))
+	errs = append(errs, loadSyncInterval(&cfg, f, getenv), loadAccountTimeLimit(&cfg, f, getenv))
 	// Nur aus der Umgebung, nicht aus config.json: wer in das Datenverzeichnis
 	// schreiben kann, soll die Anmeldung nicht abschalten können
 	cfg.Auth, err = ParseAuthMode(getenv(EnvAuth))
@@ -329,6 +344,24 @@ func loadSyncInterval(cfg *Config, f file, getenv func(string) string) error {
 		return fmt.Errorf("%s: %q must be a duration such as 6h or 90m", name, v)
 	}
 	cfg.SyncInterval = d
+	return nil
+}
+
+// loadAccountTimeLimit setzt die Zeitgrenze eines Kontos: Umgebung vor
+// config.json.
+func loadAccountTimeLimit(cfg *Config, f file, getenv func(string) string) error {
+	name, v := EnvAccountTimeLimit, strings.TrimSpace(getenv(EnvAccountTimeLimit))
+	if v == "" {
+		name, v = "account_time_limit", strings.TrimSpace(f.AccountLimit)
+	}
+	if v == "" {
+		return nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < MinAccountTimeLimit || d > MaxAccountTimeLimit {
+		return fmt.Errorf("%s: %q must be a duration from 1m to 1h, such as 6m or 15m", name, v)
+	}
+	cfg.AccountTimeLimit = d
 	return nil
 }
 
