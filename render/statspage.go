@@ -21,7 +21,7 @@ func statsPage(ds model.Dataset, now time.Time) []byte {
 	writeCommand(&b, msg.StatsTitle, "domainhaven stats")
 	if s.Total == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-summary\">"+msg.NoDomains+"</p>\n", PageAddDomain)
-		writeWidget(&b)
+		writeWidgetLink(&b)
 		return b.Bytes()
 	}
 	writeStatsSummary(&b, s)
@@ -43,7 +43,7 @@ func statsPage(ds model.Dataset, now time.Time) []byte {
 	writeProtection(&b, s)
 	writeRegistered(&b, s)
 	writePerDomain(&b, s, ds, now)
-	writeWidget(&b)
+	writeWidgetLink(&b)
 	return b.Bytes()
 }
 
@@ -58,6 +58,12 @@ func writeWidget(b *bytes.Buffer) {
 	fmt.Fprintf(b, "\n<h2 class=\"dh-label\" id=\"%s\">%s</h2>\n\n", WidgetID, msg.SectionWidget)
 	fmt.Fprintf(b, "<p class=\"dh-lead\">%s</p>\n\n", msg.WidgetLead)
 	fmt.Fprintf(b, "<div class=\"dh-keylink\" data-dh-summary-key=\"%s\"></div>\n", Text(string(mustJSON(msg.SummaryKey))))
+	writeDisclosure(b, msg.WidgetAbout, msg.WidgetMore)
+}
+
+// writeWidgetLink verweist von der Statistik auf den Schlüssel.
+func writeWidgetLink(b *bytes.Buffer) {
+	fmt.Fprintf(b, "<p class=\"dh-more\">"+msg.WidgetLink+"</p>\n", PageRegistrars+"#"+WidgetID)
 }
 
 // Ein Satz: nur die Zahlen, die Handlung brauchen, sind hervorgehoben.

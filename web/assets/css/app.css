@@ -1976,3 +1976,53 @@ td:has(br) {
 .dh-notice-status:empty {
   display: none;
 }
+
+/* Eingeklappte Erklärungen unter dem einleitenden Satz */
+.dh-about {
+  max-width: 52rem;
+  margin: -1rem 0 1.25rem;
+  color: var(--dh-text-muted);
+}
+
+.dh-about p {
+  margin: 0.4rem 0 0;
+}
+
+/* Einträge von Hand: Werte unter der Zeile */
+.dh-row .dh-collapsed table {
+  margin-top: 0.4rem;
+}
+
+.dh-row .dh-collapsed th {
+  text-align: left;
+}
+
+/* Registrars: eine Breite für Text, Tabelle und Formular */
+main:has([data-dh-accounts]) > :not(h1, .dh-command) {
+  max-width: 52rem;
+}
+
+main:has([data-dh-accounts]) .dh-accounts form,
+main:has([data-dh-accounts]) .dh-accounts .dh-result {
+  max-width: 100%;
+}
+
+/* Kontoseite auf Handybreite: Zeilen (Domain, Tage) statt der Tabelle */
+.dh-narrow-rows {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  main:has(.dh-narrow-rows) .mdp-table:has([data-dh-row]) {
+    display: none;
+  }
+
+  .dh-narrow-rows {
+    display: grid;
+  }
+}
+
+/* Zweiter Schritt von "Add domain": erst nach der Abfrage (add-domain.js) */
+main form[hidden] {
+  display: none;
+}

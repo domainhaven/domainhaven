@@ -211,7 +211,16 @@
 		container.textContent = '';
 		var prefilled = account !== null;
 		var editing = mode === 'edit';
-		container.appendChild(el('h3', accounts.formTitle(texts, account, mode), 'dh-label'));
+		// Das Anlegen bleibt eingeklappt, Ändern und Übernehmen stehen offen
+		var title = accounts.formTitle(texts, account, mode);
+		if (!prefilled) {
+			var details = el('details', null, 'dh-collapsed');
+			details.appendChild(el('summary', title, 'dh-label'));
+			container.appendChild(details);
+			container = details;
+		} else {
+			container.appendChild(el('h3', title, 'dh-label'));
+		}
 		if (prefilled && !editing) {
 			container.appendChild(el('p', t('adoptHint'), 'dh-field-hint'));
 		}
