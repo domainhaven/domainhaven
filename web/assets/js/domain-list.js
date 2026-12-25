@@ -265,7 +265,38 @@
 			});
 		}
 
+		// Reihenfolge, in der die Zeilen gerade stehen; null vor dem ersten Lauf
+		var shownOrder = null;
+
+		// Nur bei neuer Sortierung: Zeilen umhängen und Spaltenköpfe markieren.
+		// Beides bei jedem Tastendruck wäre für lange Listen zu teuer.
+		function reorder() {
+			var key = list.orderKey(state);
+			if (key === shownOrder) {
+				return;
+			}
+			shownOrder = key;
+			list.orderRows(rows, state).forEach(function (row) {
+				body.appendChild(row.tr);
+			});
+			Object.keys(headers).forEach(function (name) {
+				var h = headers[name];
+				var mark = list.sortMark(state, name);
+				if (mark.ariaSort) {
+					h.th.setAttribute('aria-sort', mark.ariaSort);
+				} else {
+					h.th.removeAttribute('aria-sort');
+				}
+				h.button.querySelector('.dh-sort-arrow').textContent = mark.arrow;
+			});
+		}
+
+		var delay = list.filterDelay(rows.length);
+		var pendingFilter = 0;
+
 		function apply() {
+			// Ein noch wartender Filterlauf ist damit erledigt
+			clearTimeout(pendingFilter);
 			var words = list.searchWords(state.q);
 			var shown = 0;
 			rows.forEach(function (row) {
@@ -275,19 +306,7 @@
 					shown++;
 				}
 			});
-			list.orderRows(rows, state).forEach(function (row) {
-				body.appendChild(row.tr);
-			});
-			Object.keys(headers).forEach(function (key) {
-				var h = headers[key];
-				var mark = list.sortMark(state, key);
-				if (mark.ariaSort) {
-					h.th.setAttribute('aria-sort', mark.ariaSort);
-				} else {
-					h.th.removeAttribute('aria-sort');
-				}
-				h.button.querySelector('.dh-sort-arrow').textContent = mark.arrow;
-			});
+			reorder();
 			table.classList.toggle('dh-view-compact', state.view === 'compact');
 			list.VIEW_KEYS.forEach(function (key) {
 				controls.view[key].setAttribute('aria-pressed', String(state.view === key));
@@ -299,10 +318,15 @@
 		}
 
 		var pendingUrl = 0;
-		function changed(delayUrl) {
-			apply();
+		function changed(typing) {
+			if (typing && delay) {
+				clearTimeout(pendingFilter);
+				pendingFilter = setTimeout(apply, delay);
+			} else {
+				apply();
+			}
 			clearTimeout(pendingUrl);
-			if (delayUrl) {
+			if (typing) {
 				// Beim Tippen nicht jede Taste in die URL schreiben
 				pendingUrl = setTimeout(function () {
 					writeState(state);

@@ -985,7 +985,8 @@ Above the tables on **Domains** and **by expiry**:
 
 - **Search** finds domains by name (also in Unicode, such as `bücher`),
   account and the notes of domains entered by hand. Several words must all
-  match. Press `/` anywhere on the page to jump to the search field.
+  match. Press `/` anywhere on the page to jump to the search field. With
+  more than 200 domains the list updates when you pause typing.
 - **Filters** narrow the table to one account, one top-level domain, one
   source (`API`, `manual` or `manual, RDAP`) and domains with or without a
   known renewal price. Under *Show only* you can tick *due soon* (within 30

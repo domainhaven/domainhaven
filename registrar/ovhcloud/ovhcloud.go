@@ -152,7 +152,7 @@ func New(opts Options) *Reader {
 		opts.HTTPClient = &http.Client{Timeout: registrar.DefaultRequestTimeout}
 	}
 	if opts.Sleep == nil {
-		opts.Sleep = sleep
+		opts.Sleep = registrar.Sleep
 	}
 	return &Reader{opts: opts, log: opts.Logger.With("adapter", AdapterName, "account", opts.AccountID)}
 }
@@ -208,9 +208,8 @@ func (r *Reader) ListDomains(ctx context.Context) ([]model.Domain, error) {
 	return domains, nil
 }
 
-// aceName ist ein Domainname in Punycode: nur Buchstaben, Ziffern,
-// Bindestriche und mindestens ein Punkt.
-var aceName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+// aceName prüft Namen in Punycode, siehe registrar.ACEName.
+var aceName = registrar.ACEName
 
 // asciiName nimmt den Namen, wie OVHcloud ihn liefert, wenn er schon
 // Punycode ist; sonst wird er umgewandelt, soweit domainname das sicher kann.
@@ -268,7 +267,7 @@ func autoRenew(s string) *bool {
 func status(state, suspension string) string {
 	parts := make([]string, 0, 2)
 	if state != "" {
-		parts = append(parts, clean(state, 64))
+		parts = append(parts, registrar.CleanText(state, 64))
 	}
 	if suspension == "suspended" {
 		parts = append(parts, "suspended")

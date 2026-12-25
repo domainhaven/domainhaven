@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -105,7 +104,7 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 		protected.Handle("POST /api/domains/{name}/restore", archiveDomain(o.Archive, false, o.Logger))
 	}
 	if o.Accounts != nil {
-		protected.Handle("GET /api/accounts", listAccounts(o.Accounts))
+		protected.Handle("GET /api/accounts", listAccounts(o.Accounts, o.Logger))
 		protected.Handle("POST /api/accounts", createAccount(o.Accounts, o.Logger))
 		protected.Handle("POST /api/accounts/{id}", updateAccount(o.Accounts, o.Logger))
 		protected.Handle("POST /api/accounts/{id}/delete", removeAccount(o.Accounts, o.Logger))
@@ -345,11 +344,7 @@ func listDomains(s store.Store, log *slog.Logger) http.Handler {
 			http.Error(w, internalMessage(r, http.StatusText(http.StatusInternalServerError), err), http.StatusInternalServerError)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		if err := json.NewEncoder(w).Encode(ds); err != nil {
-			log.Warn("write domains response", "err", err)
-		}
+		serveJSON(w, r, log, ds)
 	})
 }
 

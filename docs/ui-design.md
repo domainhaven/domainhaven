@@ -219,7 +219,11 @@ The Domains page and its by-expiry tab have a search field, filters and
 sortable column headings above the table:
 
 - One search field for domain name (ASCII and Unicode), registrar, account
-  and notes. Several words must all match. `/` jumps to it.
+  and notes. Several words must all match. `/` jumps to it. Typing only
+  shows and hides rows; rows are reordered when the sort changes. In lists of
+  more than 200 domains the search applies after a typing pause of 150 ms,
+  because showing hundreds of rows again takes longer than a keystroke
+  should.
 - Select boxes for registrar, top-level domain, source and whether a renewal
   price is known, each with an "all" entry first. The options come from the
   rows in the table, so there are no empty choices. A registrar option names

@@ -142,7 +142,7 @@ func New(opts Options) *Reader {
 		opts.HTTPClient = &http.Client{Timeout: registrar.DefaultRequestTimeout}
 	}
 	if opts.Sleep == nil {
-		opts.Sleep = sleep
+		opts.Sleep = registrar.Sleep
 	}
 	return &Reader{opts: opts, log: opts.Logger.With("adapter", AdapterName, "account", opts.AccountID)}
 }
@@ -199,9 +199,8 @@ func (r *Reader) ListDomains(ctx context.Context) ([]model.Domain, error) {
 // treffen, bevor sie Teil des Pfads wird.
 var validID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// aceName ist ein Domainname in Punycode: nur Buchstaben, Ziffern,
-// Bindestriche und mindestens ein Punkt.
-var aceName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+// aceName prüft Namen in Punycode, siehe registrar.ACEName.
+var aceName = registrar.ACEName
 
 // asciiName bevorzugt encodedName, das IONOS bei IDN mitliefert. Fehlt es,
 // wird name umgewandelt, soweit domainname das sicher kann.
