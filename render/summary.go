@@ -23,7 +23,7 @@ type Summary struct {
 	Expired      int `json:"expired"`
 	NoExpiry     int `json:"no_expiry"`
 	Unlocked     int `json:"unlocked"`
-	// NeedsAttention sind die Domains unter "// needs attention" der
+	// NeedsAttention sind die Domains unter "// needs a look" der
 	// Übersicht: abgelaufen, bald fällig, entsperrt oder ohne Ablaufdatum
 	NeedsAttention int `json:"needs_attention"`
 	// NextExpiry ist die nächste Domain, die noch nicht abgelaufen ist;

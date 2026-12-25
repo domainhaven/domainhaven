@@ -6,10 +6,10 @@ portfolio data.
 
 - `domains.json`: four domains of a demo INWX account, two of a demo IONOS
   account, two of a demo OVHcloud account (one expired and suspended), two
-  domains entered by hand without RDAP (`beispiel.de`, `beispiel.eu`) and one
+  domains entered by hand without RDAP (`sample-shop.test`, `sample-blog.invalid`) and one
   entered by hand with RDAP data (`studio.example`). The RDAP details in
   `domains.json` are invented: reserved names have no RDAP service. The two
-  `beispiel.*` names stand for top-level domains without RDAP.
+  `sample-*` names stand for top-level domains without RDAP.
 - `contacts.json`: the contacts and name servers the detail pages show, as
   a sync would fetch them from RDAP: published, redacted and missing
   contacts, and registries without RDAP. All names are invented.

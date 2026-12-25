@@ -190,15 +190,15 @@ func TestExpiryReminderUsesTheEarliestRecordOfAName(t *testing.T) {
 	svc := newService(rec, st, &now)
 	rdapExpiry := start.AddDate(0, 0, 3)
 	ds := dataset(
-		model.Domain{Name: "xn--mnchen-3ya.de", Account: "a", Source: model.SourceRegistrar, Expires: at(200)},
-		model.Domain{Name: "xn--mnchen-3ya.de", Source: model.SourceManual, RDAP: &model.RDAPInfo{Expires: &rdapExpiry}},
+		model.Domain{Name: "xn--mnchen-3ya.test", Account: "a", Source: model.SourceRegistrar, Expires: at(200)},
+		model.Domain{Name: "xn--mnchen-3ya.test", Source: model.SourceManual, RDAP: &model.RDAPInfo{Expires: &rdapExpiry}},
 	)
 
 	// Act
 	svc.Observe(context.Background(), ds)
 
 	// Assert
-	if got := rec.titles(); !slices.Equal(got, []string{"münchen.de expires in 3 days"}) {
+	if got := rec.titles(); !slices.Equal(got, []string{"münchen.test expires in 3 days"}) {
 		t.Fatalf("titles = %q", got)
 	}
 }

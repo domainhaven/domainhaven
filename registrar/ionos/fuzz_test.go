@@ -23,9 +23,9 @@ func FuzzParseResponses(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Add(list, detail)
-	f.Add([]byte(`{"count":"x","domains":[{"id":"1","name":"BÜCHER.de","encodedName":""},{"name":"<x>.de"},null]}`),
+	f.Add([]byte(`{"count":"x","domains":[{"id":"1","name":"BÜCHER.test","encodedName":""},{"name":"<x>.de"},null]}`),
 		[]byte(`{"transferLock":"TRUE","autoRenew":1,"cancelOnExpire":"true","expirationDate":"1970-01-01T00:00:00Z","status":{"provisioningStatus":{"type":["x"],"setToExpireOn":"2030-02-03T04:05:06+02:00"},"processStatus":null}}`))
-	f.Add([]byte(`{"domains":[{"encodedName":"XN--BCHER-KVA.DE."}]}`), []byte(`{"status":{"provisioningStatus":{}}}`))
+	f.Add([]byte(`{"domains":[{"encodedName":"XN--BCHER-KVA.TEST."}]}`), []byte(`{"status":{"provisioningStatus":{}}}`))
 	r := &Reader{log: slog.New(slog.DiscardHandler)}
 	f.Fuzz(func(t *testing.T, listData, detailData []byte) {
 		var page listPage

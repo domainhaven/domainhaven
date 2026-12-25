@@ -19,16 +19,16 @@ func statsDataset() model.Dataset {
 	ds := model.NewDataset()
 	ds.Domains = []model.Domain{
 		{Name: "gone.example", Account: "inwx-main", Expires: day(2026, 11, 20), Source: model.SourceRegistrar},
-		{Name: "soon.de", Account: "inwx-main", Expires: day(2026, 12, 10), Locked: ptr(false), AutoRenew: ptr(false), Source: model.SourceRegistrar},
-		{Name: "dec.de", Account: "inwx-main", Expires: day(2026, 12, 30), Locked: ptr(true), AutoRenew: ptr(true), Created: day(2019, 4, 30), Source: model.SourceRegistrar},
-		{Name: "last.com", Account: "ionos-main", Expires: day(2027, 10, 31), Locked: ptr(true), AutoRenew: ptr(true), Source: model.SourceRegistrar},
-		{Name: "later.com", Account: "ionos-main", Expires: day(2027, 11, 1), Locked: ptr(true), AutoRenew: ptr(false), Source: model.SourceRegistrar},
-		{Name: "hand.org", Account: "Hetzner", Source: model.SourceManual,
+		{Name: "soon.test", Account: "inwx-main", Expires: day(2026, 12, 10), Locked: ptr(false), AutoRenew: ptr(false), Source: model.SourceRegistrar},
+		{Name: "dec.test", Account: "inwx-main", Expires: day(2026, 12, 30), Locked: ptr(true), AutoRenew: ptr(true), Created: day(2019, 4, 30), Source: model.SourceRegistrar},
+		{Name: "last.example", Account: "ionos-main", Expires: day(2027, 10, 31), Locked: ptr(true), AutoRenew: ptr(true), Source: model.SourceRegistrar},
+		{Name: "later.example", Account: "ionos-main", Expires: day(2027, 11, 1), Locked: ptr(true), AutoRenew: ptr(false), Source: model.SourceRegistrar},
+		{Name: "hand.invalid", Account: "Hetzner", Source: model.SourceManual,
 			Cost: &model.Cost{Renewal: "0.10", Currency: "EUR"},
 			RDAP: &model.RDAPInfo{Registered: day(1995, 8, 31), Expires: day(2027, 2, 10)}},
-		{Name: "hand2.org", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "0.2", Currency: "EUR"}},
-		{Name: "usd.org", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "12", Currency: "USD"}},
-		{Name: "bad.org", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "1e3", Currency: "EUR"}},
+		{Name: "hand2.invalid", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "0.2", Currency: "EUR"}},
+		{Name: "usd.invalid", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "12", Currency: "USD"}},
+		{Name: "bad.invalid", Account: "Hetzner", Source: model.SourceManual, Cost: &model.Cost{Renewal: "1e3", Currency: "EUR"}},
 	}
 	return ds
 }
@@ -64,7 +64,7 @@ func TestStatsGroupsByAccountAndTopLevelDomainLargestFirst(t *testing.T) {
 	if !slices.Equal(s.ByAccount, wantAccounts) || s.Accounts != 3 {
 		t.Errorf("accounts = %v (%d), want %v", s.ByAccount, s.Accounts, wantAccounts)
 	}
-	wantTLDs := []countBucket{{"org", 4}, {"com", 2}, {"de", 2}, {"example", 1}}
+	wantTLDs := []countBucket{{"invalid", 4}, {"example", 3}, {"test", 2}}
 	if !slices.Equal(s.ByTLD, wantTLDs) {
 		t.Errorf("TLDs = %v, want %v", s.ByTLD, wantTLDs)
 	}
@@ -124,7 +124,7 @@ func TestStatsTakesRegistrationFromRegistrarOrRDAPAndSortsOldestFirst(t *testing
 	if want := []countBucket{{"1990", 1}, {"2010", 1}}; !slices.Equal(s.Decades, want) || s.RegisteredKnown != 2 {
 		t.Errorf("decades = %v (%d known), want %v", s.Decades, s.RegisteredKnown, want)
 	}
-	if s.Domains[0].Domain.Name != "hand.org" || s.Domains[1].Domain.Name != "dec.de" || s.Domains[2].Registered != nil {
+	if s.Domains[0].Domain.Name != "hand.invalid" || s.Domains[1].Domain.Name != "dec.test" || s.Domains[2].Registered != nil {
 		t.Errorf("order: %s, %s, %s", s.Domains[0].Domain.Name, s.Domains[1].Domain.Name, s.Domains[2].Domain.Name)
 	}
 }
@@ -221,11 +221,11 @@ func TestStatsSumsRecordedRenewalsPerYear(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	ds := model.Dataset{Prices: map[string][]model.PriceSnapshot{
-		"a.org": {
+		"a.invalid": {
 			{At: time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC), Event: model.PriceRenewed, Kind: model.PriceRenewal, Amount: "0.10", Currency: "EUR"},
 			{At: time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), Event: model.PriceRenewed, Kind: model.PriceRenewal, Amount: "0.10", Currency: "EUR"},
 		},
-		"b.org": {
+		"b.invalid": {
 			{At: time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "99.00", Currency: "EUR"},
 			{At: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), Event: model.PriceRenewed, Kind: model.PriceRenewal, Amount: "0.20", Currency: "EUR"},
 		},
