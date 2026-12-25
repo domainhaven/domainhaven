@@ -458,6 +458,101 @@ describe('filterDelay', () => {
 	});
 });
 
+describe('revealer', () => {
+	// Zeitplan von Hand: jeder Aufruf von flush führt ein Bild aus
+	function frames() {
+		const queue = new Map();
+		let next = 0;
+		return {
+			schedule(fn) {
+				next++;
+				queue.set(next, fn);
+				return next;
+			},
+			unschedule(id) {
+				queue.delete(id);
+			},
+			flush() {
+				const [id, fn] = queue.entries().next().value;
+				queue.delete(id);
+				fn();
+			},
+			get size() {
+				return queue.size;
+			},
+		};
+	}
+
+	test('shows the first chunk at once and the rest one chunk per frame, in order', () => {
+		// Arrange
+		const f = frames();
+		const shown = [];
+		const reveal = list.revealer(f.schedule, f.unschedule, 2);
+
+		// Act
+		reveal.run([1, 2, 3, 4, 5], (n) => shown.push(n));
+		const first = shown.slice();
+		f.flush();
+		const second = shown.slice();
+		f.flush();
+
+		// Assert
+		assert.deepEqual(first, [1, 2]);
+		assert.deepEqual(second, [1, 2, 3, 4]);
+		assert.deepEqual(shown, [1, 2, 3, 4, 5]);
+		assert.equal(f.size, 0);
+		assert.equal(reveal.pending(), 0);
+	});
+
+	test('schedules nothing when everything fits in the first chunk', () => {
+		const f = frames();
+		const shown = [];
+		list.revealer(f.schedule, f.unschedule, 100).run([1, 2], (n) => shown.push(n));
+		assert.deepEqual([shown, f.size], [[1, 2], 0]);
+	});
+
+	test('a new run drops the chunks of the previous one', () => {
+		// Arrange
+		const f = frames();
+		const shown = [];
+		const reveal = list.revealer(f.schedule, f.unschedule, 1);
+		reveal.run(['a', 'b', 'c'], (n) => shown.push(n));
+
+		// Act
+		reveal.run(['x', 'y'], (n) => shown.push(n));
+		f.flush();
+
+		// Assert
+		assert.deepEqual(shown, ['a', 'x', 'y']);
+		assert.equal(f.size, 0);
+	});
+
+	test('cancel drops pending chunks, and a second cancel does nothing', () => {
+		// Arrange
+		const f = frames();
+		const shown = [];
+		const reveal = list.revealer(f.schedule, f.unschedule, 1);
+		reveal.run([1, 2, 3], (n) => shown.push(n));
+
+		// Act
+		reveal.cancel();
+		reveal.cancel();
+
+		// Assert
+		assert.deepEqual([shown, f.size, reveal.pending()], [[1], 0, 0]);
+	});
+
+	test('does not change the list it is given', () => {
+		const items = [1, 2, 3];
+		list.revealer(frames().schedule, () => {}, 1).run(items, () => {});
+		assert.deepEqual(items, [1, 2, 3]);
+	});
+
+	test('the default chunk keeps a frame short', () => {
+		assert.equal(list.REVEAL_CHUNK, 100);
+	});
+});
+
 describe('nextSort', () => {
 	test('starts ascending on a new column', () => {
 		assert.deepEqual(list.nextSort(state({ sort: 'name', order: 'desc' }), 'price'), { sort: 'price', order: 'asc' });

@@ -628,11 +628,6 @@ thead:has(th:empty:first-child + th:empty:last-child) {
   margin-bottom: 1rem;
 }
 
-/* Eine ausgeblendete Tabelle (keine Treffer) nimmt ihre Hülle mit */
-.mdp-table:has(> .mdp-table-scroll > table[hidden]) {
-  display: none;
-}
-
 .mdp-table-scroll {
   overflow-x: auto;
 }

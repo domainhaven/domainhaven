@@ -310,6 +310,47 @@
 		return rowCount > LONG_LIST ? FILTER_DELAY : 0;
 	}
 
+	// Zeilen, die wieder erscheinen, kommen in Teilen von REVEAL_CHUNK je
+	// Bild: Hunderte auf einmal sperren die Seite für ein neues Layout
+	// länger, als ein Bild dauern darf (#113)
+	var REVEAL_CHUNK = 100;
+
+	// revealer zeigt Elemente in Teilen: den ersten sofort, die übrigen über
+	// schedule (requestAnimationFrame), je einen Teil pro Aufruf. Ein neuer
+	// Lauf und cancel verwerfen, was noch wartet. show bekommt die Elemente
+	// in ihrer Reihenfolge.
+	function revealer(schedule, unschedule, size) {
+		var pending = 0;
+		var queue = [];
+		function cancel() {
+			if (pending) {
+				unschedule(pending);
+				pending = 0;
+			}
+			queue = [];
+		}
+		function step(show) {
+			pending = 0;
+			queue.splice(0, size).forEach(show);
+			if (queue.length) {
+				pending = schedule(function () {
+					step(show);
+				});
+			}
+		}
+		return {
+			run: function (items, show) {
+				cancel();
+				queue = items.slice();
+				step(show);
+			},
+			cancel: cancel,
+			pending: function () {
+				return queue.length;
+			},
+		};
+	}
+
 	// Ein Klick auf die aktive Spalte dreht die Richtung, sonst aufsteigend
 	function nextSort(state, key) {
 		if (state.sort === key) {
@@ -424,6 +465,8 @@
 			orderRows: orderRows,
 			orderKey: orderKey,
 			filterDelay: filterDelay,
+			REVEAL_CHUNK: REVEAL_CHUNK,
+			revealer: revealer,
 			nextSort: nextSort,
 			clearedState: clearedState,
 			sortMark: sortMark,
