@@ -575,8 +575,9 @@ generated pages, the calendar feed and the JSON of `GET /api/domains`,
   browser keeps them and asks with the `ETag`, shared caches do not store
   them. Everything from the portfolio stays `no-store` (see
   [Security and hardening](#security-and-hardening)), so the browser loads it
-  again on every page view, compressed. Its `ETag` is for clients that keep a
-  copy of their own, such as calendar apps.
+  again on every page view, compressed, instead of getting `304`. This is on
+  purpose and differs from the proposal in issue #67 (SEC-10). The `ETag` is
+  for clients that keep a copy of their own, such as calendar apps.
 - **Secrets:** the calendar link and the dashboard key are sent uncompressed
   and without an `ETag`, so their length tells nothing about their content.
 
