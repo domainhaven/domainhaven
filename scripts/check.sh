@@ -2,13 +2,17 @@
 # Führt die Prüfungen in Docker aus, ohne lokales Go oder Node.js. CI ruft
 # dasselbe Skript auf: lokal grün heißt in CI grün.
 #
-#   scripts/check.sh            die Code-Prüfungen in dieser Reihenfolge:
+#   scripts/check.sh            die Code-Prüfungen (fmt vet lint test js biome
+#                               types vuln vendored):
 #   scripts/check.sh fmt        gofmt
 #   scripts/check.sh vet        go vet
 #   scripts/check.sh lint       golangci-lint mit gosec (.golangci.yml)
 #   scripts/check.sh test       go test -race mit Messung der Abdeckung
 #                               (scripts/go-coverage.sh)
 #   scripts/check.sh js         JavaScript-Tests (node --test, 100 % core*.js)
+#   scripts/check.sh biome      Biome: Linter und Formatter (biome.jsonc)
+#   scripts/check.sh types      Typprüfung der Skripte der Oberfläche (tsc,
+#                               tsconfig.json)
 #   scripts/check.sh vuln       govulncheck
 #   scripts/check.sh vendored   Prüfsummen der Bibliotheken unter web/lib/
 #                               gegen web/vendored.txt (ohne Docker)
@@ -25,6 +29,8 @@
 #                               ins Image kopiert (docs/releases.md)
 #   scripts/check.sh rescan     SBOM eines Releases neu scannen (Trivy, SARIF)
 #   scripts/check.sh fuzz       jedes Fuzz-Ziel FUZZTIME lang (Standard 30s)
+#   scripts/check.sh e2e        Playwright-Tests der Oberfläche (e2e/) in
+#                               Chromium, Firefox und WebKit
 #   scripts/check.sh browser    Kette Showdown → DOMPurify in Chrome
 #                               (web/tests/browser/)
 #
@@ -75,6 +81,7 @@ from_image() {
 # aktualisiert sie dort.
 GOLANGCI_LINT_IMAGE=$(from_image scripts/tools.Dockerfile golangci-lint)
 NODE_IMAGE=$(from_image scripts/tools.Dockerfile node)
+PLAYWRIGHT_IMAGE=$(from_image scripts/tools.Dockerfile playwright)
 ACTIONLINT_IMAGE=$(from_image scripts/tools.Dockerfile actionlint)
 ZIZMOR_IMAGE=$(from_image scripts/tools.Dockerfile zizmor)
 HADOLINT_IMAGE=$(from_image scripts/tools.Dockerfile hadolint)
@@ -140,6 +147,45 @@ check_js() {
 		--test-coverage-include='web/assets/js/core*.js' \
 		--test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
 		'web/tests/*.test.mjs'
+}
+
+# npm_run <Image> <Volume> <Befehl>: die Werkzeuge aus package-lock.json
+# (exakte Versionen mit Prüfsummen) im Image installieren und den Befehl
+# ausführen. node_modules liegt in einem Volume, getrennt je Image, weil
+# Alpine und Debian verschiedene Binärpakete brauchen.
+npm_run() {
+	image=$1 volume=$2
+	shift 2
+	docker run --rm --ipc=host ${CI:+-e CI} \
+		-v "$host_repo:/src" \
+		-v "$volume:/src/node_modules" \
+		-v dh-npmcache:/root/.npm \
+		-w /src "$image" sh -c "npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null && $1"
+}
+
+check_biome() {
+	npm_run "$NODE_IMAGE" dh-nodemodules "npx biome ci --error-on-warnings"
+}
+
+check_types() {
+	npm_run "$NODE_IMAGE" dh-nodemodules "npx tsc -p tsconfig.json"
+}
+
+# Playwright gegen das Programm mit den Beispieldaten (e2e/server.sh). Je
+# Browser ein eigener Lauf und damit eine frische Instanz. BROWSERS wählt aus.
+check_e2e() {
+	tag=${PLAYWRIGHT_IMAGE%@*}
+	version=${tag##*:v}
+	version=${version%-*}
+	if ! grep -q "\"@playwright/test\": \"$version\"" "$repo/package.json"; then
+		echo "Playwright image ($version) and @playwright/test in package.json differ; update both together." >&2
+		return 1
+	fi
+	# Ohne VCS-Stempel: in CI gehört der Checkout nicht dem Benutzer des
+	# Containers, und git verweigert dort die Auskunft
+	go_run env CGO_ENABLED=0 go build -buildvcs=false -o .checkwork/e2e/domainhaven ./cmd/domainhaven
+	npm_run "$PLAYWRIGHT_IMAGE" dh-nodemodules-playwright \
+		"rc=0; for b in ${BROWSERS:-chromium firefox webkit}; do echo \"== \$b\"; npx playwright test -c e2e/playwright.config.mjs --project=\$b || rc=1; done; exit \$rc"
 }
 
 # Showdown → DOMPurify mit feindlichem Markdown in Chrome (ohne Fenster).
@@ -309,14 +355,14 @@ run() {
 }
 
 if [ $# -eq 0 ]; then
-	set -- fmt vet lint test js vuln vendored
+	set -- fmt vet lint test js biome types vuln vendored
 fi
 
 for step in "$@"; do
 	case $step in
-	fmt | vet | lint | test | js | vuln | vendored | advisories | workflows | container | image | sbom | rescan | fuzz | browser) run "$step" ;;
+	fmt | vet | lint | test | js | biome | types | e2e | vuln | vendored | advisories | workflows | container | image | sbom | rescan | fuzz | browser) run "$step" ;;
 	*)
-		echo "unknown check: $step (fmt, vet, lint, test, js, vuln, vendored, advisories, workflows, container, image, sbom, rescan, fuzz, browser)" >&2
+		echo "unknown check: $step (fmt, vet, lint, test, js, biome, types, e2e, vuln, vendored, advisories, workflows, container, image, sbom, rescan, fuzz, browser)" >&2
 		exit 2
 		;;
 	esac

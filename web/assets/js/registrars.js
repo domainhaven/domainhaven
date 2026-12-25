@@ -71,13 +71,17 @@
 		var actions = el('div', null, 'dh-account-actions');
 		// Erkannte Konten stehen nicht in config.json: übernehmen statt ändern
 		if (account.origin === 'detected') {
-			actions.appendChild(actionButton(t('adopt'), account.id, function () {
-				showForm(root, data, account, 'adopt');
-			}));
+			actions.appendChild(
+				actionButton(t('adopt'), account.id, function () {
+					showForm(root, data, account, 'adopt');
+				}),
+			);
 		} else {
-			actions.appendChild(actionButton(t('edit'), account.id, function () {
-				showForm(root, data, account, 'edit');
-			}));
+			actions.appendChild(
+				actionButton(t('edit'), account.id, function () {
+					showForm(root, data, account, 'edit');
+				}),
+			);
 			var remove = actionButton(t('remove'), account.id, function () {
 				removeAccount(root, account.id, remove);
 			});
@@ -129,21 +133,23 @@
 	function load(root, notice) {
 		root.textContent = '';
 		root.appendChild(el('p', t('loading'), 'dh-empty'));
-		return request('GET', 'api/accounts').then(function (res) {
-			if (!res.ok || !res.data || !Array.isArray(res.data.accounts)) {
+		return request('GET', 'api/accounts')
+			.then(function (res) {
+				if (!res.ok || !res.data || !Array.isArray(res.data.accounts)) {
+					root.textContent = '';
+					var box = el('div', null, 'dh-result dh-result-error');
+					box.appendChild(el('p', t('loadFailed') + ' ' + errorText(res)));
+					root.appendChild(box);
+					return;
+				}
+				render(root, res.data, notice);
+			})
+			.catch(function () {
 				root.textContent = '';
 				var box = el('div', null, 'dh-result dh-result-error');
-				box.appendChild(el('p', t('loadFailed') + ' ' + errorText(res)));
+				box.appendChild(el('p', t('unreachable')));
 				root.appendChild(box);
-				return;
-			}
-			render(root, res.data, notice);
-		}).catch(function () {
-			root.textContent = '';
-			var box = el('div', null, 'dh-result dh-result-error');
-			box.appendChild(el('p', t('unreachable')));
-			root.appendChild(box);
-		});
+			});
 	}
 
 	function statusBox(root) {
@@ -160,21 +166,23 @@
 		button.disabled = true;
 		var box = statusBox(root);
 		box.appendChild(el('p', t('removing')));
-		request('POST', 'api/accounts/' + encodeURIComponent(id) + '/delete', {}).then(function (res) {
-			if (!res.ok) {
+		request('POST', 'api/accounts/' + encodeURIComponent(id) + '/delete', {})
+			.then(function (res) {
+				if (!res.ok) {
+					box.textContent = '';
+					box.classList.add('dh-result-error');
+					box.appendChild(el('p', errorText(res)));
+					button.disabled = false;
+					return;
+				}
+				load(root, { lines: [t('removed', { id: id }), syncText(res.data.sync)] });
+			})
+			.catch(function () {
 				box.textContent = '';
 				box.classList.add('dh-result-error');
-				box.appendChild(el('p', errorText(res)));
+				box.appendChild(el('p', t('unreachable')));
 				button.disabled = false;
-				return;
-			}
-			load(root, { lines: [t('removed', { id: id }), syncText(res.data.sync)] });
-		}).catch(function () {
-			box.textContent = '';
-			box.classList.add('dh-result-error');
-			box.appendChild(el('p', t('unreachable')));
-			button.disabled = false;
-		});
+			});
 	}
 
 	// --- Formular ---
@@ -182,7 +190,7 @@
 	var fieldCounter = 0;
 
 	function field(form, labelText, input, hint, name) {
-		var id = 'dh-account-field-' + (++fieldCounter);
+		var id = 'dh-account-field-' + ++fieldCounter;
 		input.id = id;
 		input.setAttribute('data-dh-field', name);
 		var label = el('label', labelText);
@@ -387,22 +395,24 @@
 			var box = statusBox(root);
 			box.appendChild(el('p', t('saving')));
 			submit.disabled = true;
-			request('POST', path, body).then(function (res) {
-				submit.disabled = false;
-				if (!res.ok) {
+			request('POST', path, body)
+				.then(function (res) {
+					submit.disabled = false;
+					if (!res.ok) {
+						box.textContent = '';
+						box.classList.add('dh-result-error');
+						box.appendChild(el('p', errorText(res)));
+						showFieldErrors(form, res.data);
+						return;
+					}
+					load(root, { lines: [t('saved', { id: body.id }), syncText(res.data.sync)] });
+				})
+				.catch(function () {
+					submit.disabled = false;
 					box.textContent = '';
 					box.classList.add('dh-result-error');
-					box.appendChild(el('p', errorText(res)));
-					showFieldErrors(form, res.data);
-					return;
-				}
-				load(root, { lines: [t('saved', { id: body.id }), syncText(res.data.sync)] });
-			}).catch(function () {
-				submit.disabled = false;
-				box.textContent = '';
-				box.classList.add('dh-result-error');
-				box.appendChild(el('p', t('unreachable')));
-			});
+					box.appendChild(el('p', t('unreachable')));
+				});
 		});
 	}
 

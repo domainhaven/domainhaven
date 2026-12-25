@@ -15,17 +15,20 @@
 	// ohne die Route) bleibt beides versteckt
 	function load() {
 		if (!pending) {
-			pending = core.request('GET', 'api/notices').then(function (res) {
-				return res.ok ? noticesCore.parseNotices(res.data) : null;
-			}, function () {
-				return null;
-			});
+			pending = core.request('GET', 'api/notices').then(
+				function (res) {
+					return res.ok ? noticesCore.parseNotices(res.data) : null;
+				},
+				function () {
+					return null;
+				},
+			);
 		}
 		return pending;
 	}
 
 	function showCount(state) {
-		var el = document.querySelector('header [data-dh-notice-count]');
+		var el = /** @type {HTMLElement | null} */ (document.querySelector('header [data-dh-notice-count]'));
 		if (!el) {
 			return;
 		}
@@ -108,14 +111,17 @@
 	// Domains mit eigener Erinnerungszeile stehen nicht auch unter "All good";
 	// nach dem Wegklicken kommen sie zurück
 	function showGood(rowless) {
-		var good = document.querySelector('main .dh-good');
+		var good = /** @type {HTMLElement | null} */ (document.querySelector('main .dh-good'));
 		if (!good) {
 			return;
 		}
-		var items = Array.prototype.slice.call(good.querySelectorAll('[data-dh-good]'));
-		var result = noticesCore.leaveOutReminded(items.map(function (li) {
-			return li.getAttribute('data-dh-good');
-		}), rowless);
+		var items = /** @type {HTMLElement[]} */ (Array.prototype.slice.call(good.querySelectorAll('[data-dh-good]')));
+		var result = noticesCore.leaveOutReminded(
+			items.map(function (li) {
+				return li.getAttribute('data-dh-good');
+			}),
+			rowless,
+		);
 		items.forEach(function (li, i) {
 			li.hidden = result.hidden[i];
 		});
@@ -152,18 +158,21 @@
 		function dismiss(ids, button) {
 			button.disabled = true;
 			status.textContent = core.translate(texts, 'saving');
-			core.request('POST', 'api/notices/dismiss', noticesCore.dismissBody(ids)).then(function (res) {
-				var next = res.ok ? noticesCore.parseNotices(res.data) : null;
-				if (next) {
-					update(next);
-					return;
-				}
-				status.textContent = core.responseError(texts, res);
-				button.disabled = false;
-			}, function () {
-				status.textContent = core.translate(texts, 'unreachable');
-				button.disabled = false;
-			});
+			core.request('POST', 'api/notices/dismiss', noticesCore.dismissBody(ids)).then(
+				function (res) {
+					var next = res.ok ? noticesCore.parseNotices(res.data) : null;
+					if (next) {
+						update(next);
+						return;
+					}
+					status.textContent = core.responseError(texts, res);
+					button.disabled = false;
+				},
+				function () {
+					status.textContent = core.translate(texts, 'unreachable');
+					button.disabled = false;
+				},
+			);
 		}
 
 		placed.matched.forEach(function (n, i) {
@@ -193,9 +202,12 @@
 			all.className = 'dh-notice-dismiss';
 			all.textContent = core.translate(texts, 'dismissAll');
 			all.addEventListener('click', function () {
-				dismiss(state.notices.map(function (n) {
-					return n.id;
-				}), all);
+				dismiss(
+					state.notices.map(function (n) {
+						return n.id;
+					}),
+					all,
+				);
 			});
 			actions.appendChild(all);
 		}
@@ -210,7 +222,7 @@
 	function update(state) {
 		pending = Promise.resolve(state);
 		showCount(state);
-		var section = document.querySelector('main [data-dh-notices]');
+		var section = /** @type {HTMLElement | null} */ (document.querySelector('main [data-dh-notices]'));
 		if (section) {
 			showList(section, state);
 		}
@@ -229,7 +241,7 @@
 				showCount(state);
 				return;
 			}
-			var section = document.querySelector('main [data-dh-notices]');
+			var section = /** @type {HTMLElement | null} */ (document.querySelector('main [data-dh-notices]'));
 			if (!section) {
 				return;
 			}

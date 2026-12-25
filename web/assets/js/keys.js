@@ -127,11 +127,14 @@
 		}
 
 		copyButton.addEventListener('click', function () {
-			copy(input).then(function () {
-				status.textContent = t('copied');
-			}, function () {
-				status.textContent = t('copyFailed');
-			});
+			copy(input).then(
+				function () {
+					status.textContent = t('copied');
+				},
+				function () {
+					status.textContent = t('copyFailed');
+				},
+			);
 		});
 		input.addEventListener('focus', function () {
 			input.select();
@@ -144,15 +147,18 @@
 			}
 			resetButton.disabled = true;
 			status.textContent = t('resetting');
-			request(kind, 'POST').then(function (res) {
-				if (show(res)) {
-					status.textContent = t(first ? 'created' : 'resetDone');
-				}
-				resetButton.disabled = false;
-			}, function () {
-				status.textContent = t('unreachable');
-				resetButton.disabled = false;
-			});
+			request(kind, 'POST').then(
+				function (res) {
+					if (show(res)) {
+						status.textContent = t(first ? 'created' : 'resetDone');
+					}
+					resetButton.disabled = false;
+				},
+				function () {
+					status.textContent = t('unreachable');
+					resetButton.disabled = false;
+				},
+			);
 		});
 
 		row.appendChild(input);
@@ -167,15 +173,18 @@
 		root.appendChild(status);
 
 		status.textContent = t('loading');
-		request(kind, 'GET').then(function (res) {
-			if (res.ok && core.calendar.noKeyYet(res.data)) {
-				showEmpty();
-			} else if (show(res)) {
-				status.textContent = '';
-			}
-		}, function () {
-			status.textContent = t('unreachable');
-		});
+		request(kind, 'GET').then(
+			function (res) {
+				if (res.ok && core.calendar.noKeyYet(res.data)) {
+					showEmpty();
+				} else if (show(res)) {
+					status.textContent = '';
+				}
+			},
+			function () {
+				status.textContent = t('unreachable');
+			},
+		);
 	}
 
 	document.addEventListener('mdp:rendered', function (event) {
