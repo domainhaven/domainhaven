@@ -40,6 +40,7 @@ const contactsResponse = `{
 }`
 
 func TestParseReadsContactsAndRedactions(t *testing.T) {
+	t.Parallel()
 	// Act
 	r, err := Parse([]byte(contactsResponse), "example-org.test")
 
@@ -73,6 +74,7 @@ func TestParseReadsContactsAndRedactions(t *testing.T) {
 }
 
 func TestParseWithoutContactsLeavesThemEmpty(t *testing.T) {
+	t.Parallel()
 	// Act
 	r, err := Parse(fixture(t, "domain-example-com.test.json"), "example-com.test")
 
@@ -86,6 +88,7 @@ func TestParseWithoutContactsLeavesThemEmpty(t *testing.T) {
 }
 
 func TestContactValuesAreCleaned(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	data := `{"ldhName": "example-org.test", "entities": [{"roles": ["registrant"], "vcardArray": ["vcard", [
 	  ["fn", {}, "text", "Mallory\u202e<script>\n"]]]}]}`

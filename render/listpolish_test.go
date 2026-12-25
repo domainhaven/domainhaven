@@ -14,6 +14,7 @@ import (
 )
 
 func TestDomainNameTLDSetsTheEndingApart(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"example-com.test":  `<span class="dh-sld">example&#45;com</span><span class="dh-tld">&#46;test</span>`,
 		"shop.example.co":   `<span class="dh-sld">shop&#46;example</span><span class="dh-tld">&#46;co</span>`,
@@ -33,6 +34,7 @@ func TestDomainNameTLDSetsTheEndingApart(t *testing.T) {
 }
 
 func TestDomainLinkTLDWithoutDetailPageIsPlainText(t *testing.T) {
+	t.Parallel()
 	// Act
 	got := domainLinkTLD("bad name.example")
 
@@ -43,6 +45,7 @@ func TestDomainLinkTLDWithoutDetailPageIsPlainText(t *testing.T) {
 }
 
 func TestRegistrarLabelsMatchTheAdapterSpecs(t *testing.T) {
+	t.Parallel()
 	for _, spec := range []struct{ adapter, label string }{
 		{inwx.Spec.Adapter, inwx.Spec.Label},
 		{ionos.Spec.Adapter, ionos.Spec.Label},
@@ -58,6 +61,7 @@ func TestRegistrarLabelsMatchTheAdapterSpecs(t *testing.T) {
 }
 
 func TestRegistrarCellNamesRegistrarAndAccount(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	accounts := []model.AccountStatus{
 		{ID: "inwx-main", Adapter: "inwx", Label: "INWX"},
@@ -88,6 +92,7 @@ func TestRegistrarCellNamesRegistrarAndAccount(t *testing.T) {
 }
 
 func TestDomainsAndDeadlinesShowTheRegistrarColumn(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(sampleDataset(), fixedNow)
 
@@ -104,6 +109,7 @@ func TestDomainsAndDeadlinesShowTheRegistrarColumn(t *testing.T) {
 }
 
 func TestEveryListColumnCarriesItsKey(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(sampleDataset(), fixedNow)
 
@@ -126,6 +132,7 @@ func TestEveryListColumnCarriesItsKey(t *testing.T) {
 }
 
 func TestDaysLeftFollowsTheDashboardBuckets(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	in := func(days int) model.Domain {
 		return model.Domain{Name: "x.example", Expires: ptr(fixedNow.AddDate(0, 0, days))}
@@ -162,6 +169,7 @@ func TestDaysLeftFollowsTheDashboardBuckets(t *testing.T) {
 }
 
 func TestDaysLeftBucketsAgreeWithTheDashboard(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	classes := map[expiryBucket]string{
 		bucketExpired: "dh-days-expired", bucketImminent: "dh-days-imminent",
@@ -182,6 +190,7 @@ func TestDaysLeftBucketsAgreeWithTheDashboard(t *testing.T) {
 }
 
 func TestListTextsCarryTheViewSwitch(t *testing.T) {
+	t.Parallel()
 	// Act
 	texts, _, ok := listTexts(t, string(Pages(sampleDataset(), fixedNow)[PageDomains]))
 

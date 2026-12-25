@@ -51,6 +51,7 @@ func getWithHost(h http.Handler, host, path string) *httptest.ResponseRecorder {
 var authModes = []string{"basic", "none"}
 
 func TestHostCheckAcceptsOwnNames(t *testing.T) {
+	t.Parallel()
 	hosts := map[string]string{
 		"ipv4":                       "192.0.2.10",
 		"ipv4 with port":             "192.0.2.10:8080",
@@ -91,6 +92,7 @@ func TestHostCheckAcceptsOwnNames(t *testing.T) {
 }
 
 func TestHostCheckRefusesOtherNames(t *testing.T) {
+	t.Parallel()
 	hosts := map[string]string{
 		"foreign name":              "other.example",
 		"foreign name with port":    "other.example:8080",
@@ -135,6 +137,7 @@ func TestHostCheckRefusesOtherNames(t *testing.T) {
 }
 
 func TestHostCheckComesBeforeTheSignIn(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := hostFixture(t, "basic")
 	req := httptest.NewRequest(http.MethodGet, "/api/domains", nil)
@@ -151,6 +154,7 @@ func TestHostCheckComesBeforeTheSignIn(t *testing.T) {
 }
 
 func TestHostCheckCoversEveryRouteButHealthz(t *testing.T) {
+	t.Parallel()
 	cases := map[string]int{
 		"/healthz":                http.StatusOK,
 		"/":                       http.StatusMisdirectedRequest,
@@ -179,6 +183,7 @@ func TestHostCheckCoversEveryRouteButHealthz(t *testing.T) {
 }
 
 func TestHostCheckRefusesPostBeforeItReachesTheService(t *testing.T) {
+	t.Parallel()
 	for _, mode := range authModes {
 		t.Run(mode, func(t *testing.T) {
 			// Arrange
@@ -216,6 +221,7 @@ func TestHostCheckRefusesPostBeforeItReachesTheService(t *testing.T) {
 }
 
 func TestHostCheckLogsEachRefusedNameOnce(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := hostFixture(t, "none")
 
@@ -238,6 +244,7 @@ func TestHostCheckLogsEachRefusedNameOnce(t *testing.T) {
 }
 
 func TestHostCheckStopsLoggingAfterManyNames(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := hostFixture(t, "none")
 
@@ -253,6 +260,7 @@ func TestHostCheckStopsLoggingAfterManyNames(t *testing.T) {
 }
 
 func TestHostWithoutPort(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"portfolio.test":       "portfolio.test",
 		"Portfolio.TEST:8080":  "portfolio.test",

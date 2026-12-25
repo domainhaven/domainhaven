@@ -18,6 +18,7 @@ func prefixes(t *testing.T, list ...string) []netip.Prefix {
 }
 
 func TestParseTrustedProxies(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		in   string
 		want []string
@@ -53,6 +54,7 @@ func TestParseTrustedProxies(t *testing.T) {
 }
 
 func TestParseTrustedProxiesRefusesInvalidEntries(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"host name":          "proxy.internal",
 		"ipv4 with port":     "192.0.2.10:443",
@@ -84,6 +86,7 @@ func TestParseTrustedProxiesRefusesInvalidEntries(t *testing.T) {
 }
 
 func TestParseTrustedProxiesNamesTheNetworkForHostBits(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := ParseTrustedProxies("192.0.2.7/24")
 
@@ -94,6 +97,7 @@ func TestParseTrustedProxiesNamesTheNetworkForHostBits(t *testing.T) {
 }
 
 func TestParseTrustedProxiesReportsEveryInvalidEntry(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := ParseTrustedProxies("192.0.2.10:443, 172.18.0.0/16, proxy.internal")
 
@@ -105,6 +109,7 @@ func TestParseTrustedProxiesReportsEveryInvalidEntry(t *testing.T) {
 }
 
 func TestLoadReadsTrustedProxiesFromTheEnvironment(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	getenv := env(map[string]string{EnvTrustedProxies: "172.18.0.0/16, 192.0.2.10"})
 
@@ -118,6 +123,7 @@ func TestLoadReadsTrustedProxiesFromTheEnvironment(t *testing.T) {
 }
 
 func TestLoadWithoutTrustedProxiesTrustsNoOne(t *testing.T) {
+	t.Parallel()
 	// Act
 	cfg, err := Load("/data", env(nil), files(nil))
 
@@ -128,6 +134,7 @@ func TestLoadWithoutTrustedProxiesTrustsNoOne(t *testing.T) {
 }
 
 func TestLoadRefusesInvalidTrustedProxies(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	getenv := env(map[string]string{EnvTrustedProxies: "172.18.0.1/16"})
 
@@ -141,6 +148,7 @@ func TestLoadRefusesInvalidTrustedProxies(t *testing.T) {
 }
 
 func TestLoadTakesTrustedProxiesNotFromTheConfigFile(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := Load("/data", env(nil), files(map[string]string{"/data/config.json": `{"trusted_proxies": "0.0.0.0/0"}`}))
 
@@ -151,6 +159,7 @@ func TestLoadTakesTrustedProxiesNotFromTheConfigFile(t *testing.T) {
 }
 
 func TestTrustedProxiesIsReserved(t *testing.T) {
+	t.Parallel()
 	// Assert
 	if !slices.Contains(ReservedEnv, EnvTrustedProxies) {
 		t.Fatalf("%s is not in ReservedEnv", EnvTrustedProxies)
@@ -158,6 +167,7 @@ func TestTrustedProxiesIsReserved(t *testing.T) {
 }
 
 func TestTrustedProxiesForEveryAddress(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		in   string
 		want []string
@@ -191,6 +201,7 @@ func TestTrustedProxiesForEveryAddress(t *testing.T) {
 }
 
 func TestTrustedProxiesTooWide(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		in   string
 		want []string

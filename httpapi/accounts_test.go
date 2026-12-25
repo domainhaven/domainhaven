@@ -90,6 +90,7 @@ func (f accountsFixture) list(t *testing.T) accounts.Overview {
 }
 
 func TestCreateAccountWritesConfigAndReloadsWithoutRestart(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newAccountsFixture(t, basicAuth(t), `{"sync_interval": "2h", "rdap_enabled": false}`)
 
@@ -118,6 +119,7 @@ func TestCreateAccountWritesConfigAndReloadsWithoutRestart(t *testing.T) {
 }
 
 func TestListAccountsShowsWhetherVariablesAreSetButNeverValues(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newAccountsFixture(t, basicAuth(t), `{"accounts": [{"id": "inwx-main", "adapter": "inwx", "secrets": {
 		"user": "DOMAINHAVEN_INWX_MAIN_USER", "password": "DOMAINHAVEN_INWX_MAIN_PASSWORD", "totp_secret": "DOMAINHAVEN_INWX_MAIN_TOTP_SECRET"}}]}`)
@@ -153,6 +155,7 @@ func TestListAccountsShowsWhetherVariablesAreSetButNeverValues(t *testing.T) {
 }
 
 func TestAccountFormValidatesOnTheServer(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		body  string
 		field string
@@ -205,6 +208,7 @@ func TestAccountFormValidatesOnTheServer(t *testing.T) {
 }
 
 func TestAccountRequestsCannotCarrySecretValues(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newAccountsFixture(t, basicAuth(t), "")
 
@@ -218,6 +222,7 @@ func TestAccountRequestsCannotCarrySecretValues(t *testing.T) {
 }
 
 func TestUpdateAndRemoveAccount(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newAccountsFixture(t, basicAuth(t), `{"listen_addr": ":9090", "accounts": [
 		{"id": "inwx-main", "adapter": "inwx", "secrets": {"user": "INWX_USER", "password": "INWX_PASSWORD"}},
@@ -245,6 +250,7 @@ func TestUpdateAndRemoveAccount(t *testing.T) {
 }
 
 func TestInvalidConfigFileIsNotOverwritten(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	broken := `{"acounts": []}`
 	f := newAccountsFixture(t, basicAuth(t), broken)
@@ -262,6 +268,7 @@ func TestInvalidConfigFileIsNotOverwritten(t *testing.T) {
 }
 
 func TestAccountRoutesRefuseUnsafeRequests(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		auth Authenticator
 		req  request
@@ -307,6 +314,7 @@ func TestAccountRoutesRefuseUnsafeRequests(t *testing.T) {
 }
 
 func TestAccountRoutesAreAbsentWithoutService(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := domainsHandler(t, nil)
 

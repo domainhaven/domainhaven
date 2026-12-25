@@ -173,6 +173,7 @@ var (
 )
 
 func TestInRange(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		version, r string
 		want       bool
@@ -200,6 +201,7 @@ func TestInRange(t *testing.T) {
 }
 
 func TestLowestAbove(t *testing.T) {
+	t.Parallel()
 	if got := lowestAbove(mustParse("0.1.0"), ">= 0.2.0, 0.1.2, v0.1.0, junk"); got != "0.1.2" {
 		t.Fatalf("lowestAbove = %q", got)
 	}
@@ -209,6 +211,7 @@ func TestLowestAbove(t *testing.T) {
 }
 
 func TestValidGHSA(t *testing.T) {
+	t.Parallel()
 	for id, want := range map[string]bool{
 		"GHSA-4946-22jg-pg7m": true, "GHSA-4946-22jg": false, "GHSA-4946-22JG-pg7m": false,
 		"GHSA-49/6-22jg-pg7m": false, "CVE-2026-1-2": false,
@@ -220,12 +223,14 @@ func TestValidGHSA(t *testing.T) {
 }
 
 func TestTruncate(t *testing.T) {
+	t.Parallel()
 	if got := truncate("  äbcdef ", 4); got != "äbc…" {
 		t.Fatalf("truncate = %q", got)
 	}
 }
 
 func TestAdvisoryForRunningVersion(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.2"), "")
@@ -258,6 +263,7 @@ func TestAdvisoryForRunningVersion(t *testing.T) {
 }
 
 func TestVulnerabilitiesFixedInLatestRelease(t *testing.T) {
+	t.Parallel()
 	// Arrange: die laufende Version bringt ihre Funde im Image mit, das neue
 	// Release nennt in seinen Notizen nur noch LOW
 	api := newFakeAPI()
@@ -284,6 +290,7 @@ func TestVulnerabilitiesFixedInLatestRelease(t *testing.T) {
 }
 
 func TestVulnerabilitiesPartlyFixed(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1", medium), "")
 	api.set(pathAdvisories, 0, "[]", "")
@@ -298,6 +305,7 @@ func TestVulnerabilitiesPartlyFixed(t *testing.T) {
 }
 
 func TestVulnerabilitiesWithoutNewerRelease(t *testing.T) {
+	t.Parallel()
 	// Arrange: die laufende Version ist die neueste
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0", high), "")
@@ -315,6 +323,7 @@ func TestVulnerabilitiesWithoutNewerRelease(t *testing.T) {
 }
 
 func TestLatestNotesWithoutFindingsListFixNothing(t *testing.T) {
+	t.Parallel()
 	// Arrange: Notizen eines Releases ohne Liste (etwa von Hand geschrieben)
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseJSON("v0.1.1", `"Just notes"`), "")
@@ -330,6 +339,7 @@ func TestLatestNotesWithoutFindingsListFixNothing(t *testing.T) {
 }
 
 func TestCleanScanStaysPlain(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
 	api.set(pathAdvisories, 0, "[]", "")
@@ -344,6 +354,7 @@ func TestCleanScanStaysPlain(t *testing.T) {
 }
 
 func TestImageWithoutScanShowsNothing(t *testing.T) {
+	t.Parallel()
 	// Arrange: lokaler Build ohne die Dateien unter SBOMDir
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
@@ -359,6 +370,7 @@ func TestImageWithoutScanShowsNothing(t *testing.T) {
 }
 
 func TestLatestFindingsKeptOn304AndFetchedAfterEnablingSecurity(t *testing.T) {
+	t.Parallel()
 	// Arrange: erst nur die Versionsabfrage, die ETag und Release im Cache lässt
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1", medium), `"l1"`)
@@ -390,6 +402,7 @@ func TestLatestFindingsKeptOn304AndFetchedAfterEnablingSecurity(t *testing.T) {
 }
 
 func TestNewReleaseReplacesLatestFindings(t *testing.T) {
+	t.Parallel()
 	// Arrange: 0.1.1 hat noch Funde; danach erscheint 0.1.2 ohne
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1", high), `"l1"`)
@@ -412,6 +425,7 @@ func TestNewReleaseReplacesLatestFindings(t *testing.T) {
 }
 
 func TestSecurityCacheStartsAfreshAfterUpgrade(t *testing.T) {
+	t.Parallel()
 	// Arrange: 0.1.0 kennt Funde
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), `"l1"`)
@@ -433,6 +447,7 @@ func TestSecurityCacheStartsAfreshAfterUpgrade(t *testing.T) {
 }
 
 func TestSecurityErrorsKeepLastState(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
@@ -456,6 +471,7 @@ func TestSecurityErrorsKeepLastState(t *testing.T) {
 }
 
 func TestSecurityNotificationOncePerFinding(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
@@ -489,6 +505,7 @@ func TestSecurityNotificationOncePerFinding(t *testing.T) {
 }
 
 func TestSecurityOffAsksOnlyForLatest(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
 	c := newSecChecker(t, api, "0.1.0", "")
@@ -507,6 +524,7 @@ func TestSecurityOffAsksOnlyForLatest(t *testing.T) {
 }
 
 func TestResponseLargerThanLimitIsAnError(t *testing.T) {
+	t.Parallel()
 	api := newFakeAPI()
 	api.set(pathLatest, 0, strings.Repeat(" ", maxResponseBody+1), "")
 	c := newSecChecker(t, api, "0.1.0", "")
@@ -519,6 +537,7 @@ func TestResponseLargerThanLimitIsAnError(t *testing.T) {
 }
 
 func TestSecurityNotificationNotRepeatedAfterRestart(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	path := filepath.Join(t.TempDir(), "update-check.json")
 	dir := scanDir(t, high)
@@ -546,6 +565,7 @@ func TestSecurityNotificationNotRepeatedAfterRestart(t *testing.T) {
 }
 
 func TestWithoutNotifierLogsOnlyASummary(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")
@@ -572,6 +592,7 @@ func TestWithoutNotifierLogsOnlyASummary(t *testing.T) {
 }
 
 func TestNewest(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ a, b, want string }{
 		{"", "0.1.1", "0.1.1"},
 		{"0.1.2", "0.1.1", "0.1.2"},
@@ -585,6 +606,7 @@ func TestNewest(t *testing.T) {
 }
 
 func TestSecurityNoticesKeepNotifiedFindings(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.0"), "")
@@ -611,6 +633,7 @@ func TestSecurityNoticesKeepNotifiedFindings(t *testing.T) {
 }
 
 func TestSecurityOffHidesCachedFindings(t *testing.T) {
+	t.Parallel()
 	// Arrange: ein Lauf mit Sicherheitsabfrage hinterlässt Funde im Cache
 	api := newFakeAPI()
 	api.set(pathLatest, 0, releaseWithAssets("v0.1.1"), "")

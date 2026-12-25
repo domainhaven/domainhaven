@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseVersion(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want string
@@ -51,6 +52,7 @@ func TestParseVersion(t *testing.T) {
 }
 
 func TestParseVersionRejectsVeryLongInput(t *testing.T) {
+	t.Parallel()
 	long := "1.2.3-" + string(make([]byte, 200))
 	if _, ok := ParseVersion(long); ok {
 		t.Fatal("ok = true for a 206-byte version")
@@ -58,6 +60,7 @@ func TestParseVersionRejectsVeryLongInput(t *testing.T) {
 }
 
 func TestCompareFollowsSemVerPrecedence(t *testing.T) {
+	t.Parallel()
 	// Arrange: Reihenfolge aus semver.org, Abschnitt 11, ergänzt um Kernteile
 	ordered := []string{
 		"0.1.0",
@@ -103,6 +106,7 @@ func TestCompareFollowsSemVerPrecedence(t *testing.T) {
 }
 
 func TestCompareIgnoresBuildMetadata(t *testing.T) {
+	t.Parallel()
 	a, _ := ParseVersion("1.0.0+one")
 	b, _ := ParseVersion("1.0.0+two")
 	if a.Compare(b) != 0 {
@@ -111,6 +115,7 @@ func TestCompareIgnoresBuildMetadata(t *testing.T) {
 }
 
 func TestSortWithCompare(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	in := []string{"0.2.0", "0.10.0", "0.2.0-rc.1", "0.1.0"}
 	vs := make([]Version, len(in))

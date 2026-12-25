@@ -40,6 +40,7 @@ func newService(t *testing.T, sync SyncTrigger) (*Service, *recordingAudit) {
 }
 
 func TestSyncStateAfterSaving(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		sync SyncTrigger
 		want string
@@ -66,6 +67,7 @@ func TestSyncStateAfterSaving(t *testing.T) {
 }
 
 func TestCreateFillsDefaultsAndReportsFileVariants(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, rec := newService(t, nil)
 
@@ -92,6 +94,7 @@ func TestCreateFillsDefaultsAndReportsFileVariants(t *testing.T) {
 }
 
 func TestManualAccountHasNoSecrets(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := newService(t, nil)
 
@@ -105,6 +108,7 @@ func TestManualAccountHasNoSecrets(t *testing.T) {
 }
 
 func TestFailedChangeIsAudited(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, rec := newService(t, nil)
 
@@ -118,6 +122,7 @@ func TestFailedChangeIsAudited(t *testing.T) {
 }
 
 func TestValidationErrorsAreAllReported(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := newService(t, nil)
 
@@ -135,6 +140,7 @@ func TestValidationErrorsAreAllReported(t *testing.T) {
 }
 
 func TestDetectedAccountsSurviveASaveAndCanBeAdopted(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := newService(t, nil)
 	detected := model.RegistrarAccount{ID: "ionos-main", Adapter: "ionos", Origin: model.OriginDetected,
@@ -169,6 +175,7 @@ func TestDetectedAccountsSurviveASaveAndCanBeAdopted(t *testing.T) {
 }
 
 func TestSecretsMustBelongToTheAdapter(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s, _ := newService(t, nil)
 	legacy := model.RegistrarAccount{ID: "ionos-main", Adapter: "ionos",

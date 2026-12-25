@@ -21,6 +21,7 @@ const testFile = "key.json"
 func newFile(dir string) *File { return New(filepath.Join(dir, testFile), "key-reset", nil) }
 
 func TestTokenIsCreatedOnFirstUseAndThenKept(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	keys := newFile(dir)
@@ -53,6 +54,7 @@ func TestTokenIsCreatedOnFirstUseAndThenKept(t *testing.T) {
 }
 
 func TestCreatedAtComesFromTheClock(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	now := time.Date(2026, 12, 15, 9, 30, 0, 0, time.FixedZone("CET", 3600))
@@ -74,6 +76,7 @@ func TestCreatedAtComesFromTheClock(t *testing.T) {
 }
 
 func TestTokensDifferBetweenFiles(t *testing.T) {
+	t.Parallel()
 	a, _ := newFile(t.TempDir()).Token()
 	b, _ := newFile(t.TempDir()).Token()
 	if a == b {
@@ -82,6 +85,7 @@ func TestTokensDifferBetweenFiles(t *testing.T) {
 }
 
 func TestCheckAcceptsOnlyTheCurrentToken(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	keys := newFile(t.TempDir())
 	before, err := keys.Check("anything")
@@ -106,6 +110,7 @@ func TestCheckAcceptsOnlyTheCurrentToken(t *testing.T) {
 }
 
 func TestResetByAnotherProcessTakesEffectAtOnce(t *testing.T) {
+	t.Parallel()
 	// Arrange: der Server und der Unterbefehl zum Erneuern teilen die Datei
 	dir := t.TempDir()
 	server := newFile(dir)
@@ -127,6 +132,7 @@ func TestResetByAnotherProcessTakesEffectAtOnce(t *testing.T) {
 }
 
 func TestBrokenTokenFileIsAnError(t *testing.T) {
+	t.Parallel()
 	tests := map[string]string{
 		"not json":       "{",
 		"schema":         `{"schema_version":2,"token":"x"}`,
@@ -162,6 +168,7 @@ func TestBrokenTokenFileIsAnError(t *testing.T) {
 }
 
 func TestInvalidTokenNamesTheResetCommand(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, testFile), []byte(`{"schema_version":1,"token":"abc"}`), 0o600); err != nil {
@@ -178,6 +185,7 @@ func TestInvalidTokenNamesTheResetCommand(t *testing.T) {
 }
 
 func TestUnreadableTokenFileIsAnError(t *testing.T) {
+	t.Parallel()
 	// Arrange: ein Verzeichnis an Stelle der Datei lässt sich nicht lesen
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, testFile), 0o700); err != nil {
@@ -199,6 +207,7 @@ func TestUnreadableTokenFileIsAnError(t *testing.T) {
 }
 
 func TestConcurrentFirstUseYieldsOneToken(t *testing.T) {
+	t.Parallel()
 	keys := newFile(t.TempDir())
 	var wg sync.WaitGroup
 	got := make([]string, 8)
@@ -218,6 +227,7 @@ type recordingAudit struct{ events []audit.Event }
 func (r *recordingAudit) Emit(_ context.Context, e audit.Event) { r.events = append(r.events, e) }
 
 func TestResetAudited(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		unwritable  bool
@@ -269,6 +279,7 @@ func TestResetAudited(t *testing.T) {
 }
 
 func TestResetAuditedWithoutEmitter(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	keys := newFile(t.TempDir())
 
@@ -282,6 +293,7 @@ func TestResetAuditedWithoutEmitter(t *testing.T) {
 }
 
 func TestCurrentCreatesNothing(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	keys := newFile(dir)

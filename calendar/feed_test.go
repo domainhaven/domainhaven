@@ -37,6 +37,7 @@ func events(t *testing.T, feed []byte) []string {
 }
 
 func TestBuildWritesAValidCalendarFrame(t *testing.T) {
+	t.Parallel()
 	// Act
 	feed := string(Build(nil, Options{Now: stamp}))
 
@@ -61,6 +62,7 @@ func TestBuildWritesAValidCalendarFrame(t *testing.T) {
 }
 
 func TestBuildHasNoVersionInformation(t *testing.T) {
+	t.Parallel()
 	feed := string(Build([]model.Domain{{Name: "example-com.test", Expires: at("2027-01-15T12:00:00Z"), Source: model.SourceRegistrar}}, Options{Now: stamp}))
 	for _, bad := range []string{"dev", "edge", "0.1", "commit"} {
 		if strings.Contains(strings.ToLower(feed), bad) {
@@ -70,6 +72,7 @@ func TestBuildHasNoVersionInformation(t *testing.T) {
 }
 
 func TestBuildWritesOneAllDayEventPerActiveDomain(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	domains := []model.Domain{
 		{Name: "later.example", Account: "inwx-main", Source: model.SourceRegistrar, Expires: at("2027-06-01T00:00:00Z"), AutoRenew: yes()},
@@ -106,6 +109,7 @@ func TestBuildWritesOneAllDayEventPerActiveDomain(t *testing.T) {
 }
 
 func TestBuildKeepsTheUIDWhenTheExpiryDateChanges(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	before := []model.Domain{{Name: "example-com.test", Source: model.SourceRegistrar, Expires: at("2027-01-15T00:00:00Z")}}
 	after := []model.Domain{{Name: "example-com.test", Source: model.SourceRegistrar, Expires: at("2028-01-15T00:00:00Z")}}
@@ -125,6 +129,7 @@ func TestBuildKeepsTheUIDWhenTheExpiryDateChanges(t *testing.T) {
 }
 
 func TestBuildTakesTheEarliestExpiryPerName(t *testing.T) {
+	t.Parallel()
 	domains := []model.Domain{
 		{Name: "example-com.test", Account: "a", Source: model.SourceRegistrar, Expires: at("2027-03-01T00:00:00Z")},
 		{Name: "example-com.test", Account: "b", Source: model.SourceRegistrar, Expires: at("2027-02-01T00:00:00Z")},
@@ -136,6 +141,7 @@ func TestBuildTakesTheEarliestExpiryPerName(t *testing.T) {
 }
 
 func TestBuildShowsUnicodeNamesAndKeepsPunycodeInTheUID(t *testing.T) {
+	t.Parallel()
 	domains := []model.Domain{{Name: "xn--bcher-kva.example", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
 	got := events(t, Build(domains, Options{Now: stamp}))[0]
 	if !strings.Contains(got, "SUMMARY:bücher.example expires\r\n") || !strings.Contains(got, "UID:expiry-xn--bcher-kva.example@domainhaven\r\n") {
@@ -144,6 +150,7 @@ func TestBuildShowsUnicodeNamesAndKeepsPunycodeInTheUID(t *testing.T) {
 }
 
 func TestBuildAddsAnAlarmPerReminderDayAt9(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	domains := []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
 
@@ -166,6 +173,7 @@ func TestBuildAddsAnAlarmPerReminderDayAt9(t *testing.T) {
 }
 
 func TestBuildWithoutReminderDaysHasNoAlarms(t *testing.T) {
+	t.Parallel()
 	domains := []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
 	if got := string(Build(domains, Options{Days: []int{}, Now: stamp})); strings.Contains(got, "VALARM") {
 		t.Errorf("feed has alarms:\n%s", got)
@@ -173,6 +181,7 @@ func TestBuildWithoutReminderDaysHasNoAlarms(t *testing.T) {
 }
 
 func TestBuildLinksTheDetailPageWithABaseURL(t *testing.T) {
+	t.Parallel()
 	domains := []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
 
 	with := events(t, Build(domains, Options{BaseURL: "https://dh.portfolio.test/app/", Now: stamp}))[0]
@@ -187,6 +196,7 @@ func TestBuildLinksTheDetailPageWithABaseURL(t *testing.T) {
 }
 
 func TestBuildIsStableForTheSamePortfolio(t *testing.T) {
+	t.Parallel()
 	domains := []model.Domain{
 		{Name: "b.example", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")},
 		{Name: "a.example", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")},
@@ -207,6 +217,7 @@ func TestBuildIsStableForTheSamePortfolio(t *testing.T) {
 }
 
 func TestTrigger(t *testing.T) {
+	t.Parallel()
 	tests := map[int]string{0: "PT9H", -3: "PT9H", 1: "-P0DT15H", 7: "-P6DT15H", 30: "-P29DT15H"}
 	for d, want := range tests {
 		if got := trigger(d); got != want {

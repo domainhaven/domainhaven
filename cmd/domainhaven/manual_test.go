@@ -135,13 +135,33 @@ func call(t *testing.T, method, url, body string) (int, string) {
 	return resp.StatusCode, string(data)
 }
 
+// pollTimeout ist die Grenze, nach der ein Test beim Warten aufgibt. Sie ist
+// großzügig, weil sie nur beim Fehlschlag zählt: unter Last braucht ein Server
+// länger.
+const pollTimeout = 30 * time.Second
+
+// poll ruft cond auf, bis sie true liefert oder pollTimeout abläuft.
+func poll(cond func() bool) bool {
+	for deadline := time.Now().Add(pollTimeout); time.Now().Before(deadline); {
+		if cond() {
+			return true
+		}
+		// Echtes Warten: der Server läuft mit echten Sockets und Dateien und
+		// meldet dem Test nicht, wann er so weit ist; synctest kann das nicht
+		// steuern
+		time.Sleep(20 * time.Millisecond)
+	}
+	return false
+}
+
 func waitFor(t *testing.T, url, want string) string {
 	t.Helper()
 	var body string
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if _, body = call(t, http.MethodGet, url, ""); strings.Contains(body, want) {
-			return body
-		}
+	if poll(func() bool {
+		_, body = call(t, http.MethodGet, url, "")
+		return strings.Contains(body, want)
+	}) {
+		return body
 	}
 	t.Fatalf("%s never contained %q:\n%s", url, want, body)
 	return ""

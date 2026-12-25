@@ -82,6 +82,7 @@ func dataset(domains ...model.Domain) model.Dataset {
 }
 
 func TestExpiryReminderComesOncePerThreshold(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -115,6 +116,7 @@ func TestExpiryReminderComesOncePerThreshold(t *testing.T) {
 }
 
 func TestExpiryReminderSendsOnlyTheSmallestThresholdAfterAPause(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -138,6 +140,7 @@ func TestExpiryReminderSendsOnlyTheSmallestThresholdAfterAPause(t *testing.T) {
 }
 
 func TestExpiryReminderStartsAgainAfterARenewal(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -157,6 +160,7 @@ func TestExpiryReminderStartsAgainAfterARenewal(t *testing.T) {
 }
 
 func TestExpiryReminderSkipsArchivedAndUndatedDomainsAndForgetsThem(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	st.state = model.NewNotifyState()
@@ -179,6 +183,7 @@ func TestExpiryReminderSkipsArchivedAndUndatedDomainsAndForgetsThem(t *testing.T
 }
 
 func TestExpiryReminderUsesTheEarliestRecordOfAName(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -199,6 +204,7 @@ func TestExpiryReminderUsesTheEarliestRecordOfAName(t *testing.T) {
 }
 
 func TestExpiryReminderSaysToday(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -218,6 +224,7 @@ func TestExpiryReminderSaysToday(t *testing.T) {
 }
 
 func TestExpiryRemindersBecomeOneSummaryWhenManyAreDue(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -255,6 +262,7 @@ func TestExpiryRemindersBecomeOneSummaryWhenManyAreDue(t *testing.T) {
 }
 
 func TestExpirySummaryKeepsDefaultPriorityWhenNothingIsUrgent(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -275,6 +283,7 @@ func TestExpirySummaryKeepsDefaultPriorityWhenNothingIsUrgent(t *testing.T) {
 }
 
 func TestExpiryRemindersAreRetriedWhenSendingFails(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{fail: true}, &memState{}
 	now := start
@@ -298,6 +307,7 @@ func TestExpiryRemindersAreRetriedWhenSendingFails(t *testing.T) {
 }
 
 func TestNoExpiryRemindersWithoutDays(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -314,6 +324,7 @@ func TestNoExpiryRemindersWithoutDays(t *testing.T) {
 }
 
 func TestSyncFailureIsReportedOncePerStreakAndOnRecovery(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{}, &memState{}
 	now := start
@@ -350,6 +361,7 @@ func TestSyncFailureIsReportedOncePerStreakAndOnRecovery(t *testing.T) {
 }
 
 func TestSyncNotificationsAreRetriedAndRemovedAccountsForgotten(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec, st := &recorder{fail: true}, &memState{}
 	st.state = model.NewNotifyState()
@@ -376,6 +388,7 @@ func TestSyncNotificationsAreRetriedAndRemovedAccountsForgotten(t *testing.T) {
 }
 
 func TestObserveLogsStateErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec := &recorder{}
 	now := start
@@ -393,6 +406,7 @@ func TestObserveLogsStateErrors(t *testing.T) {
 }
 
 func TestServiceWithNtfyAndTheFileStore(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	stub := newNtfyStub(t)
 	dir := t.TempDir()
@@ -411,6 +425,7 @@ func TestServiceWithNtfyAndTheFileStore(t *testing.T) {
 }
 
 func TestTestMessage(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec := &recorder{}
 
@@ -431,6 +446,7 @@ func TestTestMessage(t *testing.T) {
 }
 
 func TestUpdateAvailableMessage(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec := &recorder{}
 
@@ -449,6 +465,7 @@ func TestUpdateAvailableMessage(t *testing.T) {
 }
 
 func TestSecurityNoticeMessage(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec := &recorder{}
 

@@ -15,6 +15,7 @@ import (
 const plain = "s3cr3t-value"
 
 func TestValueRedactsInFmt(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	v := NewValue(plain)
 	formats := []string{"%v", "%+v", "%#v", "%s", "%q", "%d", "%x", "%X"}
@@ -31,6 +32,7 @@ func TestValueRedactsInFmt(t *testing.T) {
 }
 
 func TestValueRedactsInsideStructs(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	wrapper := struct{ Password Value }{NewValue(plain)}
 
@@ -44,6 +46,7 @@ func TestValueRedactsInsideStructs(t *testing.T) {
 }
 
 func TestValueRedactsInSlog(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	var text, js bytes.Buffer
 	v := NewValue(plain)
@@ -61,6 +64,7 @@ func TestValueRedactsInSlog(t *testing.T) {
 }
 
 func TestValueRedactsInJSON(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	payload := map[string]Value{"pw": NewValue(plain)}
 
@@ -74,6 +78,7 @@ func TestValueRedactsInJSON(t *testing.T) {
 }
 
 func TestValueRevealReturnsPlainText(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	v := NewValue(plain)
 
@@ -99,6 +104,7 @@ func envBackend(vars, files map[string]string) Env {
 }
 
 func TestEnvLookupReadsVariable(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	backend := envBackend(map[string]string{"DOMAINHAVEN_X": plain}, nil)
 
@@ -112,6 +118,7 @@ func TestEnvLookupReadsVariable(t *testing.T) {
 }
 
 func TestEnvLookupFileWinsAndKeepsInnerSpaces(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	backend := envBackend(
 		map[string]string{"DOMAINHAVEN_X": "ignored", "DOMAINHAVEN_X_FILE": "/run/secrets/x"},
@@ -128,6 +135,7 @@ func TestEnvLookupFileWinsAndKeepsInnerSpaces(t *testing.T) {
 }
 
 func TestEnvLookupErrors(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		vars, files map[string]string
 		ref         string
@@ -156,6 +164,7 @@ func TestEnvLookupErrors(t *testing.T) {
 }
 
 func TestEnvLookupRejectsEmptyFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	backend := envBackend(map[string]string{"DOMAINHAVEN_X_FILE": "/f"}, map[string]string{"/f": "\n"})
 
