@@ -79,12 +79,16 @@ font service is used.
 
 ### Sizes and targets
 
-Text uses four sizes from `tokens.css`, and none is below 12 px:
-`--dh-text-xs` (12 px), `--dh-text-s` (14 px), `--dh-text-m` (16 px) and
-`--dh-text-l` (20 px). Domain names and code are set at 0.94 of the
-surrounding size, an optical correction for the monospace face, so they are
-13 px or larger. Where twelve month columns get too narrow, month and year
-run vertically instead of shrinking.
+Text uses four sizes from `tokens.css`, and no others: `--dh-text-l`
+(20 px) for the page title, `--dh-text-m` (16 px) for body text, controls and
+domain names, `--dh-text-s` (14 px) for meta text and tables and
+`--dh-text-xs` (12 px) for labels such as `// needs a look`.
+`web/tests/typescale.test.mjs` fails on any other size in the stylesheets.
+Where twelve month columns get too narrow, month and year run vertically
+instead of shrinking.
+
+Every page starts with its command line (`$ domainhaven …`) and below it one
+visible `h1`.
 
 Controls and links are at least `--dh-target` high: 24 px, and 44 px with a
 coarse pointer (touch). For a checkbox the whole label is the target.
@@ -117,7 +121,9 @@ From left to right:
    attention, so it follows the emphasis rule and uses the alarm colour.
 
 On narrow screens the navigation moves to a second row below mark and name;
-with four items it needs no menu yet.
+with four items it needs no menu yet. The first row then shows short forms:
+*+ add*, the number of notices and *auth off* (*DEV*); screen readers still get
+the full words. Below 22rem only the mark stays of mark and name.
 
 ## Views
 
@@ -141,9 +147,10 @@ two lines per domain; the table view, when chosen, scrolls sideways.
 
 Every other table, such as the key-value tables of the detail and account
 pages or the tables on the stats page, also scrolls sideways when it is
-wider than the screen. A small button in its top right corner (shown on
-hover, always shown on touch screens) opens the table enlarged in a dialog
-over the page; *Close*, Escape or a click beside it closes the dialog. Large
+wider than the screen. Only then does a small button appear above its right
+edge, in the line of the section heading where there is one
+(`assets/js/tables.js`); it opens the table enlarged in a dialog over the
+page; *Close*, Escape or a click beside it closes the dialog. Large
 images get the same button. The domain lists have no such button: the
 enlarged copy would lose their search, filters, sort buttons and compact
 view.
