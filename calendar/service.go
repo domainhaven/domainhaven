@@ -1,7 +1,9 @@
 package calendar
 
 import (
+	"bytes"
 	"context"
+	"sync"
 	"time"
 
 	"github.com/domainhaven/domainhaven/audit"
@@ -22,15 +24,33 @@ type Service struct {
 	// Audit ist optional; ohne ihn steht ein neuer Link nicht im Audit-Log
 	Audit audit.Emitter
 	Now   func() time.Time
+
+	mu sync.Mutex
+	// last ist der zuletzt gelieferte Feed, lastStamp sein DTSTAMP
+	last      []byte
+	lastStamp time.Time
 }
 
-// Feed erzeugt den Kalender aus dem aktuellen Bestand.
+// Feed erzeugt den Kalender aus dem aktuellen Bestand. DTSTAMP ist der
+// Zeitpunkt, zu dem sich der Inhalt zuletzt geändert hat, nicht der des
+// Abrufs: so bleibt der Feed bei gleichem Bestand Byte für Byte gleich, und
+// eine Kalender-App bekommt mit ihrem ETag 304. Der Aufrufer darf das
+// Ergebnis nicht verändern.
 func (s *Service) Feed(ctx context.Context) ([]byte, error) {
 	ds, err := s.Store.Load(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return Build(ds.Domains, Options{Days: s.Days, BaseURL: s.BaseURL, Now: s.now()}), nil
+	o := Options{Days: s.Days, BaseURL: s.BaseURL}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	o.Now = s.lastStamp
+	if s.last != nil && bytes.Equal(Build(ds.Domains, o), s.last) {
+		return s.last, nil
+	}
+	o.Now = s.now()
+	s.last, s.lastStamp = Build(ds.Domains, o), o.Now
+	return s.last, nil
 }
 
 // Token liefert das Token des Links, "" wenn es noch keines gibt; erst

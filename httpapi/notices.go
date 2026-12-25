@@ -48,7 +48,7 @@ func listNotices(n Notices, log *slog.Logger) http.Handler {
 			writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, "the notices could not be read; see the log", err)})
 			return
 		}
-		writeJSON(w, http.StatusOK, noticesResponse(ns))
+		serveJSON(w, r, log, noticesResponse(ns))
 	})
 }
 

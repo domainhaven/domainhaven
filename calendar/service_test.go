@@ -1,12 +1,14 @@
 package calendar
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/domainhaven/domainhaven/audit"
 	"github.com/domainhaven/domainhaven/model"
@@ -119,5 +121,30 @@ func TestServiceFeedReadsTheStore(t *testing.T) {
 	}
 	if _, err := (&Service{Store: fakeStore{err: errors.New("boom")}}).Feed(context.Background()); err == nil {
 		t.Error("store error not returned")
+	}
+}
+
+func TestServiceFeedStaysTheSameUntilThePortfolioChanges(t *testing.T) {
+	// Arrange
+	now := stamp
+	ds := model.Dataset{Domains: []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}}
+	s := &Service{Store: fakeStore{ds: ds}, Now: func() time.Time { return now }}
+	first, err1 := s.Feed(context.Background())
+
+	// Act
+	now = now.Add(time.Hour)
+	same, err2 := s.Feed(context.Background())
+	ds.Domains[0].Expires = at("2028-01-15T00:00:00Z")
+	changed, err3 := s.Feed(context.Background())
+
+	// Assert
+	if err := errors.Join(err1, err2, err3); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(same, first) || !strings.Contains(string(same), "DTSTAMP:20261204T101530Z") {
+		t.Errorf("feed changed without a change of the portfolio:\n%s", same)
+	}
+	if !strings.Contains(string(changed), "DTSTAMP:20261204T111530Z") {
+		t.Errorf("feed kept the old DTSTAMP after a change:\n%s", changed)
 	}
 }
