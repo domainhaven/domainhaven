@@ -52,7 +52,7 @@ func domainLink(name string) string {
 // addDetailPages ergänzt pages um eine Detailseite je Domainname. Steht ein
 // Name mehrfach im Bestand (etwa bei zwei Konten), zeigt seine Seite alle
 // Datensätze.
-func addDetailPages(pages map[string][]byte, ds model.Dataset, contacts map[string]model.ContactRecord, now time.Time) {
+func addDetailPages(pages map[string][]byte, ds model.Dataset, contacts map[string]model.ContactRecord) {
 	byName := map[string][]model.Domain{}
 	var names []string
 	for _, d := range ds.Domains {
@@ -67,11 +67,11 @@ func addDetailPages(pages map[string][]byte, ds model.Dataset, contacts map[stri
 	for _, name := range names {
 		rec, hasRec := contacts[name]
 		page, _ := DomainPage(name)
-		pages[page] = detailPage(name, byName[name], ds, rec, hasRec, now)
+		pages[page] = detailPage(name, byName[name], ds, rec, hasRec)
 	}
 }
 
-func detailPage(name string, records []model.Domain, ds model.Dataset, rec model.ContactRecord, hasRec bool, now time.Time) []byte {
+func detailPage(name string, records []model.Domain, ds model.Dataset, rec model.ContactRecord, hasRec bool) []byte {
 	t := msg.Detail
 	display := DisplayName(name)
 	var b bytes.Buffer
@@ -91,7 +91,7 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 		if len(records) > 1 {
 			fmt.Fprintf(&b, "<h2 class=\"dh-domain-heading\">"+t.RecordHeading+"</h2>\n\n", i+1, accountLabel(d.Account, ds.Accounts))
 		}
-		writeState(&b, d, ds.Accounts, now)
+		writeState(&b, d, ds.Accounts)
 		writeRegistration(&b, d, rec, hasRec, &missing)
 		// Bei mehreren Datensätzen gehört die Zeile zum Datensatz
 		if len(records) > 1 {
@@ -193,7 +193,12 @@ func counted(n int, one, other string) string {
 // writeState schreibt die Zusammenfassung eines Datensatzes unter dem Namen:
 // Ablauf, Sperre, Auto-Renew, Konto und, wenn etwas einen Blick braucht, den
 // nächsten Schritt. Der Befund ist derselbe wie auf der Übersicht.
-func writeState(b *bytes.Buffer, d model.Domain, accounts []model.AccountStatus, now time.Time) {
+//
+// Ob eine Domain abgelaufen oder bald fällig ist, hängt vom Datum ab und
+// steht deshalb nicht fest in der Seite: Sie enthält den nächsten Schritt
+// für jeden der drei Fälle (stateWhen), und days.js zeigt den, der heute
+// gilt, mit seiner Farbe. Bis das Skript läuft, gilt der Fall ohne Frist.
+func writeState(b *bytes.Buffer, d model.Domain, accounts []model.AccountStatus) {
 	t := msg.Detail
 	var facts bytes.Buffer
 	fact := func(label, value string) {
@@ -201,18 +206,10 @@ func writeState(b *bytes.Buffer, d model.Domain, accounts []model.AccountStatus,
 	}
 
 	expires, expiresFrom := d.ExpiryDate()
-	expiry := daysLeft(d, now)
+	expiry := daysLeft(d)
 	if expires != nil {
-		// Eine archivierte Domain braucht keinen Blick: Frist ohne Marke
-		dl, _ := model.DeadlineFor(d, now)
-		left := expiry
-		switch {
-		case d.Archived() && dl.DaysLeft < 0:
-			left = fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft))
-		case d.Archived() || dl.DaysLeft > SoonDays:
-			left = mono(fmt.Sprintf(msg.DaysLeft, countDays(dl.DaysLeft)))
-		}
-		expiry = mono(date(expires)) + sourceMark(d.Source, expiresFrom) + " · " + left
+		// Die Tage setzt days.js hinter das Datum
+		expiry = mono(date(expires)) + sourceMark(d.Source, expiresFrom) + "<span data-dh-left" + untilAttr(d, expires) + "></span>"
 	}
 	fact(msg.ColExpires, expiry)
 	if d.Locked != nil {
@@ -226,27 +223,52 @@ func writeState(b *bytes.Buffer, d model.Domain, accounts []model.AccountStatus,
 	}
 
 	// Eine archivierte Domain braucht keinen Blick
-	var role, next string
+	var steps bytes.Buffer
+	class, attr := "dh-row dh-state", ""
 	if !d.Archived() {
-		row := classify(d, now)
 		if transferInProgress(d) {
 			fact(t.RowTransfer, mark("problem", "✕", msg.TagTransfer))
 		}
-		if row.finding != findingNone {
-			role, _, next = attention(row, accounts)
+		step := func(row overviewRow, when string) {
+			if row.finding == findingNone {
+				return
+			}
+			role, _, next := attention(row, accounts)
+			marker := " data-dh-when=\"" + when + "\" data-dh-role=\"" + role + "\""
+			switch when {
+			case "":
+				class += " dh-row-" + role
+				marker = ""
+			case stateLater:
+				class += " dh-row-" + role
+			default:
+				marker += " hidden"
+			}
+			fmt.Fprintf(&steps, "<p class=\"dh-next dh-prose\"%s><strong>%s</strong> %s</p>", marker, t.NextStep, next)
+		}
+		if expires == nil {
+			step(classifyDeadline(d, model.Deadline{}, false), "")
+		} else {
+			attr = " data-dh-state"
+			for _, when := range stateWhen {
+				step(classifyDeadline(d, model.Deadline{Domain: d.Name, Expires: *expires, DaysLeft: when.days}, true), when.name)
+			}
 		}
 	}
 
-	class := "dh-row dh-state"
-	if role != "" {
-		class += " dh-row-" + role
-	}
-	fmt.Fprintf(b, "<div class=\"%s\"><dl class=\"dh-facts\">%s</dl>", class, facts.String())
-	if next != "" {
-		fmt.Fprintf(b, "<p class=\"dh-next dh-prose\"><strong>%s</strong> %s</p>", t.NextStep, next)
-	}
-	b.WriteString("</div>\n\n")
+	fmt.Fprintf(b, "<div class=\"%s\"%s><dl class=\"dh-facts\">%s</dl>%s</div>\n\n", class, attr, facts.String(), steps.String())
 }
+
+// stateLater ist der Fall ohne nahe Frist; er gilt, bis days.js läuft.
+const stateLater = "later"
+
+// stateWhen sind die Fälle, zwischen denen days.js nach dem Datum wählt
+// (data-dh-when), je mit einer Zahl von Resttagen, die classifyDeadline in
+// diesen Fall führt.
+var stateWhen = []struct {
+	name string
+	days int
+}{{"expired", -1}, {"soon", 0}, {stateLater, SoonDays + 1}}
 
 // sourceMark kennzeichnet einen Wert, der nicht aus der Hauptquelle des
 // Abschnitts (base) stammt.

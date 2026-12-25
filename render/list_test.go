@@ -140,7 +140,7 @@ func TestRowDataCarriesFiltersAndSortValues(t *testing.T) {
 	late := rowAttrs(t, page, "late.example")
 	wantLate := map[string]string{
 		"row": "", "name": "late.example", "account": "inwx-main", "account-name": "INWX", "tld": "example",
-		"source": "api", "expires": "2027-11-28", "days": "365", "price": "125000", "currency": "EUR",
+		"source": "api", "expires": "2027-11-28", "until": "2027-11-28T09:00:00Z", "price": "125000", "currency": "EUR",
 	}
 	for k, v := range wantLate {
 		if got, ok := late[k]; !ok || got != v {
@@ -150,14 +150,15 @@ func TestRowDataCarriesFiltersAndSortValues(t *testing.T) {
 	if _, ok := late["status"]; ok {
 		t.Errorf("late.example has status %q, want none", late["status"])
 	}
-	if got := rowAttrs(t, page, "soon.example")["status"]; got != "soon unlocked renew-off" {
+	if got := rowAttrs(t, page, "soon.example")["status"]; got != "unlocked renew-off" {
 		t.Errorf("soon.example status = %q", got)
 	}
-	if got := rowAttrs(t, page, "gone.example")["status"]; got != "expired" {
-		t.Errorf("gone.example status = %q", got)
+	// Abgelaufen und bald fällig ergänzt days.js aus data-dh-until
+	if gone := rowAttrs(t, page, "gone.example"); gone["status"] != "" || gone["until"] != "2026-11-25T09:00:00Z" {
+		t.Errorf("gone.example = %v", gone)
 	}
 	unknown := rowAttrs(t, page, "unknown.example")
-	for _, k := range []string{"expires", "days", "price", "status"} {
+	for _, k := range []string{"expires", "until", "price", "status"} {
 		if _, ok := unknown[k]; ok {
 			t.Errorf("unknown.example has %s = %q", k, unknown[k])
 		}
@@ -177,7 +178,7 @@ func TestRowDataOfManualDomainsHasNotesAndRDAPSource(t *testing.T) {
 			t.Errorf("%s: münchen.test = %v", name, munich)
 		}
 		manual := rowAttrs(t, page, "manual.example")
-		if manual["source"] != "manual-rdap" || manual["account-name"] != "Hetzner" || manual["days"] != "20" {
+		if manual["source"] != "manual-rdap" || manual["account-name"] != "Hetzner" || manual["until"] != "2026-12-18T09:00:00Z" {
 			t.Errorf("%s: manual.example = %v", name, manual)
 		}
 	}
