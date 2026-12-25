@@ -13,7 +13,7 @@ var (
 )
 
 func registrarDomain(renewal string, expires time.Time) model.Domain {
-	d := model.Domain{Name: "example.org", Account: "inwx-main", Source: model.SourceRegistrar, Expires: &expires}
+	d := model.Domain{Name: "example-org.test", Account: "inwx-main", Source: model.SourceRegistrar, Expires: &expires}
 	if renewal != "" {
 		d.Prices = []model.Price{{Kind: model.PriceRenewal, Amount: renewal, Currency: "EUR"}}
 	}
@@ -28,7 +28,7 @@ func TestTrackPricesRecordsTheFirstSeenPrice(t *testing.T) {
 	TrackPrices(&ds, nil, priceT1, false)
 
 	// Assert
-	got := ds.Prices["example.org"]
+	got := ds.Prices["example-org.test"]
 	want := model.PriceSnapshot{At: priceT1, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90",
 		Currency: "EUR", Source: model.SourceRegistrar, Account: "inwx-main"}
 	if len(got) != 1 || got[0] != want {
@@ -42,15 +42,15 @@ func TestTrackPricesRecordsNothingWhenThePriceIsUnchanged(t *testing.T) {
 	before := []model.Domain{registrarDomain("12.90", expires)}
 	ds := model.Dataset{
 		Domains: []model.Domain{registrarDomain("12.9", expires)},
-		Prices:  map[string][]model.PriceSnapshot{"example.org": {{At: priceT0, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90", Currency: "EUR"}}},
+		Prices:  map[string][]model.PriceSnapshot{"example-org.test": {{At: priceT0, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90", Currency: "EUR"}}},
 	}
 
 	// Act
 	TrackPrices(&ds, before, priceT1, true)
 
 	// Assert
-	if n := len(ds.Prices["example.org"]); n != 1 {
-		t.Errorf("history has %d entries, want 1: %+v", n, ds.Prices["example.org"])
+	if n := len(ds.Prices["example-org.test"]); n != 1 {
+		t.Errorf("history has %d entries, want 1: %+v", n, ds.Prices["example-org.test"])
 	}
 }
 
@@ -61,14 +61,14 @@ func TestTrackPricesRecordsAChangeOnlyWithTheSwitchOn(t *testing.T) {
 		before := []model.Domain{registrarDomain("12.90", expires)}
 		ds := model.Dataset{
 			Domains: []model.Domain{registrarDomain("14.50", expires)},
-			Prices:  map[string][]model.PriceSnapshot{"example.org": {{At: priceT0, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90", Currency: "EUR"}}},
+			Prices:  map[string][]model.PriceSnapshot{"example-org.test": {{At: priceT0, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90", Currency: "EUR"}}},
 		}
 
 		// Act
 		TrackPrices(&ds, before, priceT1, on)
 
 		// Assert
-		history := ds.Prices["example.org"]
+		history := ds.Prices["example-org.test"]
 		switch {
 		case !on && len(history) != 1:
 			t.Errorf("switch off: history = %+v, want only the first entry", history)
@@ -86,14 +86,14 @@ func TestTrackPricesRecordsTheRenewalPriceWhenTheExpiryMovesForward(t *testing.T
 	ds := model.Dataset{
 		// Der Registrar meldet nach der Verlängerung schon den neuen Preis
 		Domains: []model.Domain{registrarDomain("14.50", newExpiry)},
-		Prices:  map[string][]model.PriceSnapshot{"example.org": {{At: priceT0, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90", Currency: "EUR"}}},
+		Prices:  map[string][]model.PriceSnapshot{"example-org.test": {{At: priceT0, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90", Currency: "EUR"}}},
 	}
 
 	// Act
 	TrackPrices(&ds, before, priceT1, false)
 
 	// Assert
-	history := ds.Prices["example.org"]
+	history := ds.Prices["example-org.test"]
 	if len(history) != 2 {
 		t.Fatalf("history = %+v", history)
 	}
@@ -109,15 +109,15 @@ func TestTrackPricesIgnoresSmallExpiryCorrections(t *testing.T) {
 	before := []model.Domain{registrarDomain("12.90", expires)}
 	ds := model.Dataset{
 		Domains: []model.Domain{registrarDomain("12.90", expires.Add(2*time.Hour))},
-		Prices:  map[string][]model.PriceSnapshot{"example.org": {{Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90", Currency: "EUR"}}},
+		Prices:  map[string][]model.PriceSnapshot{"example-org.test": {{Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "12.90", Currency: "EUR"}}},
 	}
 
 	// Act
 	TrackPrices(&ds, before, priceT1, true)
 
 	// Assert
-	if n := len(ds.Prices["example.org"]); n != 1 {
-		t.Errorf("history = %+v", ds.Prices["example.org"])
+	if n := len(ds.Prices["example-org.test"]); n != 1 {
+		t.Errorf("history = %+v", ds.Prices["example-org.test"])
 	}
 }
 
@@ -145,14 +145,14 @@ func TestTrackPricesKeepsTheHistoryBounded(t *testing.T) {
 	}
 	ds := model.Dataset{
 		Domains: []model.Domain{registrarDomain("3.00", priceT1.AddDate(1, 0, 0))},
-		Prices:  map[string][]model.PriceSnapshot{"example.org": history},
+		Prices:  map[string][]model.PriceSnapshot{"example-org.test": history},
 	}
 
 	// Act
 	TrackPrices(&ds, nil, priceT1, true)
 
 	// Assert
-	got := ds.Prices["example.org"]
+	got := ds.Prices["example-org.test"]
 	if len(got) != maxSnapshotsPerDomain || got[0].Event != model.PriceAdded || got[len(got)-1].Amount != "3.00" {
 		t.Errorf("len = %d, first = %+v, last = %+v", len(got), got[0], got[len(got)-1])
 	}
@@ -165,7 +165,7 @@ func TestTrackPricesRecordsASwitchFromGrossToNetAsAChange(t *testing.T) {
 	d.Prices[0].VAT = model.VATExcluded
 	ds := model.Dataset{
 		Domains: []model.Domain{d},
-		Prices: map[string][]model.PriceSnapshot{"example.org": {{At: priceT0, Event: model.PriceAdded, Kind: model.PriceRenewal,
+		Prices: map[string][]model.PriceSnapshot{"example-org.test": {{At: priceT0, Event: model.PriceAdded, Kind: model.PriceRenewal,
 			Amount: "12.90", Currency: "EUR", VAT: model.VATIncluded}}},
 	}
 
@@ -173,7 +173,7 @@ func TestTrackPricesRecordsASwitchFromGrossToNetAsAChange(t *testing.T) {
 	TrackPrices(&ds, []model.Domain{d}, priceT1, true)
 
 	// Assert
-	history := ds.Prices["example.org"]
+	history := ds.Prices["example-org.test"]
 	if len(history) != 2 || history[1].VAT != model.VATExcluded {
 		t.Errorf("history = %+v", history)
 	}

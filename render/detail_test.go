@@ -14,13 +14,13 @@ import (
 func TestDomainPageAcceptsOnlySafePunycodeNames(t *testing.T) {
 	// Arrange
 	cases := map[string]bool{
-		"example.com":       true,
+		"example-com.test":  true,
 		"xn--mnchen-3ya.de": true,
 		"a-b.co.uk":         true,
 		"../etc/passwd":     false,
 		"a/b.example":       false,
 		".hidden.example":   false,
-		"Example.com":       false,
+		"Example-Com.test":  false,
 		"münchen.de":        false,
 		"exa mple.com":      false,
 		"example":           false,
@@ -216,7 +216,7 @@ func TestContactsShowPublishedRedactedAndMissingRoles(t *testing.T) {
 	// Arrange
 	rec := model.ContactRecord{CheckedAt: fixedNow, LastSuccess: ptr(fixedNow), Server: "rdap.example", Contacts: []model.Contact{
 		{Role: model.RoleRegistrant, Redacted: []string{model.ContactName, model.ContactEmail}},
-		{Role: model.RoleTech, Organization: "Example Hosting <b>Ltd</b>", Email: "hostmaster@example.net", Redacted: []string{model.ContactPhone}},
+		{Role: model.RoleTech, Organization: "Example Hosting <b>Ltd</b>", Email: "hostmaster@example-net.test", Redacted: []string{model.ContactPhone}},
 	}}
 
 	// Act

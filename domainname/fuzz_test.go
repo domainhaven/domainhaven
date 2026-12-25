@@ -35,9 +35,9 @@ func suffixListForFuzz(t testing.TB) *SuffixList {
 // Unicode-Form führen wieder zu genau demselben Namen.
 func FuzzToASCII(f *testing.F) {
 	for _, seed := range []string{
-		"example.com", "EXAMPLE.COM.", " bücher.de ", "xn--bcher-kva.de", "XN--BCHER-KVA.DE",
+		"example-com.test", "EXAMPLE-COM.TEST.", " bücher.de ", "xn--bcher-kva.de", "XN--BCHER-KVA.DE",
 		"straße.de", "münchen。de", "a.b", "-a.com", "a--b.com", "xn--.com", "xn--a.com",
-		"192.0.2.1", "https://example.com/", "user@example.com", "ex ample.com",
+		"192.0.2.1", "https://example-com.test/", "user@example-com.test", "ex ample.com",
 		"İstanbul.com", "ſ.com", "e\u0301.com", "пример.рф", "xn--e1afmkfd.xn--p1ai",
 		strings.Repeat("a", 64) + ".com", strings.Repeat("a.", 130) + "com", "\xff.com", "",
 	} {

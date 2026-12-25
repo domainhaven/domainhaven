@@ -291,7 +291,7 @@ func TestHealthzNeedsNoAuth(t *testing.T) {
 func TestListDomainsReturnsDataset(t *testing.T) {
 	// Arrange
 	ds := model.NewDataset()
-	ds.Domains = append(ds.Domains, model.Domain{Name: "example.org", Source: model.SourceManual})
+	ds.Domains = append(ds.Domains, model.Domain{Name: "example-org.test", Source: model.SourceManual})
 	f := newFixture(t, stubStore{ds: ds}, nil)
 
 	// Act
@@ -302,7 +302,7 @@ func TestListDomainsReturnsDataset(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if rec.Code != http.StatusOK || got.SchemaVersion != model.CurrentSchemaVersion || len(got.Domains) != 1 || got.Domains[0].Name != "example.org" {
+	if rec.Code != http.StatusOK || got.SchemaVersion != model.CurrentSchemaVersion || len(got.Domains) != 1 || got.Domains[0].Name != "example-org.test" {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("Cache-Control") != "no-store" {

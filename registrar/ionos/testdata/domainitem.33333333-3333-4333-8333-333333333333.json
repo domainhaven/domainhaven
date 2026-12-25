@@ -1,6 +1,6 @@
 {
   "id": "33333333-3333-4333-8333-333333333333",
-  "name": "example.net",
+  "name": "example-net.test",
   "tld": "net",
   "autoRenew": "sometimes",
   "expirationDate": 1797000000,

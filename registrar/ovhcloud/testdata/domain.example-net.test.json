@@ -1,6 +1,6 @@
 {
   "contactOwner": {"id": "fixture-owner-id"},
-  "domain": "example.net",
+  "domain": "example-net.test",
   "expirationDate": "not a date",
   "renewalState": "unpaid",
   "serviceId": 1000003,

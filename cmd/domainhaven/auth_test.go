@@ -16,7 +16,7 @@ import (
 // anonymous schickt eine Anfrage ohne Zugangsdaten.
 func anonymous(t *testing.T, method, url string, headers map[string]string) (int, string) {
 	t.Helper()
-	req, err := http.NewRequest(method, url, strings.NewReader(`{"domain":"example.com"}`))
+	req, err := http.NewRequest(method, url, strings.NewReader(`{"domain":"example-com.test"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

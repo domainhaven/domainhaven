@@ -80,7 +80,7 @@ func TestServeWarnsAboutEveryUnknownVariableAtTheDefaultLevel(t *testing.T) {
 	vars := map[string]string{
 		"DOMAINHAVEN_DATA_DIR": t.TempDir(), "DOMAINHAVEN_LOG_LEVEL": "",
 		"DOMAINHAVEN_AUTH_USER": "admin", "DOMAINHAVEN_AUTH_PASSWORD": "test-only-password",
-		"DOMAINHAVEN_BASE_URL": "https://domains.example.org", "DOMAINHAVEN_UPDATE_CHECK": "off",
+		"DOMAINHAVEN_BASE_URL": "https://domains.portfolio.test", "DOMAINHAVEN_UPDATE_CHECK": "off",
 		// Nur compose.yaml liest diese beiden; sie sind kein Tippfehler
 		"DOMAINHAVEN_VERSION": "edge", "DOMAINHAVEN_PORT": "8080",
 		// Leer zählt als nicht gesetzt
@@ -134,7 +134,7 @@ func TestServeNamesTheNtfyServerAtTheDefaultLevelAndWarnsAboutAShortTopic(t *tes
 		"short topic":             {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": shortTopic}, "https://ntfy.sh", true},
 		"short topic with token":  {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": shortTopic, "DOMAINHAVEN_NTFY_TOKEN": "tk_test-only-token"}, "https://ntfy.sh", false},
 		"long topic":              {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": longTopic}, "https://ntfy.sh", false},
-		"short topic, own server": {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": shortTopic, "DOMAINHAVEN_NTFY_URL": "https://ntfy.example.org"}, "https://ntfy.example.org", false},
+		"short topic, own server": {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": shortTopic, "DOMAINHAVEN_NTFY_URL": "https://ntfy.portfolio.test"}, "https://ntfy.portfolio.test", false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

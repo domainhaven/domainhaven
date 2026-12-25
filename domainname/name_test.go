@@ -51,8 +51,8 @@ func TestPunyDecodeRejectsGarbage(t *testing.T) {
 
 func TestToASCIINormalisesAcceptedNames(t *testing.T) {
 	cases := []struct{ input, ascii, unicode string }{
-		{"Example.COM", "example.com", "example.com"},
-		{"  example.org.  ", "example.org", "example.org"},
+		{"Example-Com.TEST", "example-com.test", "example-com.test"},
+		{"  example-org.test.  ", "example-org.test", "example-org.test"},
 		{"münchen.de", "xn--mnchen-3ya.de", "münchen.de"},
 		{"MÜNCHEN.DE", "xn--mnchen-3ya.de", "münchen.de"},
 		{"straße.de", "xn--strae-oqa.de", "straße.de"},
@@ -79,14 +79,14 @@ func TestToASCIIRejectsWhatItCannotHandleCorrectly(t *testing.T) {
 	cases := map[string]string{
 		"empty":                   "",
 		"single label":            "localhost",
-		"url":                     "https://example.com/",
-		"path":                    "example.com/path",
-		"port":                    "example.com:443",
-		"user":                    "user@example.com",
+		"url":                     "https://example-com.test/",
+		"path":                    "example-com.test/path",
+		"port":                    "example-com.test:443",
+		"user":                    "user@example-com.test",
 		"empty label":             "example..com",
 		"underscore":              "ex_ample.com",
 		"space inside":            "ex ample.com",
-		"leading hyphen":          "-example.com",
+		"leading hyphen":          "-example-com.test",
 		"trailing hyphen":         "example-.com",
 		"reserved hyphens":        "ab--cd.com",
 		"numeric tld":             "192.0.2.1",
@@ -99,7 +99,7 @@ func TestToASCIIRejectsWhatItCannotHandleCorrectly(t *testing.T) {
 		"long s":                  "ſtadt.de",
 		"emoji":                   "😀.com",
 		"zero width joiner":       "ex\u200dample.com",
-		"fake ace label":          "xn--example.com",
+		"fake ace label":          "xn--example-com.test",
 		"ace label with cyrillic": "xn--e1afmkfd.xn--p1ai",
 		"ace label of ascii":      "xn--mnchen-3ya-.de",
 	}
@@ -143,9 +143,11 @@ func loadSuffixList(t *testing.T) *SuffixList {
 	return l
 }
 
+// Hier stehen echte Endungen wie co.uk und kawasaki.jp, weil die Regeln
+// der Public Suffix List geprüft werden.
 func TestRegistrableAcceptsOneLabelBelowAPublicSuffix(t *testing.T) {
 	l := loadSuffixList(t)
-	for _, input := range []string{"example.com", "beispiel.de", "example.co.uk", "example.uk", "city.kawasaki.jp", "foo.bar.kawasaki.jp", "münchen.de"} {
+	for _, input := range []string{"example-com.test", "beispiel.de", "example.co.uk", "example.uk", "city.kawasaki.jp", "foo.bar.kawasaki.jp", "münchen.de"} {
 		t.Run(input, func(t *testing.T) {
 			// Arrange
 			name, err := ToASCII(input)
@@ -169,7 +171,7 @@ func TestRegistrableRejectsSuffixesSubdomainsAndUnknownTLDs(t *testing.T) {
 	cases := map[string]error{
 		"co.uk":                ErrPublicSuffix,
 		"bar.kawasaki.jp":      ErrPublicSuffix,
-		"www.example.com":      ErrNotRegistered,
+		"www.example-com.test": ErrNotRegistered,
 		"www.example.co.uk":    ErrNotRegistered,
 		"www.city.kawasaki.jp": ErrNotRegistered,
 		"example.invalidtld":   ErrUnknownTLD,

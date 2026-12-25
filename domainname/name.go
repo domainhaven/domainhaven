@@ -62,7 +62,7 @@ func ToASCII(input string) (Name, error) {
 
 	labels := strings.Split(s, ".")
 	if len(labels) < 2 {
-		return Name{}, invalid("a domain name needs at least two labels, for example example.com")
+		return Name{}, invalid("a domain name needs at least two labels, for example portfolio.example")
 	}
 	ascii := make([]string, len(labels))
 	unicodeLabels := make([]string, len(labels))

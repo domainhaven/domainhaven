@@ -11,7 +11,7 @@ import (
 // mit Platzhaltern und einer Liste "redacted" nach RFC 9537.
 const contactsResponse = `{
   "objectClassName": "domain",
-  "ldhName": "example.org",
+  "ldhName": "example-org.test",
   "entities": [
     {"roles": ["registrar"], "vcardArray": ["vcard", [["fn", {}, "text", "Example Registrar"]]],
      "entities": [
@@ -19,7 +19,7 @@ const contactsResponse = `{
          ["version", {}, "text", "4.0"],
          ["fn", {}, "text", "Hostmaster"],
          ["org", {}, "text", "Example Hosting Ltd"],
-         ["email", {}, "text", "hostmaster@example.net"],
+         ["email", {}, "text", "hostmaster@example-net.test"],
          ["tel", {"type": "voice"}, "uri", "tel:+44.2012345678"],
          ["adr", {}, "text", ["", "", "1 High Street", "London", "", "N1 1AA", "GB"]]
        ]]}
@@ -41,7 +41,7 @@ const contactsResponse = `{
 
 func TestParseReadsContactsAndRedactions(t *testing.T) {
 	// Act
-	r, err := Parse([]byte(contactsResponse), "example.org")
+	r, err := Parse([]byte(contactsResponse), "example-org.test")
 
 	// Assert
 	if err != nil {
@@ -64,7 +64,7 @@ func TestParseReadsContactsAndRedactions(t *testing.T) {
 	if admin.Visible() || !slices.Equal(admin.Redacted, []string{model.ContactEmail}) {
 		t.Errorf("admin = %+v, want only a redacted e-mail", admin)
 	}
-	want := model.Contact{Role: model.RoleTech, Name: "Hostmaster", Organization: "Example Hosting Ltd", Email: "hostmaster@example.net",
+	want := model.Contact{Role: model.RoleTech, Name: "Hostmaster", Organization: "Example Hosting Ltd", Email: "hostmaster@example-net.test",
 		Phone: "+44.2012345678", Address: "1 High Street, London, N1 1AA", Country: "GB", Redacted: []string{model.ContactPhone}}
 	if tech.Name != want.Name || tech.Organization != want.Organization || tech.Email != want.Email || tech.Phone != want.Phone ||
 		tech.Address != want.Address || tech.Country != want.Country || !slices.Equal(tech.Redacted, want.Redacted) {
@@ -74,7 +74,7 @@ func TestParseReadsContactsAndRedactions(t *testing.T) {
 
 func TestParseWithoutContactsLeavesThemEmpty(t *testing.T) {
 	// Act
-	r, err := Parse(fixture(t, "domain-example.com.json"), "example.com")
+	r, err := Parse(fixture(t, "domain-example-com.test.json"), "example-com.test")
 
 	// Assert
 	if err != nil {
@@ -87,11 +87,11 @@ func TestParseWithoutContactsLeavesThemEmpty(t *testing.T) {
 
 func TestContactValuesAreCleaned(t *testing.T) {
 	// Arrange
-	data := `{"ldhName": "example.org", "entities": [{"roles": ["registrant"], "vcardArray": ["vcard", [
+	data := `{"ldhName": "example-org.test", "entities": [{"roles": ["registrant"], "vcardArray": ["vcard", [
 	  ["fn", {}, "text", "Mallory\u202e<script>\n"]]]}]}`
 
 	// Act
-	r, err := Parse([]byte(data), "example.org")
+	r, err := Parse([]byte(data), "example-org.test")
 
 	// Assert
 	if err != nil {
