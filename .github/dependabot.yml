@@ -25,7 +25,7 @@ updates:
     cooldown:
       default-days: 7
   # Werkzeug-Images von scripts/check.sh (golangci-lint, Node, actionlint,
-  # zizmor, Trivy): Tag und Digest in scripts/tools.Dockerfile
+  # zizmor, hadolint, Trivy, Chrome): Tag und Digest in scripts/tools.Dockerfile
   - package-ecosystem: docker
     directory: /scripts
     schedule:
