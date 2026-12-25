@@ -30,8 +30,8 @@ func TestContactsRoundTrip(t *testing.T) {
 	s := NewContactsJSON(dir)
 	at := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 	want := model.NewContactCache()
-	want.Domains["example.org"] = model.ContactRecord{CheckedAt: at, LastSuccess: &at, Nameservers: []string{"ns1.example.net"},
-		Contacts: []model.Contact{{Role: model.RoleTech, Email: "hostmaster@example.net", Redacted: []string{model.ContactPhone}}}}
+	want.Domains["example-org.test"] = model.ContactRecord{CheckedAt: at, LastSuccess: &at, Nameservers: []string{"ns1.example-net.test"},
+		Contacts: []model.Contact{{Role: model.RoleTech, Email: "hostmaster@example-net.test", Redacted: []string{model.ContactPhone}}}}
 
 	// Act
 	err := s.SaveContacts(context.Background(), want)
@@ -41,8 +41,8 @@ func TestContactsRoundTrip(t *testing.T) {
 	if err != nil || loadErr != nil {
 		t.Fatal(err, loadErr)
 	}
-	rec := got.Domains["example.org"]
-	if !rec.CheckedAt.Equal(at) || rec.Contacts[0].Email != "hostmaster@example.net" || rec.Nameservers[0] != "ns1.example.net" {
+	rec := got.Domains["example-org.test"]
+	if !rec.CheckedAt.Equal(at) || rec.Contacts[0].Email != "hostmaster@example-net.test" || rec.Nameservers[0] != "ns1.example-net.test" {
 		t.Errorf("record = %+v", rec)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ContactsFile)); err != nil {

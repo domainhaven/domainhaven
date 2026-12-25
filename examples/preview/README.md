@@ -7,7 +7,9 @@ portfolio data.
 - `domains.json`: four domains of a demo INWX account, two of a demo IONOS
   account, two of a demo OVHcloud account (one expired and suspended), two
   domains entered by hand without RDAP (`beispiel.de`, `beispiel.eu`) and one
-  entered by hand with RDAP data (`example.org`).
+  entered by hand with RDAP data (`studio.example`). The RDAP details in
+  `domains.json` are invented: reserved names have no RDAP service. The two
+  `beispiel.*` names stand for top-level domains without RDAP.
 - `contacts.json`: the contacts and name servers the detail pages show, as
   a sync would fetch them from RDAP: published, redacted and missing
   contacts, and registries without RDAP. All names are invented.
@@ -30,4 +32,6 @@ Open <http://localhost:8080>. `DOMAINHAVEN_AUTH=none` switches the sign-in
 off for this local preview, so the header shows *authentication is off*; see
 [Authentication](../../README.md#authentication) before using it anywhere
 else. The lookup on the *Add domain* page needs internet access for the
-public suffix list and RDAP; everything else works offline.
+public suffix list and RDAP; everything else works offline. Reserved names
+such as `portfolio.example` have no RDAP service and are not on the public
+suffix list, so the lookup refuses them; try it with a domain of your own.

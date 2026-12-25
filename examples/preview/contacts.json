@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "domains": {
-    "example.com": {
+    "portfolio.example": {
       "checked_at": "2026-12-01T06:00:00Z",
       "last_success": "2026-12-01T06:00:00Z",
       "server": "rdap.registry.example",
-      "nameservers": ["a.iana-servers.net", "b.iana-servers.net"],
+      "nameservers": ["ns-a.dns.example", "ns-b.dns.example"],
       "last_changed": "2026-08-14T07:01:39Z"
     },
-    "example.net": {
+    "media.example": {
       "checked_at": "2026-12-01T06:00:00Z",
       "last_success": "2026-12-01T06:00:00Z",
       "server": "rdap.registry.example",
@@ -19,11 +19,11 @@
         {"role": "technical", "name": "Hostmaster", "organization": "Example Hosting Ltd", "email": "hostmaster@hosting.example", "country": "GB", "redacted": ["phone"]}
       ]
     },
-    "example.org": {
+    "studio.example": {
       "checked_at": "2026-12-01T06:00:00Z",
       "last_success": "2026-12-01T06:00:00Z",
       "server": "rdap.registry.example",
-      "nameservers": ["ns1.example.org", "ns2.example.org"],
+      "nameservers": ["ns1.studio.example", "ns2.studio.example"],
       "contacts": [
         {"role": "registrant", "country": "DE", "redacted": ["name", "organization", "email", "phone", "address"]}
       ]

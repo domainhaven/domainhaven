@@ -33,20 +33,20 @@ func TestServeAnswersOnlyUnderItsOwnHostNames(t *testing.T) {
 		"none":  {"DOMAINHAVEN_AUTH": "none"},
 	}
 	hosts := map[string]int{
-		"":                         http.StatusOK, // die Adresse des Listeners, eine IP-Adresse
-		"localhost:8080":           http.StatusOK,
-		"domains.example.org":      http.StatusOK,
-		"Domains.Example.org:8443": http.StatusOK,
-		"domainhaven:8080":         http.StatusOK,
-		"proxy.internal":           http.StatusOK,
-		"other.example:8080":       http.StatusMisdirectedRequest,
-		"www.domains.example.org":  http.StatusMisdirectedRequest,
+		"":                            http.StatusOK, // die Adresse des Listeners, eine IP-Adresse
+		"localhost:8080":              http.StatusOK,
+		"domains.portfolio.test":      http.StatusOK,
+		"Domains.Portfolio.test:8443": http.StatusOK,
+		"domainhaven:8080":            http.StatusOK,
+		"proxy.internal":              http.StatusOK,
+		"other.example:8080":          http.StatusMisdirectedRequest,
+		"www.domains.portfolio.test":  http.StatusMisdirectedRequest,
 	}
 	for mode, vars := range modes {
 		t.Run(mode, func(t *testing.T) {
 			// Arrange
 			vars["DOMAINHAVEN_DATA_DIR"] = previewDir(t)
-			vars["DOMAINHAVEN_BASE_URL"] = "https://domains.example.org/"
+			vars["DOMAINHAVEN_BASE_URL"] = "https://domains.portfolio.test/"
 			vars["DOMAINHAVEN_ALLOWED_HOSTS"] = "domainhaven, Proxy.Internal"
 			base, stop, stderr := startServeWithEnv(t, vars, newOfflineInternet(t), "-no-sync")
 
@@ -82,7 +82,7 @@ func TestServeRefusesInvalidAllowedHosts(t *testing.T) {
 	// Arrange
 	e, _, stderr := testEnv(map[string]string{
 		"DOMAINHAVEN_DATA_DIR": t.TempDir(), "DOMAINHAVEN_AUTH_USER": "admin", "DOMAINHAVEN_AUTH_PASSWORD": "test-only-password",
-		"DOMAINHAVEN_ALLOWED_HOSTS": "https://domains.example.org",
+		"DOMAINHAVEN_ALLOWED_HOSTS": "https://domains.portfolio.test",
 	})
 
 	// Act

@@ -152,13 +152,13 @@ describe('rowData', () => {
 
 	test('falls back to the name and account id and empty values', () => {
 		// Act
-		const got = row(0, { dhName: 'example.com', dhAccount: 'manual' });
+		const got = row(0, { dhName: 'example-com.test', dhAccount: 'manual' });
 
 		// Assert
 		assert.deepEqual(got, {
-			index: 0, name: 'example.com', display: 'example.com', account: 'manual', accountName: 'manual', registrar: '', accountLabel: 'manual',
+			index: 0, name: 'example-com.test', display: 'example-com.test', account: 'manual', accountName: 'manual', registrar: '', accountLabel: 'manual',
 			tld: '', source: '', status: [], days: null, price: null, currency: '', notes: '', archived: false,
-			haystack: 'example.com\nexample.com\nmanual\nmanual\n\n',
+			haystack: 'example-com.test\nexample-com.test\nmanual\nmanual\n\n',
 		});
 	});
 

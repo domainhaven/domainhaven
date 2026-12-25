@@ -104,7 +104,7 @@ func TestServiceFailedResetIsAudited(t *testing.T) {
 
 func TestServiceFeedReadsTheStore(t *testing.T) {
 	// Arrange
-	ds := model.Dataset{Domains: []model.Domain{{Name: "example.com", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}}
+	ds := model.Dataset{Domains: []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}}
 	s := &Service{Store: fakeStore{ds: ds}, Tokens: NewTokens(t.TempDir(), nil), Days: []int{7}}
 
 	// Act
@@ -114,7 +114,7 @@ func TestServiceFeedReadsTheStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(feed), "UID:expiry-example.com@domainhaven") || !strings.Contains(string(feed), "TRIGGER:-P6DT15H") {
+	if !strings.Contains(string(feed), "UID:expiry-example-com.test@domainhaven") || !strings.Contains(string(feed), "TRIGGER:-P6DT15H") {
 		t.Errorf("feed:\n%s", feed)
 	}
 	if _, err := (&Service{Store: fakeStore{err: errors.New("boom")}}).Feed(context.Background()); err == nil {
