@@ -124,10 +124,21 @@ One sync covers the accounts in a fixed order, first those from
    contacts and name servers of every domain whose entry in
    `contacts.json` is missing or older than a week (see
    [Detail pages and contacts](#detail-pages-and-contacts)).
-6. Merge: keep every record that does not come from a registrar adapter,
-   such as manual entries, and attach the fresh RDAP data to the manual
-   ones. Records of accounts that are no longer configured are dropped.
-   Archived records stay archived (see [Archived domains](#archived-domains)).
+6. Merge (`mergeAccounts` in `sync/merge.go`): keep every record that does
+   not come from a registrar adapter, such as manual entries, and attach the
+   fresh RDAP data to the manual ones. A fetched account replaces its
+   records; a record it no longer lists is archived (`archived_at` is set
+   to the time of the sync), unless the name is active in another record of
+   this sync, which means it moved and the old record is dropped. A failing
+   account keeps its records unchanged. So does an account that lists no
+   domains at all although it had active ones: the sync records
+   `sync.ErrNoDomainsListed` as its error instead of archiving everything.
+   Records of an account that is no longer configured stay; while any of
+   them is active, the account keeps a status with `not_configured: true`
+   and an error text, so the overview lists it under `// needs a look` and
+   notifications report it like a failed sync. A configured account without
+   an API keeps its registrar records without a status. Archived records
+   stay archived (see [Archived domains](#archived-domains)).
 7. Update the price history and the change history (see
    [Price history](#price-history) and [Change history](#change-history)),
    sort the records by name, write `domains.json` atomically, then render
@@ -410,8 +421,9 @@ fetched from them.
 
 ### Archived domains
 
-The user can archive a domain they have let go (package `sync`,
-`archive.go`). `sync.Archiver.SetArchived` sets `archived_at` on every
+The user can archive a domain they have let go, and the sync archives a
+record its fetched account no longer lists (see [Sync](#sync), step 6)
+(package `sync`, `archive.go`). `sync.Archiver.SetArchived` sets `archived_at` on every
 record of the name, or clears it to restore, under the lock of `sync.Repo`,
 and the pages are rendered again. A record that is already archived keeps
 its first time. The detail page carries an empty element with
@@ -740,7 +752,8 @@ error with no recorded alert sends "Sync failed" and records the alert; no
 error with a recorded alert sends "Sync working again" and removes it. So
 each failure streak gives two messages at most. The message names the
 account, its adapter and the time of the attempt, never the error text, so
-neither credentials nor registrar responses reach ntfy. Alerts of removed
+neither credentials nor registrar responses reach ntfy. An account that is
+no longer configured but still has active domains counts as failed. Alerts of removed
 accounts are dropped silently.
 
 **State.** `notifications.json` (schema version 1) lives next to

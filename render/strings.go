@@ -74,21 +74,23 @@ type messages struct {
 	NextAll          string // %s: Link-Ziel der Fristen-Seite
 
 	// Gründe und Hinweise auf der Übersicht
-	TagExpired     string // %s: Anzahl Tage, z. B. "8 days"
-	TagSoon        string // %s: Anzahl Tage
-	TagUnlocked    string
-	TagUnknown     string
-	TagSyncFailed  string
-	TagTransfer    string
-	HintTransfer   string // %s: Registrar
-	HintExpired    string // %s: Datum, %s: Registrar
-	HintSoonOff    string // %s: Registrar
-	HintSoonOn     string
-	HintSoonManual string // %s: Registrar
-	HintUnlocked   string // %s: Registrar
-	HintUnknown    string // %s: Link-Ziel der Seite "Add domain"
-	HintSyncFailed string // %s: Fehlermeldung
-	DaysLeft       string // %s: Anzahl Tage
+	TagExpired        string // %s: Anzahl Tage, z. B. "8 days"
+	TagSoon           string // %s: Anzahl Tage
+	TagUnlocked       string
+	TagUnknown        string
+	TagSyncFailed     string
+	TagNotConfigured  string
+	TagTransfer       string
+	HintTransfer      string // %s: Registrar
+	HintExpired       string // %s: Datum, %s: Registrar
+	HintSoonOff       string // %s: Registrar
+	HintSoonOn        string
+	HintSoonManual    string // %s: Registrar
+	HintUnlocked      string // %s: Registrar
+	HintUnknown       string // %s: Link-Ziel der Seite "Add domain"
+	HintSyncFailed    string // %s: Fehlermeldung
+	HintNotConfigured string // %s: Anzahl Domains, %s: Link-Ziel der Seite Registrars
+	DaysLeft          string // %s: Anzahl Tage
 
 	// Domains und ihre Unterseiten
 	DomainsTitle                         string
@@ -125,8 +127,10 @@ type messages struct {
 	ConfiguredAbout                 string
 	NoAccounts                      string
 	SyncFailedFor                   string // %s: Kontoname, %s: Link auf die Kontoseite
+	NotConfiguredFor                string // %s: Kontoname, %s: Link auf die Kontoseite
 	AccountDetails                  string
 	AccountFailed                   string // %s: Fehlermeldung
+	AccountNotConfigured            string // %s: Link-Ziel der Seite Registrars
 	NoAccountDomain                 string
 	BackToAccounts                  string // %s: Link-Ziel der Registrare
 
@@ -312,21 +316,23 @@ var enGB = messages{
 	TimelineLater:    "Later: %d. More in the <a href=\"?page=%s\">stats</a>.",
 	NextAll:          "<a href=\"?page=%s\">All domains by expiry</a>",
 
-	TagExpired:     "expired %s ago",
-	TagSoon:        "%s left",
-	TagUnlocked:    "unlocked",
-	TagUnknown:     "no expiry date",
-	TagSyncFailed:  "sync failed",
-	TagTransfer:    "transfer in progress",
-	HintTransfer:   "A transfer of this domain is in progress. If you did not start it, stop it at %s.",
-	HintExpired:    "Expired on %s. Renew it at %s if you still need it.",
-	HintSoonOff:    "Auto-renew is off. Turn it on at %s or renew by hand.",
-	HintSoonOn:     "Auto-renew is on. Check that the payment method at the registrar is valid.",
-	HintSoonManual: "Renew it at %s.",
-	HintUnlocked:   "The transfer lock is off. Turn it on at %s unless you are moving the domain.",
-	HintUnknown:    "No expiry date is known and RDAP has none. Enter it by hand on the <a href=\"?page=%s\">add domain</a> page.",
-	HintSyncFailed: "%s The data shown is from the last successful sync.",
-	DaysLeft:       "%s left",
+	TagExpired:        "expired %s ago",
+	TagSoon:           "%s left",
+	TagUnlocked:       "unlocked",
+	TagUnknown:        "no expiry date",
+	TagSyncFailed:     "sync failed",
+	TagNotConfigured:  "not configured",
+	TagTransfer:       "transfer in progress",
+	HintTransfer:      "A transfer of this domain is in progress. If you did not start it, stop it at %s.",
+	HintExpired:       "Expired on %s. Renew it at %s if you still need it.",
+	HintSoonOff:       "Auto-renew is off. Turn it on at %s or renew by hand.",
+	HintSoonOn:        "Auto-renew is on. Check that the payment method at the registrar is valid.",
+	HintSoonManual:    "Renew it at %s.",
+	HintUnlocked:      "The transfer lock is off. Turn it on at %s unless you are moving the domain.",
+	HintUnknown:       "No expiry date is known and RDAP has none. Enter it by hand on the <a href=\"?page=%s\">add domain</a> page.",
+	HintSyncFailed:    "%s The data shown is from the last successful sync.",
+	HintNotConfigured: "This account is no longer configured, for example because a variable was renamed. DomainHaven keeps its %s from the last successful sync. Set it up again on the <a href=\"?page=%s\">Registrars page</a>, or archive the domains you no longer have on their pages.",
+	DaysLeft:          "%s left",
 
 	DomainsTitle:    "Domains",
 	ViewsLabel:      "Domain views",
@@ -372,16 +378,18 @@ var enGB = messages{
 	ArchivedTag:     "archived",
 	AccountArchived: "%s of this account archived; you find them on the <a href=\"?page=%s\">domain list</a> under <em>Show: archived</em>.",
 
-	RegistrarsTitle: "Registrars",
-	RegistrarsLead:  "%s with an API.",
-	RegistrarsAbout: "About origin and registrars without an API",
-	RegistrarsMore:  "<em>Origin</em> says whether an account is set up in <code>config.json</code> or was <em>detected</em> from its credential variables. Registrars without an API, such as Hetzner, appear as accounts of the domains <a href=\"?page=%s\">entered by hand</a>.",
-	NoAccounts:      "No registrar accounts with an API have been synced yet. Set the credential variables of an account, such as <code>DOMAINHAVEN_INWX_MAIN_USER</code> and <code>DOMAINHAVEN_INWX_MAIN_PASSWORD</code>, or add it under <em>configured accounts</em> below.",
-	SyncFailedFor:   "<strong>Sync failed for %s.</strong> The data shown is from the last successful sync. %s",
-	AccountDetails:  "See the account page for details.",
-	AccountFailed:   "<strong>The last sync failed:</strong> %s The domains below are from the last successful sync.",
-	NoAccountDomain: "No domains for this account.",
-	BackToAccounts:  "<a href=\"?page=%s\">Back to the registrars</a>",
+	RegistrarsTitle:      "Registrars",
+	RegistrarsLead:       "%s with an API.",
+	RegistrarsAbout:      "About origin and registrars without an API",
+	RegistrarsMore:       "<em>Origin</em> says whether an account is set up in <code>config.json</code> or was <em>detected</em> from its credential variables. Registrars without an API, such as Hetzner, appear as accounts of the domains <a href=\"?page=%s\">entered by hand</a>.",
+	NoAccounts:           "No registrar accounts with an API have been synced yet. Set the credential variables of an account, such as <code>DOMAINHAVEN_INWX_MAIN_USER</code> and <code>DOMAINHAVEN_INWX_MAIN_PASSWORD</code>, or add it under <em>configured accounts</em> below.",
+	SyncFailedFor:        "<strong>Sync failed for %s.</strong> The data shown is from the last successful sync. %s",
+	NotConfiguredFor:     "<strong>%s is no longer configured.</strong> Its domains from the last successful sync are kept. %s",
+	AccountDetails:       "See the account page for details.",
+	AccountFailed:        "<strong>The last sync failed:</strong> %s The domains below are from the last successful sync.",
+	AccountNotConfigured: "<strong>This account is no longer configured.</strong> The domains below are from its last successful sync. Set it up again on the <a href=\"?page=%s\">Registrars page</a>, or archive the domains you no longer have on their pages.",
+	NoAccountDomain:      "No domains for this account.",
+	BackToAccounts:       "<a href=\"?page=%s\">Back to the registrars</a>",
 
 	SectionConfigured: "// configured accounts",
 	ConfiguredAbout:   "Where accounts and credentials are stored",
@@ -410,7 +418,7 @@ var enGB = messages{
 		Cancel:        "Cancel",
 		Edit:          "edit",
 		Remove:        "remove",
-		ConfirmRemove: "Remove the account {id} from config.json? Its domains disappear from DomainHaven with the next sync. Nothing changes at the registrar.",
+		ConfirmRemove: "Remove the account {id} from config.json? Its domains stay in DomainHaven, marked as not configured, until you archive them or set the account up again. Nothing changes at the registrar.",
 		Saving:        "Saving …",
 		Removing:      "Removing …",
 		Saved:         "Saved {id} to config.json.",

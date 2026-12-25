@@ -51,14 +51,16 @@ type Domain struct {
 	// nichts ergab; sie bestimmt, wann wieder gefragt wird.
 	RDAPCheckedAt *time.Time `json:"rdap_checked_at,omitempty"`
 	// ArchivedAt ist der Zeitpunkt, zu dem der Benutzer die Domain
-	// archiviert hat. Archivierte Domains fehlen in Übersicht, Fristen und
+	// archiviert hat oder der Sync sie archiviert, weil ihr Konto sie nicht
+	// mehr nennt.
+	// Archivierte Domains fehlen in Übersicht, Fristen und
 	// Statistik und werden nicht mehr über RDAP abgefragt; ihre Daten und
 	// ihr Preisverlauf bleiben stehen. Das Feld ist optional, deshalb
 	// bleibt die Schemaversion 2.
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 }
 
-// Archived meldet, ob der Benutzer die Domain archiviert hat.
+// Archived meldet, ob die Domain archiviert ist.
 func (d Domain) Archived() bool { return d.ArchivedAt != nil }
 
 // JSON-Namen der Felder, die aus RDAP ergänzt werden können.
@@ -181,7 +183,11 @@ type AccountStatus struct {
 	LastAttempt time.Time     `json:"last_attempt"`
 	LastSuccess *time.Time    `json:"last_success,omitempty"`
 	Error       string        `json:"error,omitempty"`
-	Domains     int           `json:"domains"`
+	// NotConfigured heißt: das Konto steht nicht mehr in der Konfiguration
+	// (etwa eine umbenannte Variable). Seine Domains bleiben stehen, bis der
+	// Benutzer sie archiviert oder das Konto wieder einrichtet.
+	NotConfigured bool `json:"not_configured,omitempty"`
+	Domains       int  `json:"domains"`
 }
 
 // NewDataset liefert einen leeren Datenbestand in der aktuellen Schemaversion.
