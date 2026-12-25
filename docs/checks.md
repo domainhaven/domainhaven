@@ -54,10 +54,10 @@ Go tests that wait for a timer or for other goroutines run in a
 is fake and jumps ahead as soon as every goroutine in the bubble waits, and
 `synctest.Wait` returns once they all do. These tests need no real waiting
 and do not depend on how busy the machine is; this covers the sync
-schedule, the update check, the sign-in delay and ntfy. Waiting on a
-network connection does not count as waiting in a bubble, so tests that
-start a real server on a port, as in `cmd/domainhaven`, poll with a
-deadline instead.
+schedule, the time limits of an account, the update check, the sign-in delay
+and ntfy. Waiting on a network connection does not count as waiting in a
+bubble, so tests that start a real server on a port, as in
+`cmd/domainhaven`, poll with a deadline instead.
 
 ## What runs where
 

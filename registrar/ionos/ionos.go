@@ -159,6 +159,7 @@ func (r *Reader) ListDomains(ctx context.Context) ([]model.Domain, error) {
 	fetched := r.opts.Now().UTC()
 	domains := make([]model.Domain, 0, len(items))
 	seen := make(map[string]bool, len(items))
+	registrar.ExpectRequests(ctx, len(items))
 	for _, item := range items {
 		name, ok := asciiName(item.EncodedName, item.Name)
 		if !ok {

@@ -175,7 +175,9 @@ others:
 
 One sync makes one time request, one list request and one detail request
 per domain. A portfolio of 50 domains needs 52 requests; the shared client
-keeps at least 500 ms between two requests of an account.
+keeps at least 500 ms between two requests of an account, so 1000 domains
+take at least 8 minutes. The time limit of the account grows with the number
+of domains (see [Time limits](../architecture.md#time-limits)).
 
 | DomainHaven field | OVHcloud field |
 |-------------------|----------------|
@@ -200,8 +202,11 @@ keeps at least 500 ms between two requests of an account.
   warning in the log. Any other error fails the account's sync, and its
   domains from the last successful sync are kept.
 - After `429` or `503` the client waits for `Retry-After` if the server
-  sends it (at most 5 minutes), otherwise 10, 20 and 40 seconds, and gives
-  up after three retries. Every retry is signed with a fresh timestamp.
+  sends it, otherwise 10, 20 and 40 seconds, and gives up after three
+  retries. A pause of more than 5 minutes, or longer than the time the
+  account has left, fails the account at once, and the error names the
+  pause (see [Time limits](../architecture.md#time-limits)).
+  Every retry is signed with a fresh timestamp.
 - The application key, application secret and consumer key must consist of
   letters, digits, `-` and `_`; anything else is refused at start, without
   showing the value.
