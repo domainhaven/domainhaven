@@ -88,9 +88,9 @@ From left to right:
    alongside it.
 3. The navigation: overview, domains, security, stats, timeline, registrars.
    The current page is underlined in Beacon.
-4. On the right: the *add domain* link. The time of the last sync sits on
-   the command line of each page (`updated …`), because the header is static
-   and the pages are generated.
+4. On the right: the *add domain* link. The time of the last change to the
+   data sits on the command line of each page (`updated …`), filled in by
+   `updated.js`; when it cannot be loaded, the place stays empty.
 5. Only when there are notices: after *add domain*, the counter
    `● 2 notices`, a link to `// notices` on the overview. Text in Sand with
    the dot in Beacon; when a notice needs action (expired, due soon, failed

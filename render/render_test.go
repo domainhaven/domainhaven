@@ -330,7 +330,7 @@ func TestPublishLogsRenderedPagesAtDebug(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `msg="pages rendered" pages="[account-inwx-main account-inwx-ote deadlines domains manual overview registrars stats]" detail_pages=4 count=12 domains=4 duration_ms=`
+	want := `msg="pages rendered" pages="[account-inwx-main account-inwx-ote deadlines domains manual overview registrars stats]" detail_pages=4 count=12 written=12 removed=0 domains=4 duration_ms=`
 	if !strings.Contains(logs.String(), want) {
 		t.Fatalf("log lacks %q:\n%s", want, logs.String())
 	}

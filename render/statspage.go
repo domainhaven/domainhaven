@@ -18,7 +18,7 @@ import (
 func statsPage(ds model.Dataset, now time.Time) []byte {
 	s := computeStats(ds, now)
 	var b bytes.Buffer
-	writeCommand(&b, msg.StatsTitle, "domainhaven stats", now)
+	writeCommand(&b, msg.StatsTitle, "domainhaven stats")
 	if s.Total == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-summary\">"+msg.NoDomains+"</p>\n", PageAddDomain)
 		writeWidget(&b)

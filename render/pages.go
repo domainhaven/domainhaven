@@ -21,10 +21,11 @@ import (
 
 // writeCommand schreibt die Befehlszeile am Seitenanfang und die
 // unsichtbare Überschrift, aus der markdown-pages.js den Seitentitel nimmt.
-func writeCommand(b *bytes.Buffer, title, command string, now time.Time) {
+// Die Zeit der letzten Aktualisierung füllt updated.js (updatedPage).
+func writeCommand(b *bytes.Buffer, title, command string) {
 	fmt.Fprintf(b, "<h1 class=\"dh-visually-hidden\">%s</h1>\n\n", title)
-	fmt.Fprintf(b, "<p class=\"dh-command\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">%s</span> <span class=\"dh-command-meta\">%s</span></p>\n\n",
-		command, fmt.Sprintf(msg.Updated, dateTime(&now)))
+	fmt.Fprintf(b, "<p class=\"dh-command\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">%s</span> <span class=\"dh-command-meta\" data-dh-updated></span></p>\n\n",
+		command)
 }
 
 // Unterseiten der Domains-Ansicht; die aktuelle bekommt aria-current.
@@ -56,7 +57,7 @@ func domainsPage(ds model.Dataset, now time.Time) []byte {
 		}
 	}
 	var b bytes.Buffer
-	writeCommand(&b, msg.DomainsTitle, "domainhaven domains", now)
+	writeCommand(&b, msg.DomainsTitle, "domainhaven domains")
 	writeDomainViews(&b, PageDomains)
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DomainsLead+"</p>\n\n", countDomains(len(ds.Domains)-archived), countAccounts(len(ds.Accounts)))
 	if archived > 0 {
@@ -72,9 +73,9 @@ func domainsPage(ds model.Dataset, now time.Time) []byte {
 	return b.Bytes()
 }
 
-func registrarsPage(ds model.Dataset, now time.Time) []byte {
+func registrarsPage(ds model.Dataset) []byte {
 	var b bytes.Buffer
-	writeCommand(&b, msg.RegistrarsTitle, "domainhaven registrars", now)
+	writeCommand(&b, msg.RegistrarsTitle, "domainhaven registrars")
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.RegistrarsLead+"</p>\n\n", countAccounts(len(ds.Accounts)), PageManual)
 	writeFailures(&b, ds.Accounts)
 	if len(ds.Accounts) == 0 {
@@ -123,7 +124,7 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 	})
 
 	var b bytes.Buffer
-	writeCommand(&b, msg.DeadlinesTitle, "domainhaven domains --sort expiry", now)
+	writeCommand(&b, msg.DeadlinesTitle, "domainhaven domains --sort expiry")
 	writeDomainViews(&b, PageDeadlines)
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DeadlinesLead+"</p>\n\n", SoonDays)
 	if len(sorted) == 0 {
@@ -167,7 +168,7 @@ func mustJSON(v keyLinkUI) []byte {
 
 func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte {
 	var b bytes.Buffer
-	writeCommand(&b, Text(accountName(st)), "domainhaven registrars "+Text(st.ID), now)
+	writeCommand(&b, Text(accountName(st)), "domainhaven registrars "+Text(st.ID))
 	if st.Error != "" {
 		fmt.Fprintf(&b, "<p class=\"dh-alert dh-alert-problem\">"+msg.AccountFailed+"</p>\n\n", Text(st.Error))
 	}
@@ -237,7 +238,7 @@ func manualPage(ds model.Dataset, now time.Time) []byte {
 		}
 	}
 	var b bytes.Buffer
-	writeCommand(&b, msg.ManualTitle, "domainhaven domains --manual", now)
+	writeCommand(&b, msg.ManualTitle, "domainhaven domains --manual")
 	writeDomainViews(&b, PageManual)
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.ManualLead+"</p>\n\n", PageAddDomain)
 	if len(manual) == 0 {
@@ -566,7 +567,7 @@ func PagesWithContacts(ds model.Dataset, contacts map[string]model.ContactRecord
 	pages := map[string][]byte{
 		PageOverview:   overview(active, now),
 		PageDomains:    domainsPage(ds, now),
-		PageRegistrars: registrarsPage(ds, now),
+		PageRegistrars: registrarsPage(ds),
 		PageDeadlines:  deadlines(active, now),
 		PageManual:     manualPage(active, now),
 		PageStats:      statsPage(active, now),

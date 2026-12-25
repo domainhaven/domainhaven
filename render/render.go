@@ -33,6 +33,10 @@ const (
 	PageStats         = "stats"
 	PageAddDomain     = "add-domain" // eingebettet in web/, nicht erzeugt
 	accountPagePrefix = "account-"
+	// updatedPage enthält nur den Text "updated …"; updated.js setzt ihn in
+	// die Befehlszeile jeder Seite. Stünde die Zeit in den Seiten selbst,
+	// würde sich jede Seite bei jedem Publish ändern.
+	updatedPage = "updated"
 )
 
 // SoonDays ist die Grenze, ab der eine Frist als bald gilt.
@@ -51,21 +55,35 @@ type Renderer struct {
 	Contacts store.ContactStore
 }
 
-// Publish implementiert sync.Publisher: Es schreibt alle Seiten atomar und
-// entfernt Seiten von Konten, die es nicht mehr gibt.
+// Publish implementiert sync.Publisher: Es schreibt die Seiten, deren Inhalt
+// sich geändert hat, jede atomar, und entfernt Seiten von Konten und Domains,
+// die es nicht mehr gibt. Ändert sich nichts, schreibt es keine Datei.
 func (r Renderer) Publish(ctx context.Context, ds model.Dataset) error {
 	start := time.Now()
 	if err := os.MkdirAll(r.Dir, 0o750); err != nil {
 		return fmt.Errorf("pages directory: %w", err)
 	}
-	pages := PagesWithContacts(ds, r.contacts(ctx), r.now())
+	now := r.now()
+	pages := PagesWithContacts(ds, r.contacts(ctx), now)
 	var errs []error
+	written := 0
 	for name, content := range pages {
-		if err := store.WriteFileAtomic(filepath.Join(r.Dir, name+".md"), content); err != nil {
+		changed, err := store.WriteFileIfChanged(r.path(name), content)
+		if err != nil {
 			errs = append(errs, fmt.Errorf("write %s.md: %w", name, err))
+			continue
+		}
+		if changed {
+			written++
 		}
 	}
-	errs = append(errs, r.removeStale(pages))
+	removed, err := r.removeStale(pages)
+	errs = append(errs, err)
+	if written+removed > 0 || !r.hasUpdated() {
+		if err := store.WriteFileAtomic(r.path(updatedPage), updatedText(now)); err != nil {
+			errs = append(errs, fmt.Errorf("write %s.md: %w", updatedPage, err))
+		}
+	}
 	if r.Logger != nil && r.Logger.Enabled(ctx, slog.LevelDebug) {
 		// Detailseiten nur zählen, sonst wächst die Zeile mit dem Bestand
 		var names []string
@@ -77,16 +95,30 @@ func (r Renderer) Publish(ctx context.Context, ds model.Dataset) error {
 			}
 			names = append(names, name)
 		}
-		r.Logger.Debug("pages rendered", "pages", names, "detail_pages", details, "count", len(pages), "domains", len(ds.Domains),
+		r.Logger.Debug("pages rendered", "pages", names, "detail_pages", details, "count", len(pages), "written", written, "removed", removed, "domains", len(ds.Domains),
 			"duration_ms", float64(time.Since(start).Microseconds())/1000)
 	}
 	return errors.Join(errs...)
 }
 
-func (r Renderer) removeStale(pages map[string][]byte) error {
+func (r Renderer) path(page string) string { return filepath.Join(r.Dir, page+".md") }
+
+// hasUpdated: Fehlt die Zeitangabe, etwa nach einem Abbruch, wird sie auch
+// ohne geänderte Seite geschrieben.
+func (r Renderer) hasUpdated() bool {
+	_, err := os.Lstat(r.path(updatedPage))
+	return err == nil
+}
+
+// updatedText ist reiner Text ohne Markdown.
+func updatedText(now time.Time) []byte {
+	return []byte(fmt.Sprintf(msg.Updated, dateTime(&now)) + "\n")
+}
+
+func (r Renderer) removeStale(pages map[string][]byte) (removed int, err error) {
 	entries, err := os.ReadDir(r.Dir)
 	if err != nil {
-		return fmt.Errorf("list pages: %w", err)
+		return 0, fmt.Errorf("list pages: %w", err)
 	}
 	var errs []error
 	for _, e := range entries {
@@ -100,9 +132,11 @@ func (r Renderer) removeStale(pages map[string][]byte) error {
 		}
 		if err := os.Remove(filepath.Join(r.Dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("remove %s: %w", e.Name(), err))
+			continue
 		}
+		removed++
 	}
-	return errors.Join(errs...)
+	return removed, errors.Join(errs...)
 }
 
 // contacts lädt den Kontakt-Cache. Ohne ihn zeigen die Detailseiten
