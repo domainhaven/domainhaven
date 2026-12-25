@@ -127,9 +127,17 @@ One sync covers the accounts in a fixed order, first those from
 6. Merge (`mergeAccounts` in `sync/merge.go`): keep every record that does
    not come from a registrar adapter, such as manual entries, and attach the
    fresh RDAP data to the manual ones. A fetched account replaces its
-   records; a record it no longer lists is archived (`archived_at` is set
-   to the time of the sync), unless the name is active in another record of
-   this sync, which means it moved and the old record is dropped. A failing
+   records; a record it no longer lists is archived (`archived_at` and
+   `lost_at` are set to the time of the sync; a record the user archived
+   keeps its time), unless another account fetched in this sync lists the
+   name, which means it moved and the old record is dropped. The stale
+   records of a failing account or a manual entry do not count as a move.
+   The same applies to records of an account that is no longer configured,
+   so a renamed account leaves no duplicates. `carryArchived` copies
+   `archived_at` to a fetched record only when the stored one has no
+   `lost_at`: a domain the sync archived comes back by itself when the
+   registrar lists it again, one the user archived stays archived;
+   restoring through `SetArchived` clears `lost_at`. A failing
    account keeps its records unchanged. So does an account that lists no
    domains at all although it had active ones: the sync records
    `sync.ErrNoDomainsListed` as its error instead of archiving everything.
@@ -1263,7 +1271,7 @@ release on every operating system. Details:
 
 | Type | Fields |
 |------|--------|
-| `Domain` | name (punycode), account, status, lock, expires, created, auto-renew, cost, prices, source, fetched-at, notes, RDAP data, filled-from (field → source), RDAP checked at |
+| `Domain` | name (punycode), account, status, lock, expires, created, auto-renew, cost, prices, source, fetched-at, notes, RDAP data, filled-from (field → source), RDAP checked at, archived at, lost at (archived by the sync) |
 | `RDAPInfo` | registrar, status, name servers, registered, expires, last changed, server, checked at, last success, error |
 | `RegistrarAccount` | id, adapter, label, endpoint, secret references, origin (`config` or `detected`; not stored) |
 | `AccountStatus` | id, adapter, label, origin, last attempt, last success, error, number of domains |

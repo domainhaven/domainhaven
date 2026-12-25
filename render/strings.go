@@ -658,6 +658,7 @@ var enGB = messages{
 		HintRestore:    "restore this domain",
 		ArchiveLead:    "Archive: hide this domain from lists and reminders. You can restore it at any time.",
 		ArchivedNote:   "<strong>Archived on %s.</strong> This domain is hidden from the overview, the deadlines and the statistics, and DomainHaven keeps its data and price history as they are. Restore it to show it again.",
+		LostNote:       "<strong>Archived by the sync on %s:</strong> its registrar account was synced and no longer lists this domain, for example after a transfer. If the registrar lists it again, the next sync restores it.",
 		Archive: archiveUI{
 			Archive:     "Archive domain",
 			Restore:     "Restore domain",
@@ -920,6 +921,7 @@ type detailUI struct {
 	HintNoContacts                      string
 	HintArchive, HintRestore            string
 	ArchivedNote                        string // %s: Zeitpunkt des Archivierens
+	LostNote                            string // %s: Zeitpunkt, zu dem der Sync die Domain archiviert hat
 	Archive                             archiveUI
 	Tools                               map[string]string
 	StatusCodes                         map[string]string

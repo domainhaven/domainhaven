@@ -960,9 +960,12 @@ as usual. A sync never empties your list because of one account:
   brings its domains back to normal, without duplicates; or archive the
   domains you no longer have.
 - **The account no longer lists a domain:** the domain moves to the archive
-  (see [Archive domains](#archive-domains)), with the date in its history.
-  If it shows up under another of your accounts in the same sync, it has
-  moved, and only the new record stays.
+  (see [Archive domains](#archive-domains)), with the date in its history,
+  and its detail page says the sync archived it. If the registrar lists it
+  again, the next sync restores it; a domain you archived yourself stays
+  archived. If another of your accounts lists it in the same sync, it has
+  moved, and only the new record stays. This also covers a renamed account:
+  once the new account lists the domains, the records under the old id go.
 
 If a registrar leaves the registration date, the expiry date or the status
 empty (IONOS, for example, returns no registration date), DomainHaven asks

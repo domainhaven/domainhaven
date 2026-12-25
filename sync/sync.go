@@ -367,13 +367,14 @@ func portfolioNames(merged, prev []model.Domain) (active, archived []string) {
 }
 
 // carryArchived übernimmt den Archivstatus der Registrar-Domains aus
-// domains in die abgerufenen. Liefert ein Registrar eine archivierte Domain
-// weiter, bleibt sie archiviert; ihre übrigen Daten werden still
-// aktualisiert.
+// domains in die abgerufenen. Liefert ein Registrar eine Domain weiter, die
+// der Benutzer archiviert hat, bleibt sie archiviert; ihre übrigen Daten
+// werden still aktualisiert. Hat der Sync sie archiviert, weil sie fehlte
+// (LostAt), holt er sie aus dem Archiv.
 func carryArchived(results []accountResult, domains []model.Domain) {
 	archivedAt := map[string]*time.Time{}
 	for _, d := range domains {
-		if d.Source == model.SourceRegistrar {
+		if d.Source == model.SourceRegistrar && d.LostAt == nil {
 			archivedAt[d.Account+"\x00"+d.Name] = d.ArchivedAt
 		}
 	}
@@ -383,7 +384,7 @@ func carryArchived(results []accountResult, domains []model.Domain) {
 		}
 		for j := range results[i].domains {
 			d := &results[i].domains[j]
-			d.ArchivedAt = archivedAt[d.Account+"\x00"+d.Name]
+			d.ArchivedAt, d.LostAt = archivedAt[d.Account+"\x00"+d.Name], nil
 		}
 	}
 }

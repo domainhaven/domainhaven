@@ -23,61 +23,58 @@ const NotConfiguredError = "this account is no longer configured; its domains fr
 // dieses Laufs zusammen und liefert sie mit den Status der Konten:
 //
 //   - Ein abgerufenes Konto liefert seine Domains neu. Eine Domain, die es
-//     nicht mehr nennt, wird archiviert (abgegeben oder übertragen), es sei
-//     denn, sie steht in diesem Lauf aktiv unter einem anderen Konto oder als
-//     anderer Datensatz; dann ist sie umgezogen und ihr alter Datensatz
-//     entfällt.
+//     nicht mehr nennt, wird archiviert (LostAt: abgegeben oder übertragen),
+//     es sei denn, ein anderes in diesem Lauf abgerufenes Konto nennt sie;
+//     dann ist sie umgezogen und ihr alter Datensatz entfällt.
 //   - Ein fehlgeschlagenes Konto behält seine Domains unverändert.
 //   - Ein Konto, das nicht mehr konfiguriert ist, behält seine Domains. Hat
-//     es noch nicht archivierte, steht es mit NotConfigured im Status.
+//     es noch nicht archivierte, steht es mit NotConfigured im Status. Nennt
+//     ein abgerufenes Konto eine davon, ist sie umgezogen (etwa nach einer
+//     umbenannten Konto-ID), und ihr alter Datensatz entfällt.
 //   - Datensätze eines Kontos, das konfiguriert ist, aber nichts abzurufen
 //     hat (ohne API), bleiben ohne Status stehen.
 //
-// cur enthält alle Datensätze; Nicht-Registrar-Datensätze zählen nur, um
-// Umzüge zu erkennen, und sind nicht im Ergebnis.
+// Als umgezogen zählt nur, was ein abgerufenes Konto meldet, nicht der alte
+// Stand eines fehlgeschlagenen Kontos oder ein manueller Eintrag: sonst
+// verschwände ein Datensatz wegen veralteter Daten.
 func mergeAccounts(results []accountResult, cur []model.Domain, configured map[string]bool, prevStatus map[string]model.AccountStatus, now time.Time) ([]model.Domain, []model.AccountStatus) {
 	fetchedIDs := make(map[string]bool, len(results))
+	// listedBy nennt je Name die abgerufenen Konten, die ihn melden
+	listedBy := map[string]map[string]bool{}
 	for _, r := range results {
 		fetchedIDs[r.status.ID] = true
-	}
-	missing := map[string][]model.Domain{}
-	for _, d := range cur {
-		if d.Source == model.SourceRegistrar && !fetchedIDs[d.Account] {
-			missing[d.Account] = append(missing[d.Account], d)
+		if r.failed {
+			continue
+		}
+		for _, d := range r.domains {
+			if listedBy[d.Name] == nil {
+				listedBy[d.Name] = map[string]bool{}
+			}
+			listedBy[d.Name][r.status.ID] = true
 		}
 	}
-
-	kept := make([][]model.Domain, len(results))
-	active := map[string]bool{}
-	markActive := func(domains []model.Domain) {
-		for _, d := range domains {
-			if !d.Archived() {
-				active[d.Name] = true
+	movedAway := func(d model.Domain) bool {
+		for id := range listedBy[d.Name] {
+			if id != d.Account {
+				return true
 			}
 		}
+		return false
 	}
-	for i, r := range results {
-		kept[i] = r.domains
-		if r.failed {
-			kept[i] = previousDomains(cur, r.status.ID)
-		}
-		markActive(kept[i])
-	}
-	for _, domains := range missing {
-		markActive(domains)
-	}
+
+	missing := map[string][]model.Domain{}
 	for _, d := range cur {
-		if d.Source != model.SourceRegistrar && !d.Archived() {
-			active[d.Name] = true
+		if d.Source == model.SourceRegistrar && !fetchedIDs[d.Account] && !movedAway(d) {
+			missing[d.Account] = append(missing[d.Account], d)
 		}
 	}
 
 	var domains []model.Domain
 	statuses := make([]model.AccountStatus, 0, len(results)+len(missing))
-	for i, r := range results {
-		own := kept[i]
+	for _, r := range results {
+		own := previousDomains(cur, r.status.ID)
 		if !r.failed {
-			own = slices.Concat(own, gone(r.domains, previousDomains(cur, r.status.ID), active, now))
+			own = slices.Concat(r.domains, gone(own, listedBy, movedAway, now))
 		}
 		r.status.Domains = len(own)
 		domains = append(domains, own...)
@@ -102,22 +99,19 @@ func mergeAccounts(results []accountResult, cur []model.Domain, configured map[s
 }
 
 // gone sind die bisherigen Datensätze eines abgerufenen Kontos, die es
-// nicht mehr nennt. Ist der Name in diesem Lauf anderswo aktiv, ist die
+// nicht mehr nennt. Nennt ein anderes abgerufenes Konto den Namen, ist die
 // Domain umgezogen und der Datensatz entfällt. Sonst bleibt er archiviert:
-// ein schon archivierter wie er ist, ein anderer ab jetzt.
-func gone(fetched, before []model.Domain, active map[string]bool, now time.Time) []model.Domain {
-	listed := make(map[string]bool, len(fetched))
-	for _, d := range fetched {
-		listed[d.Name] = true
-	}
+// ein schon archivierter wie er ist, ein anderer ab jetzt mit LostAt, damit
+// der Sync ihn zurückholt, sobald der Registrar ihn wieder nennt.
+func gone(before []model.Domain, listedBy map[string]map[string]bool, movedAway func(model.Domain) bool, now time.Time) []model.Domain {
 	var out []model.Domain
 	for _, d := range before {
-		if listed[d.Name] || active[d.Name] {
+		if listedBy[d.Name][d.Account] || movedAway(d) {
 			continue
 		}
 		if !d.Archived() {
 			at := now
-			d.ArchivedAt = &at
+			d.ArchivedAt, d.LostAt = &at, &at
 		}
 		out = append(out, d)
 	}

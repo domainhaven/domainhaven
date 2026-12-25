@@ -252,3 +252,122 @@ func TestFailureHintNamesTheArchiveForAnEmptyList(t *testing.T) {
 		t.Errorf("hint = %q", hint)
 	}
 }
+
+func TestRunMarksADomainItArchivedAsLostAndRestoresItWhenListedAgain(t *testing.T) {
+	t.Parallel()
+	// Arrange: ein Abruf meldet left.example kurz nicht, etwa eine
+	// unvollständige Liste des Registrars
+	st := store.NewJSONFile(t.TempDir())
+	readers := fakeReaders{domains: map[string][]model.Domain{"a": {domain("kept.example"), domain("left.example")}}}
+	s, _, _ := newSyncer(t, readers, accounts("a"), st)
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.Registry = fakeReaders{domains: map[string][]model.Domain{"a": {domain("kept.example")}}}.registry(t)
+	if _, err := s.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	lost, _ := st.Load(context.Background())
+	s.Registry = readers.registry(t)
+
+	// Act
+	_, err := s.Run(context.Background())
+
+	// Assert
+	ds, _ := st.Load(context.Background())
+	for _, d := range lost.Domains {
+		if d.Name == "left.example" && (d.LostAt == nil || !d.LostAt.Equal(fixedNow) || d.ArchivedAt == nil) {
+			t.Errorf("after the gap: %+v", d)
+		}
+	}
+	if err != nil || len(ds.Domains) != 2 {
+		t.Fatalf("domains = %+v, err = %v", ds.Domains, err)
+	}
+	for _, d := range ds.Domains {
+		if d.Archived() || d.LostAt != nil {
+			t.Errorf("%s still archived: %+v", d.Name, d)
+		}
+	}
+}
+
+func TestRunKeepsADomainTheUserArchivedArchivedWhenItIsListedAgainOrLost(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	st := store.NewJSONFile(t.TempDir())
+	saveDomains(t, st, archivedRegistrarDomain("user.example", "a"), archivedRegistrarDomain("gone.example", "a"))
+	s, _, _ := newSyncer(t, fakeReaders{domains: map[string][]model.Domain{"a": {domain("user.example")}}}, accounts("a"), st)
+
+	// Act
+	_, err := s.Run(context.Background())
+
+	// Assert
+	ds, _ := st.Load(context.Background())
+	if err != nil || len(ds.Domains) != 2 {
+		t.Fatalf("domains = %+v, err = %v", ds.Domains, err)
+	}
+	for _, d := range ds.Domains {
+		if d.ArchivedAt == nil || !d.ArchivedAt.Equal(archivedAt) || d.LostAt != nil {
+			t.Errorf("%s = %+v, want archived by the user as before", d.Name, d)
+		}
+	}
+}
+
+func TestRunDropsTheRecordsOfARenamedAccountWithoutDuplicates(t *testing.T) {
+	t.Parallel()
+	// Arrange: das Konto b heißt jetzt c, etwa nach einer umbenannten Variable
+	first := fakeReaders{domains: map[string][]model.Domain{"a": {domain("a.example")}, "b": {domain("b1.example"), domain("b2.example")}}}
+	second := fakeReaders{domains: map[string][]model.Domain{"a": {domain("a.example")}, "c": {domain("b1.example"), domain("b2.example")}}}
+
+	// Act
+	ds, _ := syncTwice(t, first, second, accounts("a", "b"), accounts("a", "c"))
+
+	// Assert
+	if got := namesOf(ds.Domains, "c"); !slices.Equal(got, []string{"b1.example", "b2.example"}) || len(ds.Domains) != 3 {
+		t.Errorf("domains = %+v", ds.Domains)
+	}
+	for _, st := range ds.Accounts {
+		if st.ID == "b" {
+			t.Errorf("status of b left: %+v", ds.Accounts)
+		}
+	}
+}
+
+func TestRunArchivesInsteadOfDroppingWhenOnlyStaleDataNamesTheDomain(t *testing.T) {
+	t.Parallel()
+	// Arrange: b scheitert und hat x.example noch im alten Stand; a nennt
+	// x.example nicht mehr. Der alte Stand von b ist kein Umzug.
+	first := fakeReaders{domains: map[string][]model.Domain{"a": {domain("x.example")}, "b": {domain("x.example")}}}
+	second := fakeReaders{domains: map[string][]model.Domain{"a": {domain("a.example")}}, errs: map[string]error{"b": errors.New("timeout")}}
+
+	// Act
+	ds, _ := syncTwice(t, first, second, accounts("a", "b"), accounts("a", "b"))
+
+	// Assert
+	if got := namesOf(ds.Domains, "a"); !slices.Equal(got, []string{"a.example", "x.example"}) {
+		t.Fatalf("domains of a = %v", got)
+	}
+	for _, d := range ds.Domains {
+		if d.Account == "a" && d.Name == "x.example" && (!d.Archived() || d.LostAt == nil) {
+			t.Errorf("x.example of a = %+v, want archived as lost", d)
+		}
+	}
+}
+
+func TestSetArchivedRestoreClearsLost(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	st := store.NewJSONFile(t.TempDir())
+	lost := archivedRegistrarDomain("x.example", "a")
+	lost.LostAt = lost.ArchivedAt
+	saveDomains(t, st, lost)
+	a := &Archiver{Repo: &Repo{Store: st}}
+
+	// Act
+	_, err := a.SetArchived(context.Background(), "x.example", false)
+
+	// Assert
+	ds, _ := st.Load(context.Background())
+	if err != nil || ds.Domains[0].ArchivedAt != nil || ds.Domains[0].LostAt != nil {
+		t.Errorf("x.example = %+v, err = %v", ds.Domains[0], err)
+	}
+}

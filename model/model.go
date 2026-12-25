@@ -58,6 +58,12 @@ type Domain struct {
 	// ihr Preisverlauf bleiben stehen. Das Feld ist optional, deshalb
 	// bleibt die Schemaversion 2.
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+	// LostAt ist der Zeitpunkt, zu dem der Sync die Domain archiviert hat,
+	// weil ihr Konto abgerufen wurde und sie nicht mehr nannte. Nennt der
+	// Registrar sie wieder, holt der Sync sie aus dem Archiv; eine vom
+	// Benutzer archivierte Domain bleibt archiviert. Optional, deshalb bleibt
+	// die Schemaversion 2.
+	LostAt *time.Time `json:"lost_at,omitempty"`
 }
 
 // Archived meldet, ob die Domain archiviert ist.

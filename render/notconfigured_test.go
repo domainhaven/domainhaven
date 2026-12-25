@@ -45,3 +45,26 @@ func TestPagesExplainAnAccountThatIsNoLongerConfigured(t *testing.T) {
 		}
 	}
 }
+
+func TestDetailPageSaysTheSyncArchivedALostDomain(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{
+		{Name: "lost.example", Account: "a", Source: model.SourceRegistrar, ArchivedAt: ptr(fixedNow), LostAt: ptr(fixedNow)},
+		{Name: "user.example", Account: "a", Source: model.SourceRegistrar, ArchivedAt: ptr(fixedNow)},
+	}
+
+	// Act
+	pages := Pages(ds, fixedNow)
+
+	// Assert
+	lost, _ := DomainPage("lost.example")
+	if page := string(pages[lost]); !strings.Contains(page, "<strong>Archived by the sync on") || strings.Contains(page, "<strong>Archived on") {
+		t.Errorf("lost page:\n%s", page)
+	}
+	user, _ := DomainPage("user.example")
+	if page := string(pages[user]); strings.Contains(page, "Archived by the sync") || !strings.Contains(page, "<strong>Archived on") {
+		t.Errorf("user page:\n%s", page)
+	}
+}
