@@ -79,6 +79,7 @@ func calendarDo(h http.Handler, method, target string, withAuth bool) *httptest.
 }
 
 func TestCalendarFeedWithTheTokenNeedsNoSignIn(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := calendarHandler(t, calendarBasicAuth(t), &fakeCalendar{token: calendarTestToken})
 
@@ -107,6 +108,7 @@ func TestCalendarFeedWithTheTokenNeedsNoSignIn(t *testing.T) {
 }
 
 func TestCalendarFeedWithAWrongTokenIsForbiddenAndLoggedWithoutIt(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := calendarHandler(t, calendarBasicAuth(t), &fakeCalendar{token: calendarTestToken})
 	wrong := "wrong-token-value-that-must-not-be-logged"
@@ -130,6 +132,7 @@ func TestCalendarFeedWithAWrongTokenIsForbiddenAndLoggedWithoutIt(t *testing.T) 
 }
 
 func TestCalendarFeedWithoutTokenUsesBasicAuth(t *testing.T) {
+	t.Parallel()
 	h, _ := calendarHandler(t, calendarBasicAuth(t), &fakeCalendar{token: calendarTestToken})
 
 	if rec := calendarDo(h, http.MethodGet, "/calendar.ics", false); rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") == "" {
@@ -145,6 +148,7 @@ func TestCalendarFeedWithoutTokenUsesBasicAuth(t *testing.T) {
 }
 
 func TestCalendarFeedFollowsAuthNone(t *testing.T) {
+	t.Parallel()
 	h, _ := calendarHandler(t, NoAuth{}, &fakeCalendar{token: calendarTestToken})
 	for _, target := range []string{"/calendar.ics", "/calendar.ics?token=" + calendarTestToken, "/calendar.ics?token=old"} {
 		if rec := calendarDo(h, http.MethodGet, target, false); rec.Code != http.StatusOK {
@@ -154,6 +158,7 @@ func TestCalendarFeedFollowsAuthNone(t *testing.T) {
 }
 
 func TestCalendarFeedHidesErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c := &fakeCalendar{token: calendarTestToken, feedErr: errors.New("disk on fire")}
 	h, logs := calendarHandler(t, calendarBasicAuth(t), c)
@@ -171,6 +176,7 @@ func TestCalendarFeedHidesErrors(t *testing.T) {
 }
 
 func TestCalendarTokenCheckErrorFallsBackToSignIn(t *testing.T) {
+	t.Parallel()
 	c := &fakeCalendar{token: "", checkErr: errors.New("calendar.json: invalid token")}
 	h, logs := calendarHandler(t, calendarBasicAuth(t), c)
 
@@ -186,6 +192,7 @@ func TestCalendarTokenCheckErrorFallsBackToSignIn(t *testing.T) {
 }
 
 func TestCalendarLinkNeedsSignInAndIsRelative(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := calendarHandler(t, calendarBasicAuth(t), &fakeCalendar{token: calendarTestToken})
 
@@ -213,6 +220,7 @@ func TestCalendarLinkNeedsSignInAndIsRelative(t *testing.T) {
 }
 
 func TestCalendarLinkReportsErrorsWithoutDetails(t *testing.T) {
+	t.Parallel()
 	h, _ := calendarHandler(t, NoAuth{}, &fakeCalendar{tokenErr: errors.New("permission denied: /data/calendar.json")})
 	for _, req := range []struct{ method, path string }{{http.MethodGet, "/api/calendar"}, {http.MethodPost, "/api/calendar/reset"}} {
 		rec := calendarDo(h, req.method, req.path, false)
@@ -223,6 +231,7 @@ func TestCalendarLinkReportsErrorsWithoutDetails(t *testing.T) {
 }
 
 func TestCalendarResetReplacesTheToken(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c := &fakeCalendar{token: calendarTestToken}
 	h, _ := calendarHandler(t, calendarBasicAuth(t), c)
@@ -243,6 +252,7 @@ func TestCalendarResetReplacesTheToken(t *testing.T) {
 }
 
 func TestCalendarResetRefusesForeignOrigins(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c := &fakeCalendar{token: calendarTestToken}
 	h, _ := calendarHandler(t, NoAuth{}, c)
@@ -261,6 +271,7 @@ func TestCalendarResetRefusesForeignOrigins(t *testing.T) {
 }
 
 func TestWithoutCalendarThereIsNoFeed(t *testing.T) {
+	t.Parallel()
 	h, _ := calendarHandler(t, NoAuth{}, nil)
 	if rec := calendarDo(h, http.MethodGet, "/calendar.ics?token=x", false); rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d", rec.Code)
@@ -268,6 +279,7 @@ func TestWithoutCalendarThereIsNoFeed(t *testing.T) {
 }
 
 func TestCalendarLinkWithoutTokenIsEmptyUntilReset(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c := &fakeCalendar{}
 	h, _ := calendarHandler(t, calendarBasicAuth(t), c)

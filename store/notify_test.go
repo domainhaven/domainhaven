@@ -13,6 +13,7 @@ import (
 )
 
 func TestNotifyStateMissingFileIsEmpty(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewNotifyJSON(t.TempDir())
 
@@ -26,6 +27,7 @@ func TestNotifyStateMissingFileIsEmpty(t *testing.T) {
 }
 
 func TestNotifyStateRoundTrip(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	s := NewNotifyJSON(dir)
@@ -47,6 +49,7 @@ func TestNotifyStateRoundTrip(t *testing.T) {
 }
 
 func TestNotifyStateFillsMissingMaps(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, NotifyFile), []byte(`{"schema_version": 1}`), 0o600); err != nil {
@@ -63,6 +66,7 @@ func TestNotifyStateFillsMissingMaps(t *testing.T) {
 }
 
 func TestNotifyStateRejectsBrokenFiles(t *testing.T) {
+	t.Parallel()
 	for name, content := range map[string]string{
 		"schema": `{"schema_version": 99}`,
 		"json":   `{`,
@@ -86,6 +90,7 @@ func TestNotifyStateRejectsBrokenFiles(t *testing.T) {
 }
 
 func TestNotifyStateReportsUnreadableAndUnwritableFiles(t *testing.T) {
+	t.Parallel()
 	// Arrange: ein Verzeichnis statt der Datei
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, NotifyFile), 0o700); err != nil {

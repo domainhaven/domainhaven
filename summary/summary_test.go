@@ -26,6 +26,7 @@ type recordingAudit struct{ events []audit.Event }
 func (r *recordingAudit) Emit(_ context.Context, e audit.Event) { r.events = append(r.events, e) }
 
 func TestSummaryReadsTheStoreAtTheGivenTime(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	expires := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
@@ -45,6 +46,7 @@ func TestSummaryReadsTheStoreAtTheGivenTime(t *testing.T) {
 }
 
 func TestSummaryReturnsStoreErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := &Service{Store: fakeStore{err: errors.New("boom")}}
 
@@ -58,6 +60,7 @@ func TestSummaryReturnsStoreErrors(t *testing.T) {
 }
 
 func TestKeyResetIsAuditedAndTakesEffect(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec := &recordingAudit{}
 	s := &Service{Keys: NewKeys(t.TempDir(), nil), Audit: rec}
@@ -85,6 +88,7 @@ func TestKeyResetIsAuditedAndTakesEffect(t *testing.T) {
 }
 
 func TestKeysLiveInSummaryJSON(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, KeyFile), []byte(`{"schema_version":1,"token":"abc"}`), 0o600); err != nil {

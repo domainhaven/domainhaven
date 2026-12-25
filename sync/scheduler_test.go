@@ -53,6 +53,7 @@ func waitFor(t *testing.T, ch <-chan struct{}) {
 func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
 func TestSchedulerRunsAtStartAndRefusesConcurrentTrigger(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	job := newBlockingJob()
 	s := NewScheduler(job, time.Hour, discard())
@@ -72,6 +73,7 @@ func TestSchedulerRunsAtStartAndRefusesConcurrentTrigger(t *testing.T) {
 }
 
 func TestSchedulerRunsOnTriggerOnceIdle(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange
 		job := newBlockingJob()
@@ -103,6 +105,7 @@ func TestSchedulerRunsOnTriggerOnceIdle(t *testing.T) {
 }
 
 func TestSchedulerRunsAtInterval(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange: die Uhr der Bubble springt zum nächsten Termin, sobald alle
 		// warten
@@ -130,6 +133,7 @@ func TestSchedulerRunsAtInterval(t *testing.T) {
 }
 
 func TestSchedulerStopsWithContext(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	job := newBlockingJob()
 	s := NewScheduler(job, time.Hour, discard())
@@ -146,6 +150,7 @@ func TestSchedulerStopsWithContext(t *testing.T) {
 }
 
 func TestSecondTriggerIsBusyWhileOneIsQueued(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewScheduler(newBlockingJob(), time.Hour, discard())
 
@@ -178,6 +183,7 @@ func (l *syncLog) String() string {
 }
 
 func TestSchedulerLogsStartFinishAndNextRun(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange: die Uhr der Bubble steht, solange etwas läuft; next_run
 		// ist also genau eine Stunde nach jetzt

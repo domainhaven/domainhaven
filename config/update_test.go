@@ -6,6 +6,7 @@ import (
 )
 
 func TestLoadUpdateCheck(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		env  map[string]string
@@ -41,6 +42,7 @@ func TestLoadUpdateCheck(t *testing.T) {
 }
 
 func TestLoadRejectsInvalidUpdateCheck(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		env  map[string]string
@@ -73,6 +75,7 @@ func TestLoadRejectsInvalidUpdateCheck(t *testing.T) {
 }
 
 func TestUpdateCheckModeParts(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		mode                  UpdateCheckMode
 		version, security, on bool

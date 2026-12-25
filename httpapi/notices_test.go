@@ -56,6 +56,7 @@ func noticesDo(h http.Handler, method, target, body string) *httptest.ResponseRe
 }
 
 func TestListNoticesSendsNoticesAndTexts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := &fakeNotices{list: []notice.Notice{{ID: "sync:inwx-main:never", Kind: notice.KindSync, Level: notice.LevelAlarm, Title: "Sync failed: inwx-main"}}}
 	h, _ := noticesHandler(t, f)
@@ -78,6 +79,7 @@ func TestListNoticesSendsNoticesAndTexts(t *testing.T) {
 }
 
 func TestListNoticesSendsAnEmptyListAsArray(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := noticesHandler(t, &fakeNotices{})
 
@@ -91,6 +93,7 @@ func TestListNoticesSendsAnEmptyListAsArray(t *testing.T) {
 }
 
 func TestDismissNotices(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		err    error
@@ -127,6 +130,7 @@ func TestDismissNotices(t *testing.T) {
 }
 
 func TestListNoticesHidesTheReasonOfAnError(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := noticesHandler(t, &fakeNotices{listErr: errors.New("notices.json: permission denied")})
 
@@ -140,6 +144,7 @@ func TestListNoticesHidesTheReasonOfAnError(t *testing.T) {
 }
 
 func TestNoticesNeedSignIn(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := noticesHandler(t, &fakeNotices{})
 	req := httptest.NewRequest(http.MethodGet, "http://domainhaven.test/api/notices", nil)

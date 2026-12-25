@@ -16,6 +16,7 @@ import (
 )
 
 func TestLoadMissingFileReturnsEmptyDataset(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewJSONFile(t.TempDir())
 
@@ -29,6 +30,7 @@ func TestLoadMissingFileReturnsEmptyDataset(t *testing.T) {
 }
 
 func TestSaveAndLoadRoundTrip(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewJSONFile(t.TempDir())
 	expires := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
@@ -54,6 +56,7 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 }
 
 func TestSaveLeavesNoTempFiles(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	s := NewJSONFile(dir)
@@ -73,6 +76,7 @@ func TestSaveLeavesNoTempFiles(t *testing.T) {
 }
 
 func TestFailedSaveKeepsPreviousFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	s := NewJSONFile(dir)
@@ -93,6 +97,7 @@ func TestFailedSaveKeepsPreviousFile(t *testing.T) {
 }
 
 func TestSaveFailsWhenDirectoryIsMissing(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewJSONFile(filepath.Join(t.TempDir(), "missing"))
 
@@ -106,6 +111,7 @@ func TestSaveFailsWhenDirectoryIsMissing(t *testing.T) {
 }
 
 func TestLoadRejectsUnknownSchemaVersion(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, DomainsFile), []byte(`{"schema_version": 3, "domains": []}`), 0o600); err != nil {
@@ -122,6 +128,7 @@ func TestLoadRejectsUnknownSchemaVersion(t *testing.T) {
 }
 
 func TestLoadRejectsBrokenJSON(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, DomainsFile), []byte(`{"schema_version":`), 0o600); err != nil {
@@ -138,6 +145,7 @@ func TestLoadRejectsBrokenJSON(t *testing.T) {
 }
 
 func TestConcurrentSaveAndLoadAlwaysSeeCompleteFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewJSONFile(t.TempDir())
 	ds := model.NewDataset()
@@ -165,6 +173,7 @@ func TestConcurrentSaveAndLoadAlwaysSeeCompleteFile(t *testing.T) {
 }
 
 func TestLoadMigratesVersion1AndSeedsTheManualCost(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	v1 := `{"schema_version": 1, "domains": [
@@ -192,6 +201,7 @@ func TestLoadMigratesVersion1AndSeedsTheManualCost(t *testing.T) {
 }
 
 func TestArchivedAtSurvivesSaveAndLoadAndIsOptional(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewJSONFile(t.TempDir())
 	at := time.Date(2026, 11, 20, 8, 30, 0, 0, time.UTC)
@@ -221,6 +231,7 @@ func TestArchivedAtSurvivesSaveAndLoadAndIsOptional(t *testing.T) {
 }
 
 func TestWriteFileIfChangedSkipsTheSameContent(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		current string
 		want    bool
@@ -251,6 +262,7 @@ func TestWriteFileIfChangedSkipsTheSameContent(t *testing.T) {
 }
 
 func TestWriteFileIfChangedCreatesAMissingFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	path := filepath.Join(t.TempDir(), "page.md")
 
@@ -265,6 +277,7 @@ func TestWriteFileIfChangedCreatesAMissingFile(t *testing.T) {
 }
 
 func TestWriteFileIfChangedReplacesASymlink(t *testing.T) {
+	t.Parallel()
 	// Arrange: Das Ziel hat schon den Inhalt, die Seite selbst ist nur ein Link
 	dir := t.TempDir()
 	target, path := filepath.Join(dir, "target"), filepath.Join(dir, "page.md")

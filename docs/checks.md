@@ -22,7 +22,7 @@ scripts/check.sh workflows image    # several checks
 | `vet` | `go vet` | suspicious Go constructs |
 | `lint` | [golangci-lint](https://golangci-lint.run/) with `gosec` | security problems (file permissions, weak cryptography, integer overflows), unclosed HTTP bodies, requests without a context, error handling, performance; configured in [`.golangci.yml`](../.golangci.yml) |
 | `test` | `go test -race` | failing tests and data races; reports the statement coverage per package and fails below the minimum in [`scripts/go-coverage.sh`](../scripts/go-coverage.sh) |
-| `js` | `node --test` | failing JavaScript tests, syntax errors in `web/`, less than 100 % coverage of `web/assets/js/core.js` |
+| `js` | `node --test` | failing JavaScript tests, syntax errors in `web/`, less than 100 % coverage of `web/assets/js/core*.js` |
 | `vuln` | [govulncheck](https://go.dev/doc/security/vuln/) | known vulnerabilities in the Go standard library and modules that the code actually calls |
 | `vendored` | `sha256sum` | a file under `web/lib/` that differs from its checksum in `web/vendored.txt` or is not listed there (see [Embedded libraries](#embedded-libraries)) |
 | `advisories` | [OSV](https://osv.dev/), GitHub API | published advisories for the library versions in `web/vendored.txt` that are not listed as known; needs network, not part of the default run |
@@ -123,7 +123,30 @@ in the summary of the run. The check fails when the total drops below the
 minimum set in that script (90 %); the minimum sits below the current
 value, so it catches a clear drop and not every small change. Raise it when
 the coverage has grown for good. The JavaScript tests keep their own rule:
-100 % of `web/assets/js/core.js`.
+100 % of `web/assets/js/core*.js`.
+
+## Benchmarks
+
+The paths that grow with the portfolio have benchmarks with 100 and 1,000
+generated domains: the pages (`render`), the domain list `GET /api/domains`
+(`httpapi`), the JSON file (`store`), the calendar feed (`calendar`) and the
+change history (`sync`). They are not part of the checks; run them before and
+after a change to one of these paths, on an otherwise idle machine:
+
+```bash
+docker run --rm -v "$PWD:/src" -v dh-gocache:/root/.cache/go-build -v dh-gomod:/go/pkg/mod -w /src golang:1.27 go test -run '^$' -bench . ./...
+```
+
+In Git Bash on Windows, set `MSYS_NO_PATHCONV=1` and use `$(pwd -W)` instead
+of `$PWD`.
+
+## Tests in parallel
+
+Tests call `t.Parallel()`. A package in which tests change something the whole
+process shares, such as an environment variable (`t.Setenv`), the working
+directory or a package variable, runs its tests one after another. This is the
+case for `cmd/domainhaven`, where tests point the path of the image scan to
+files of their own.
 
 ## Fuzzing
 

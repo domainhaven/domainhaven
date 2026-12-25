@@ -196,13 +196,12 @@ func TestNoUpdateCheckerForEdge(t *testing.T) {
 
 func waitForFile(t *testing.T, path, want string) {
 	t.Helper()
-	for range 250 {
-		if data, err := os.ReadFile(path); err == nil && strings.Contains(string(data), want) {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
+	if !poll(func() bool {
+		data, err := os.ReadFile(path)
+		return err == nil && strings.Contains(string(data), want)
+	}) {
+		t.Fatalf("%s never contained %s", path, want)
 	}
-	t.Fatalf("%s never contained %s", path, want)
 }
 
 // withSecurityFixtures lässt offlineInternet für 0.1.0 eine Advisory und

@@ -48,6 +48,7 @@ func newCache(t *testing.T, tr *fakeTransport, path string, c *clock) *Cache[str
 }
 
 func TestGetFetchesOnceAndCachesUntilMaxAge(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	tr := &fakeTransport{body: "v1"}
 	c := &clock{now: fixedNow}
@@ -71,6 +72,7 @@ func TestGetFetchesOnceAndCachesUntilMaxAge(t *testing.T) {
 }
 
 func TestGetWritesAndReusesTheDiskCopy(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	path := filepath.Join(t.TempDir(), "cache", "file")
 	c := &clock{now: fixedNow}
@@ -92,6 +94,7 @@ func TestGetWritesAndReusesTheDiskCopy(t *testing.T) {
 }
 
 func TestGetKeepsTheStaleCopyWhenTheSourceFails(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	tr := &fakeTransport{body: "old"}
 	c := &clock{now: fixedNow}
@@ -112,6 +115,7 @@ func TestGetKeepsTheStaleCopyWhenTheSourceFails(t *testing.T) {
 }
 
 func TestGetFailsWithoutAnyCopyAndRetriesOnlyAfterAPause(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	tr := &fakeTransport{err: errors.New("offline")}
 	c := &clock{now: fixedNow}
@@ -133,6 +137,7 @@ func TestGetFailsWithoutAnyCopyAndRetriesOnlyAfterAPause(t *testing.T) {
 }
 
 func TestGetRejectsOversizedAndInvalidResponses(t *testing.T) {
+	t.Parallel()
 	for desc, body := range map[string]string{"too large": strings.Repeat("x", 65), "invalid": ""} {
 		t.Run(desc, func(t *testing.T) {
 			// Arrange

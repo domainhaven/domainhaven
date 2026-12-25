@@ -1,7 +1,7 @@
-// Tests für Abfrage und Anlegen auf der Seite "Add domain" (core.js)
+// Tests für Abfrage und Anlegen auf der Seite "Add domain" (core-forms.js)
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import core from '../assets/js/core.js';
+import core from '../assets/js/core-forms.js';
 
 const lookup = core.lookup;
 
@@ -39,20 +39,6 @@ describe('saveBody', () => {
 describe('day', () => {
 	test('keeps the date of a timestamp and is empty without one', () => {
 		assert.deepEqual([lookup.day('2027-01-31T12:00:00Z'), lookup.day(''), lookup.day(null)], ['2027-01-31', '', '']);
-	});
-});
-
-describe('requestError', () => {
-	test('uses the error of the response or names the HTTP status', () => {
-		// Act
-		const got = [
-			lookup.requestError({ status: 400, data: { error: 'not a domain' } }),
-			lookup.requestError({ status: 503, data: {} }),
-			lookup.requestError({ status: 500 }),
-		];
-
-		// Assert
-		assert.deepEqual(got, ['not a domain', 'Request failed (HTTP 503).', 'Request failed (HTTP 500).']);
 	});
 });
 

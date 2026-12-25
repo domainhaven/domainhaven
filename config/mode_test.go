@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseMode(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]Mode{"": ModeProd, "prod": ModeProd, "PROD": ModeProd, "dev": ModeDev, "Dev": ModeDev} {
 		// Act
 		got, err := ParseMode(in)
@@ -20,6 +21,7 @@ func TestParseMode(t *testing.T) {
 }
 
 func TestParseModeRefusesUnknownValues(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"production", "development", "test", "1"} {
 		// Act
 		got, err := ParseMode(in)
@@ -35,6 +37,7 @@ func TestParseModeRefusesUnknownValues(t *testing.T) {
 }
 
 func TestModePolicies(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		mode                              Mode
 		plainHTTP, version, detail, isDev bool
@@ -54,6 +57,7 @@ func TestModePolicies(t *testing.T) {
 }
 
 func TestLoadDefaultsToProd(t *testing.T) {
+	t.Parallel()
 	// Act
 	cfg, err := Load("/data", env(nil), files(nil))
 
@@ -64,6 +68,7 @@ func TestLoadDefaultsToProd(t *testing.T) {
 }
 
 func TestLoadDevLogsAtDebugUnlessTheLevelIsSet(t *testing.T) {
+	t.Parallel()
 	// Act
 	dev, err := Load("/data", env(map[string]string{EnvMode: "dev"}), files(nil))
 	if err != nil {
@@ -91,6 +96,7 @@ func TestLoadDevLogsAtDebugUnlessTheLevelIsSet(t *testing.T) {
 }
 
 func TestLoadRefusesUnknownMode(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := Load("/data", env(map[string]string{EnvMode: "staging"}), files(nil))
 
@@ -101,6 +107,7 @@ func TestLoadRefusesUnknownMode(t *testing.T) {
 }
 
 func TestLoadReadsModeFromEnvironmentOnly(t *testing.T) {
+	t.Parallel()
 	// Arrange: wer config.json schreiben kann, soll nicht auf dev umschalten
 	content := `{"env": "dev"}`
 
@@ -114,6 +121,7 @@ func TestLoadReadsModeFromEnvironmentOnly(t *testing.T) {
 }
 
 func TestLoadAcceptsPlainHTTPNtfyOnlyInDev(t *testing.T) {
+	t.Parallel()
 	vars := map[string]string{EnvNtfyURL: "http://ntfy.local:8080", EnvNtfyTopic: "dh"}
 
 	// Act
@@ -131,12 +139,14 @@ func TestLoadAcceptsPlainHTTPNtfyOnlyInDev(t *testing.T) {
 }
 
 func TestModeIsReserved(t *testing.T) {
+	t.Parallel()
 	if !slices.Contains(ReservedEnv, EnvMode) {
 		t.Fatalf("%s is not in ReservedEnv", EnvMode)
 	}
 }
 
 func TestShowsInstanceDetails(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		auth AuthMode
 		mode Mode
@@ -159,6 +169,7 @@ func TestShowsInstanceDetails(t *testing.T) {
 }
 
 func TestMinPasswordLength(t *testing.T) {
+	t.Parallel()
 	cases := map[Mode]int{ModeProd: 12, ModeDev: 1}
 	for mode, want := range cases {
 		t.Run(string(mode), func(t *testing.T) {

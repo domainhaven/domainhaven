@@ -10,6 +10,7 @@ import (
 func unfold(s string) string { return strings.ReplaceAll(s, "\r\n ", "") }
 
 func TestFoldKeepsLinesWithin75Octets(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	value := strings.Repeat("abcdefghij", 20)
 	var w writer
@@ -33,6 +34,7 @@ func TestFoldKeepsLinesWithin75Octets(t *testing.T) {
 }
 
 func TestFoldNeverSplitsAMultibyteCharacter(t *testing.T) {
+	t.Parallel()
 	// Arrange: "ü" hat zwei Oktette, "€" drei; jede Grenze kommt einmal vor
 	for _, r := range []string{"ü", "€", "😀"} {
 		value := strings.Repeat(r, 80)
@@ -58,6 +60,7 @@ func TestFoldNeverSplitsAMultibyteCharacter(t *testing.T) {
 }
 
 func TestShortLineIsNotFolded(t *testing.T) {
+	t.Parallel()
 	var w writer
 	w.line("VERSION", "2.0")
 	if got := w.b.String(); got != "VERSION:2.0\r\n" {
@@ -66,6 +69,7 @@ func TestShortLineIsNotFolded(t *testing.T) {
 }
 
 func TestEscapeText(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ in, want string }{
 		{"plain text", "plain text"},
 		{`a\b`, `a\\b`},

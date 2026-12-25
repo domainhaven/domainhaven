@@ -4,16 +4,18 @@ import (
 	"bytes"
 	"io"
 	"io/fs"
+	"regexp"
 	"strings"
 	"testing"
 )
 
 func TestEmbeddedUIContainsRequiredFiles(t *testing.T) {
+	t.Parallel()
 	files := []string{
 		"index.html", "header.md", "footer.md", "menu.json",
 		"404.md", "pages/add-domain.md",
 		"pages/overview.md", "pages/domains.md", "pages/registrars.md", "pages/deadlines.md", "pages/manual.md", "pages/stats.md",
-		"assets/js/config.js", "assets/js/core.js", "assets/js/domain-list.js", "assets/js/archive.js", "assets/js/updated.js", "assets/css/tokens.css", "assets/css/app.css", "assets/css/fonts.css",
+		"assets/js/config.js", "assets/js/core.js", "assets/js/core-list.js", "assets/js/core-forms.js", "assets/js/core-widgets.js", "assets/js/domain-list.js", "assets/js/archive.js", "assets/js/updated.js", "assets/css/tokens.css", "assets/css/app.css", "assets/css/fonts.css",
 		"assets/fonts/inter/InterVariable.woff2", "assets/fonts/inter/LICENSE.txt",
 		"assets/fonts/jetbrains-mono/JetBrainsMono-Regular.woff2", "assets/fonts/jetbrains-mono/LICENSE.txt",
 		"lib/markdown-pages/markdown-pages.js", "lib/markdown-pages/LICENSE",
@@ -33,6 +35,7 @@ func TestEmbeddedUIContainsRequiredFiles(t *testing.T) {
 }
 
 func TestWithHeaderNoteAddsTheNoteInsideTheHeader(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	note := `<span class="dh-header-note">note</span>`
 
@@ -57,6 +60,7 @@ func TestWithHeaderNoteAddsTheNoteInsideTheHeader(t *testing.T) {
 }
 
 func TestWithHeaderNoteServesOtherFilesUnchanged(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ui, err := WithHeaderNote(FS(), "<span>note</span>")
 	if err != nil {
@@ -74,6 +78,7 @@ func TestWithHeaderNoteServesOtherFilesUnchanged(t *testing.T) {
 }
 
 func TestWithHeaderNoteFileIsARegularSeekableFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ui, err := WithHeaderNote(FS(), "<span>note</span>")
 	if err != nil {
@@ -98,6 +103,7 @@ func TestWithHeaderNoteFileIsARegularSeekableFile(t *testing.T) {
 }
 
 func TestWithFooterAddsFreshLinesOnEveryOpen(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	line := "<p>one</p>"
 	ui, err := WithFooter(FS(), func() string { return line })
@@ -123,6 +129,7 @@ func TestWithFooterAddsFreshLinesOnEveryOpen(t *testing.T) {
 }
 
 func TestWithFooterAndHeaderNoteStack(t *testing.T) {
+	t.Parallel()
 	ui, err := WithHeaderNote(FS(), "<span>note</span>")
 	if err == nil {
 		ui, err = WithFooter(ui, func() string { return "<p>build</p>" })
@@ -138,6 +145,7 @@ func TestWithFooterAndHeaderNoteStack(t *testing.T) {
 }
 
 func TestNotFoundPageLinksToTheOverviewAndTheDomainList(t *testing.T) {
+	t.Parallel()
 	page, err := fs.ReadFile(FS(), "404.md")
 	if err != nil {
 		t.Fatal(err)
@@ -146,5 +154,46 @@ func TestNotFoundPageLinksToTheOverviewAndTheDomainList(t *testing.T) {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("404.md lacks %q:\n%s", want, page)
 		}
+	}
+}
+
+// Kein Skript blockiert das Rendern, und index.html lädt jede Datei unter
+// assets/js/; eine neue Datei ohne Eintrag fiele sonst erst im Browser auf.
+func TestIndexLoadsEveryScriptDeferred(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	index, err := fs.ReadFile(FS(), "index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts, err := fs.Glob(FS(), "assets/js/*.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags := regexp.MustCompile(`<script[^>]*>`).FindAllString(string(index), -1)
+	src := regexp.MustCompile(`src="([^"]+)"`)
+
+	// Act
+	loaded := map[string]bool{}
+	for _, tag := range tags {
+		if !strings.Contains(tag, " defer ") {
+			t.Errorf("script without defer: %s", tag)
+		}
+		if m := src.FindStringSubmatch(tag); m != nil {
+			loaded[m[1]] = true
+		}
+	}
+
+	// Assert
+	if strings.Contains(string(index), "<script>") {
+		t.Error("inline script; the Content-Security-Policy allows none")
+	}
+	for _, name := range scripts {
+		if !loaded[name] {
+			t.Errorf("index.html does not load %s", name)
+		}
+	}
+	if !loaded["lib/markdown-pages/markdown-pages.js"] {
+		t.Error("index.html does not load markdown-pages.js")
 	}
 }

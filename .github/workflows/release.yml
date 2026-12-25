@@ -111,7 +111,7 @@ jobs:
           package-manager-cache: false
       - run: >-
           node --test --experimental-test-coverage
-          --test-coverage-include=web/assets/js/core.js
+          --test-coverage-include='web/assets/js/core*.js'
           --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
           'web/tests/*.test.mjs'
       - run: scripts/check.sh vendored

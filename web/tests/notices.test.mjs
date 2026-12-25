@@ -1,7 +1,7 @@
-// Tests für die Hinweise in Kopfzeile und Übersicht (core.js)
+// Tests für die Hinweise in Kopfzeile und Übersicht (core-widgets.js)
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import core from '../assets/js/core.js';
+import core from '../assets/js/core-widgets.js';
 
 const notices = core.notices;
 
@@ -11,7 +11,6 @@ const texts = {
 	levelAlarm: 'needs a look',
 	levelSoon: 'due soon',
 	levelInfo: 'for your information',
-	failed: 'Not dismissed (status {status}).',
 };
 
 describe('noticeLink', () => {
@@ -114,20 +113,8 @@ describe('noticesNeedAction', () => {
 	});
 });
 
-describe('dismissBody and noticeError', () => {
-	test('send the ids as JSON', () => {
-		assert.equal(notices.dismissBody(['a', 'b']), '{"ids":["a","b"]}');
-	});
-
-	test('show the error of the server, or the status', () => {
-		// Act
-		const got = [
-			notices.noticeError(texts, { status: 404, data: { error: 'no such notice; reload the page' } }),
-			notices.noticeError(texts, { status: 500, data: {} }),
-			notices.noticeError(texts, { status: 502 }),
-		];
-
-		// Assert
-		assert.deepEqual(got, ['no such notice; reload the page', 'Not dismissed (status 500).', 'Not dismissed (status 502).']);
+describe('dismissBody', () => {
+	test('puts the ids into the request body', () => {
+		assert.deepEqual(notices.dismissBody(['a', 'b']), { ids: ['a', 'b'] });
 	});
 });

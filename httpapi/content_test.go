@@ -78,6 +78,7 @@ func gunzip(t *testing.T, body io.Reader) string {
 var textPaths = []string{"/", "/assets/js/app.js", "/pages/domains.md", "/api/domains", "/calendar.ics"}
 
 func TestTextIsCompressedWhenTheClientAcceptsIt(t *testing.T) {
+	t.Parallel()
 	for _, path := range textPaths {
 		t.Run(path, func(t *testing.T) {
 			// Arrange
@@ -113,6 +114,7 @@ func TestTextIsCompressedWhenTheClientAcceptsIt(t *testing.T) {
 }
 
 func TestFontsAndSmallFilesAreNotCompressed(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/assets/fonts/a.woff2", "/assets/js/small.js"} {
 		t.Run(path, func(t *testing.T) {
 			// Act
@@ -127,6 +129,7 @@ func TestFontsAndSmallFilesAreNotCompressed(t *testing.T) {
 }
 
 func TestKnownETagIsAnsweredWith304(t *testing.T) {
+	t.Parallel()
 	for _, path := range append([]string{"/assets/fonts/a.woff2"}, textPaths...) {
 		for _, encoding := range []string{"", "gzip"} {
 			t.Run(path+" "+encoding, func(t *testing.T) {
@@ -160,6 +163,7 @@ func TestKnownETagIsAnsweredWith304(t *testing.T) {
 }
 
 func TestA304NeedsTheSameSignInAsTheContent(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	f := newFixture(t, stubStore{}, nil)
 	for _, path := range []string{"/", "/api/domains"} {
@@ -176,6 +180,7 @@ func TestA304NeedsTheSameSignInAsTheContent(t *testing.T) {
 }
 
 func TestSecretsAreSentUncompressedWithoutETag(t *testing.T) {
+	t.Parallel()
 	// Act
 	rec := getWith(contentHandler(t), "/api/calendar", map[string]string{"Accept-Encoding": "gzip"})
 
@@ -187,6 +192,7 @@ func TestSecretsAreSentUncompressedWithoutETag(t *testing.T) {
 }
 
 func TestETagFollowsTheContentOfAUIFile(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	files := fstest.MapFS{"footer.md": {Data: []byte("one")}}
 	h := staticFiles(files, nil)
@@ -203,6 +209,7 @@ func TestETagFollowsTheContentOfAUIFile(t *testing.T) {
 }
 
 func TestRangeOfACompressedFileIsPartOfTheCompressedBytes(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := contentHandler(t)
 	whole := getWith(h, "/assets/js/app.js", map[string]string{"Accept-Encoding": "gzip"}).Body.Bytes()
@@ -217,6 +224,7 @@ func TestRangeOfACompressedFileIsPartOfTheCompressedBytes(t *testing.T) {
 }
 
 func TestAcceptsGzip(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"":                    false,
 		"gzip":                true,
@@ -246,6 +254,7 @@ func TestAcceptsGzip(t *testing.T) {
 }
 
 func TestServeJSONHidesEncodingErrors(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	logs := &strings.Builder{}
 	rec := httptest.NewRecorder()
@@ -271,6 +280,7 @@ const uiBudgetBytes = 110 << 10
 var uiScript = regexp.MustCompile(`(?:src|href)="([^"]+)"`)
 
 func TestFirstPageViewStaysWithinTheByteBudget(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := staticFiles(web.FS(), nil)
 	index := getWith(h, "/", nil).Body.String()

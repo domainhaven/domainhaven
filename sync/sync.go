@@ -12,6 +12,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	stdsync "sync"
 	"time"
 	"unicode/utf8"
 
@@ -28,6 +29,12 @@ import (
 // Adapter jede Domain einzeln ab, wächst die Grenze mit ihrer Zahl
 // (registrar.ExpectRequests).
 const DefaultAccountTimeout = 6 * time.Minute
+
+// maxConcurrentAccounts ist die Zahl der Konten, die ein Sync
+// gleichzeitig abruft. Klein, damit eine Instanz wenige Verbindungen
+// gleichzeitig offen hat; jeder Registrar sieht je Konto so viele Anfragen
+// wie beim Abruf nacheinander.
+const maxConcurrentAccounts = 4
 
 // maxErrorLength hält Fehlermeldungen in domains.json und den Seiten kurz.
 const maxErrorLength = 500
@@ -97,6 +104,9 @@ type Syncer struct {
 	// AccountTimeout ist die Zeitgrenze eines Kontos ohne angekündigte
 	// Anfragen; null heißt DefaultAccountTimeout
 	AccountTimeout time.Duration
+	// concurrentAccounts ersetzt maxConcurrentAccounts in Tests; null heißt
+	// maxConcurrentAccounts
+	concurrentAccounts int
 	// Observer bekommt nach jedem gespeicherten Sync den neuen Bestand,
 	// etwa für Benachrichtigungen; optional
 	Observer Observer
@@ -139,18 +149,20 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 
 	var accounts []model.RegistrarAccount
 	if s.Accounts != nil {
-		accounts = s.Accounts.List()
-	}
-	results := make([]accountResult, 0, len(accounts))
-	for _, account := range accounts {
-		// Konten ohne API haben nichts abzurufen; ihre Domains sind manuell
-		if !registrar.HasAPI(account) {
-			continue
+		for _, a := range s.Accounts.List() {
+			// Konten ohne API haben nichts abzurufen; ihre Domains sind manuell
+			if registrar.HasAPI(a) {
+				accounts = append(accounts, a)
+			}
 		}
-		// Die Dauer misst die echte Uhr, nicht s.Now: sie steht nur im Log
-		started := time.Now()
-		fetched, err := s.fetch(ctx, account)
-		duration := durationMillis(time.Since(started))
+	}
+	// Protokolliert wird erst danach und in der Reihenfolge der Konten, damit
+	// Audit-Log und Ergebnis nicht davon abhängen, welches Konto zuerst fertig ist
+	fetches := s.fetchAll(ctx, accounts)
+	results := make([]accountResult, 0, len(accounts))
+	for i, account := range accounts {
+		fetched, err := fetches[i].domains, fetches[i].err
+		duration := durationMillis(fetches[i].duration)
 		st := model.AccountStatus{ID: account.ID, Adapter: account.Adapter, Label: account.Label, Origin: account.Origin, LastAttempt: now}
 		if err != nil {
 			st.Error = shorten(err.Error())
@@ -226,6 +238,41 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 	}
 	s.emit(ctx, audit.Event{Time: res.Finished, Action: "sync.run", Outcome: outcome, Detail: detail})
 	return res, err
+}
+
+// fetchResult ist der Abruf eines Kontos, bevor er protokolliert wird.
+type fetchResult struct {
+	domains  []model.Domain
+	err      error
+	duration time.Duration
+}
+
+// fetchAll ruft die Konten gleichzeitig ab, höchstens maxConcurrentAccounts auf
+// einmal. Abstand der Anfragen und Zeitgrenze gelten weiter je Konto. Das
+// Ergebnis eines Kontos steht an seiner Stelle in accounts. fetchAll kehrt
+// erst zurück, wenn jeder Abruf beendet ist; endet ctx, brechen alle ab.
+func (s *Syncer) fetchAll(ctx context.Context, accounts []model.RegistrarAccount) []fetchResult {
+	limit := s.concurrentAccounts
+	if limit <= 0 {
+		limit = maxConcurrentAccounts
+	}
+	out := make([]fetchResult, len(accounts))
+	// Jede Goroutine schreibt nur ihr eigenes Element von out; wg.Wait
+	// macht die Ergebnisse danach sichtbar
+	slots := make(chan struct{}, limit)
+	var wg stdsync.WaitGroup
+	for i, account := range accounts {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			// Die Dauer misst die echte Uhr, nicht s.Now: sie steht nur im Log
+			started := time.Now()
+			domains, err := s.fetch(ctx, account)
+			out[i] = fetchResult{domains: domains, err: err, duration: time.Since(started)}
+		})
+	}
+	wg.Wait()
+	return out
 }
 
 func (s *Syncer) fetch(ctx context.Context, account model.RegistrarAccount) ([]model.Domain, error) {
@@ -454,7 +501,7 @@ func FailureHint(err error) string {
 	var netErr net.Error
 	switch {
 	case errors.Is(err, registrar.ErrWaitTooLong):
-		return "the registrar limits the number of requests; the next sync tries again. If it keeps happening, set a longer sync_interval"
+		return "the registrar limits the number of requests; the next sync tries again. If it keeps happening, set a longer sync_interval (DOMAINHAVEN_SYNC_INTERVAL)"
 	case errors.Is(err, registrar.ErrTimeLimit):
 		return "the registrar answered too slowly or asked for long pauses; the next sync tries again. DOMAINHAVEN_LOG_LEVEL=debug logs the duration of every request"
 	case errors.Is(err, context.DeadlineExceeded):

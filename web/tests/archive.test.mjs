@@ -1,11 +1,11 @@
-// Tests für den Knopf zum Archivieren auf der Detailseite (core.js)
+// Tests für den Knopf zum Archivieren auf der Detailseite (core-widgets.js)
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import core from '../assets/js/core.js';
+import core from '../assets/js/core-widgets.js';
 
 const archive = core.archive;
 
-const texts = { archive: 'Archive domain', restore: 'Restore domain', failed: 'Request failed (HTTP {status}).' };
+const texts = { archive: 'Archive domain', restore: 'Restore domain' };
 
 describe('parseArchive', () => {
 	test('reads domain, state and texts', () => {
@@ -49,18 +49,5 @@ describe('archivePath', () => {
 describe('archiveLabel', () => {
 	test('names the action the button takes', () => {
 		assert.deepEqual([archive.archiveLabel(texts, false), archive.archiveLabel(texts, true)], ['Archive domain', 'Restore domain']);
-	});
-});
-
-describe('archiveError', () => {
-	test('prefers the error from the server', () => {
-		assert.equal(archive.archiveError(texts, { status: 404, data: { error: 'this domain is not in DomainHaven' } }), 'this domain is not in DomainHaven');
-	});
-
-	test('falls back to the status code', () => {
-		assert.deepEqual(
-			[archive.archiveError(texts, { status: 500, data: {} }), archive.archiveError(texts, { status: 502 })],
-			['Request failed (HTTP 500).', 'Request failed (HTTP 502).'],
-		);
 	});
 });

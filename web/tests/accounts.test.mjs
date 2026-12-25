@@ -1,7 +1,7 @@
-// Tests für die Regeln der Seite "Registrars" (core.js)
+// Tests für die Regeln der Seite "Registrars" (core-forms.js)
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import core from '../assets/js/core.js';
+import core from '../assets/js/core-forms.js';
 
 const accounts = core.accounts;
 
@@ -12,7 +12,6 @@ const texts = {
 	editTitle: 'Change {id}',
 	adoptTitle: 'Take over {id}',
 	optional: 'optional',
-	requestFailed: 'Request failed (HTTP {status}).',
 	syncStarted: 'Sync started.',
 	syncRunning: 'A sync is running.',
 	syncOff: 'Sync is off.',
@@ -104,21 +103,6 @@ describe('syncText', () => {
 
 	test('says nothing for an unknown or missing result', () => {
 		assert.deepEqual([accounts.syncText(texts, 'queued'), accounts.syncText(texts, undefined)], ['', '']);
-	});
-});
-
-describe('errorText', () => {
-	test('uses the error of the response', () => {
-		assert.equal(accounts.errorText(texts, { status: 400, data: { error: 'id is taken' } }), 'id is taken');
-	});
-
-	test('names the HTTP status when the response has no error', () => {
-		// Act
-		const noError = accounts.errorText(texts, { status: 502, data: {} });
-		const noData = accounts.errorText(texts, { status: 500 });
-
-		// Assert
-		assert.deepEqual([noError, noData], ['Request failed (HTTP 502).', 'Request failed (HTTP 500).']);
 	});
 });
 

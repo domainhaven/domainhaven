@@ -46,6 +46,7 @@ func rawRequest(t *testing.T, padBytes int) int {
 }
 
 func TestServerAcceptsHeadersBelowTheLimit(t *testing.T) {
+	t.Parallel()
 	// Act
 	status := rawRequest(t, MaxHeaderBytes/2)
 
@@ -56,6 +57,7 @@ func TestServerAcceptsHeadersBelowTheLimit(t *testing.T) {
 }
 
 func TestServerRejectsHeadersAboveTheLimit(t *testing.T) {
+	t.Parallel()
 	// Arrange: net/http gibt 4 KiB Puffer auf MaxHeaderBytes; das Doppelte
 	// der Grenze liegt sicher darüber und weit unter der Vorgabe von 1 MiB
 	pad := 2 * MaxHeaderBytes
@@ -70,6 +72,7 @@ func TestServerRejectsHeadersAboveTheLimit(t *testing.T) {
 }
 
 func TestServerHeaderLimitIsBelowTheDefault(t *testing.T) {
+	t.Parallel()
 	// Act
 	srv := NewServer(http.NotFoundHandler(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 

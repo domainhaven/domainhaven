@@ -190,6 +190,7 @@ func boolValue(b *bool) string {
 }
 
 func TestListDomainsMapsRecordedResponse(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{})
 
@@ -235,6 +236,7 @@ func TestListDomainsMapsRecordedResponse(t *testing.T) {
 }
 
 func TestListDomainsPagesThroughTheList(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{PageSize: 2})
 
@@ -265,6 +267,7 @@ func TestListDomainsPagesThroughTheList(t *testing.T) {
 }
 
 func TestOnlyReadEndpointsAreCalled(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{})
 
@@ -285,6 +288,7 @@ func TestOnlyReadEndpointsAreCalled(t *testing.T) {
 }
 
 func TestAllowlistRefusesOtherEndpoints(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	c := newClient("https://api.hosting.ionos.com/domains", secret.NewValue(fakeKey), &http.Client{
 		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
@@ -318,6 +322,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestAuthCodeAndPersonalDataNeverLeave(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{})
 
@@ -340,6 +345,7 @@ func TestAuthCodeAndPersonalDataNeverLeave(t *testing.T) {
 }
 
 func TestRateLimitRespectsRetryAfterAndRetries(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{limited: []string{"7", ""}}, Options{})
 
@@ -360,6 +366,7 @@ func TestRateLimitRespectsRetryAfterAndRetries(t *testing.T) {
 }
 
 func TestRateLimitGivesUpAfterTooLongOrTooManyWaits(t *testing.T) {
+	t.Parallel()
 	cases := map[string][]string{
 		"retry-after too long": {"7200"},
 		"too many retries":     {"1", "1", "1", "1"},
@@ -385,6 +392,7 @@ func TestRateLimitGivesUpAfterTooLongOrTooManyWaits(t *testing.T) {
 }
 
 func TestUnauthorizedExplainsWithoutLeakingTheKey(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{}, Options{APIKey: secret.NewValue("wrongprefix.wrong-secret")})
 
@@ -405,6 +413,7 @@ func TestUnauthorizedExplainsWithoutLeakingTheKey(t *testing.T) {
 }
 
 func TestDetailFailureFailsTheSync(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, &fakeAPI{detailStatus: http.StatusInternalServerError}, Options{})
 
@@ -418,6 +427,7 @@ func TestDetailFailureFailsTheSync(t *testing.T) {
 }
 
 func TestFlexValues(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	var v struct {
 		A, B, C, D flexBool
@@ -465,6 +475,7 @@ func testAccount() model.RegistrarAccount {
 }
 
 func TestFactoryUsesTheProductionEndpointAndOnlyItsHost(t *testing.T) {
+	t.Parallel()
 	// Act
 	r, err := Factory(context.Background(), testAccount(), factoryDeps(fakeKey))
 
@@ -483,6 +494,7 @@ func TestFactoryUsesTheProductionEndpointAndOnlyItsHost(t *testing.T) {
 }
 
 func TestFactoryRejectsBadAccounts(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		key    string
 		mutate func(a *model.RegistrarAccount)

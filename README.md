@@ -142,7 +142,8 @@ For registrar credentials, add more secrets in the same way and set their
 `_FILE` variables, for example `DOMAINHAVEN_INWX_MAIN_PASSWORD_FILE` (see the
 commented lines in `compose.yaml`). That is enough: DomainHaven detects the
 account from the variable names, no `config.json` needed (see
-[Add a registrar account](#add-a-registrar-account)). For labels or your own
+[Add a registrar account](#add-a-registrar-account)). A label comes from the
+`_LABEL` variable of the account. For your own
 variable names, add or adopt the account on the **Registrars** page, which
 writes `config.json` in the volume for you. A `config.json` written by hand
 works as well, for example with
@@ -395,26 +396,45 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD:/src" -w /src \
   golang:1.27 go run ./cmd/domainhaven serve
 ```
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `DOMAINHAVEN_DATA_DIR` | `/data` | Data directory (also `serve -data-dir`) |
-| `DOMAINHAVEN_LISTEN_ADDR` | `:8080` | Listen address |
-| `DOMAINHAVEN_ENV` | `prod` | `prod` or `dev`; see [Environment: prod and dev](#environment-prod-and-dev) |
-| `DOMAINHAVEN_LOG_LEVEL` | `warn` (`debug` with `DOMAINHAVEN_ENV=dev`) | `debug`, `info`, `warn` or `error` (see [Logs](#logs)) |
-| `DOMAINHAVEN_LOG_FORMAT` | `text` | `text` or `json` (see [Logs](#logs)) |
-| `DOMAINHAVEN_AUTH` | `basic` | `basic` requires the sign-in below; `none` switches it off |
-| `DOMAINHAVEN_AUTH_USER` | – | Sign-in user (required with `basic`) |
-| `DOMAINHAVEN_AUTH_PASSWORD` | – | Sign-in password (required with `basic`; at least twelve characters unless `DOMAINHAVEN_ENV=dev`) |
-| `DOMAINHAVEN_BASE_URL` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)); its host is one of the [host names](#host-names) the instance answers under |
-| `DOMAINHAVEN_ALLOWED_HOSTS` | – | More host names the instance answers under, comma-separated, without scheme, port or path (see [Host names](#host-names)) |
-| `DOMAINHAVEN_TRUSTED_PROXIES` | – | IP addresses and networks (CIDR) of your reverse proxies, comma-separated; only for requests from them does the log take the client address from `X-Forwarded-For` (see [Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy)) |
-| `DOMAINHAVEN_NTFY_TOPIC` | – | ntfy topic; ntfy is off until it is set, the notices in the UI are always on |
-| `DOMAINHAVEN_NTFY_URL` | `https://ntfy.sh` | ntfy server; `http://` only with `DOMAINHAVEN_ENV=dev` |
-| `DOMAINHAVEN_NTFY_TOKEN` | – | ntfy access token (secret) |
-| `DOMAINHAVEN_NTFY_PRIORITY` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
-| `DOMAINHAVEN_NTFY_TAGS` | – | Extra ntfy tags, comma-separated |
-| `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1` | Days before expiry for reminders in ntfy, the notices in the UI and the [calendar feed](#calendar-subscription), or `none` |
-| `DOMAINHAVEN_UPDATE_CHECK` | `off` | what a release image asks GitHub once a day: `off` (no connection), `version` (new versions), `security` (security advisories and known vulnerabilities), `all` (both); results go to ntfy and the notices in the UI (see [Version and updates](#version-and-updates)) |
+## Configuration
+
+Every setting can be given as an environment variable, so a Compose file is
+enough and `config.json` in the data directory stays optional. A variable
+that is set wins over the key of the same setting in `config.json`; an empty
+one counts as not set. An invalid value stops the start with a message that
+names the variable.
+
+| Variable | `config.json` | Default | Purpose |
+|----------|---------------|---------|---------|
+| `DOMAINHAVEN_DATA_DIR` | – | `/data` | Data directory (also `serve -data-dir`) |
+| `DOMAINHAVEN_LISTEN_ADDR` | `listen_addr` | `:8080` | Listen address |
+| `DOMAINHAVEN_ENV` | – | `prod` | `prod` or `dev`; see [Environment: prod and dev](#environment-prod-and-dev) |
+| `DOMAINHAVEN_LOG_LEVEL` | `log_level` | `warn` (`debug` with `DOMAINHAVEN_ENV=dev`) | `debug`, `info`, `warn` or `error` (see [Logs](#logs)) |
+| `DOMAINHAVEN_LOG_FORMAT` | `log_format` | `text` | `text` or `json` (see [Logs](#logs)) |
+| `DOMAINHAVEN_AUTH` | – | `basic` | `basic` requires the sign-in below; `none` switches it off |
+| `DOMAINHAVEN_AUTH_USER` | – | – | Sign-in user (required with `basic`) |
+| `DOMAINHAVEN_AUTH_PASSWORD` | – | – | Sign-in password (required with `basic`; at least twelve characters unless `DOMAINHAVEN_ENV=dev`) |
+| `DOMAINHAVEN_BASE_URL` | `base_url` | – | Address of the UI as your browser opens it, for links in notifications and calendar events (see [Notifications](#notifications)); its host is one of the [host names](#host-names) the instance answers under |
+| `DOMAINHAVEN_ALLOWED_HOSTS` | – | – | More host names the instance answers under, comma-separated, without scheme, port or path (see [Host names](#host-names)) |
+| `DOMAINHAVEN_TRUSTED_PROXIES` | – | – | IP addresses and networks (CIDR) of your reverse proxies, comma-separated; only for requests from them does the log take the client address from `X-Forwarded-For` (see [Client address behind a reverse proxy](#client-address-behind-a-reverse-proxy)) |
+| `DOMAINHAVEN_SYNC_INTERVAL` | `sync_interval` | `6h` | Time between two syncs, at least `1m`, such as `90m` or `12h` (see [Sync](#sync)) |
+| `DOMAINHAVEN_RDAP_ENABLED` | `rdap_enabled` | `true` | `true` or `false`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
+| `DOMAINHAVEN_PRICE_HISTORY` | `price_history` | `true` | `true` or `false`; `false` records only added and renewed prices (see [Price history](#price-history)) |
+| `DOMAINHAVEN_PRICES_WITH_VAT` | `prices_with_vat` | `true` | `true` or `false`; `false` fetches net prices where the registrar API distinguishes (see [Price history](#price-history)) |
+| `DOMAINHAVEN_NTFY_TOPIC` | `ntfy_topic` | – | ntfy topic; ntfy is off until it is set, the notices in the UI are always on |
+| `DOMAINHAVEN_NTFY_URL` | `ntfy_url` | `https://ntfy.sh` | ntfy server; `http://` only with `DOMAINHAVEN_ENV=dev` |
+| `DOMAINHAVEN_NTFY_TOKEN` | – | – | ntfy access token (secret) |
+| `DOMAINHAVEN_NTFY_PRIORITY` | `ntfy_priority` | by message | `1` to `5`, or `min`, `low`, `default`, `high`, `max` |
+| `DOMAINHAVEN_NTFY_TAGS` | `ntfy_tags` | – | Extra ntfy tags, comma-separated |
+| `DOMAINHAVEN_NOTIFY_DAYS` | `notify_days` | `30,14,7,1` | Days before expiry for reminders in ntfy, the notices in the UI and the [calendar feed](#calendar-subscription), or `none` |
+| `DOMAINHAVEN_UPDATE_CHECK` | `update_check` | `off` | What a release image asks GitHub once a day: `off` (no connection), `version` (new versions), `security` (security advisories and known vulnerabilities), `all` (both); results go to ntfy and the notices in the UI (see [Version and updates](#version-and-updates)) |
+| `DOMAINHAVEN_<ADAPTER>_<NAME>_<SECRET>` | `accounts[].secrets` | – | Credentials of a registrar account (secret; see [Add a registrar account](#add-a-registrar-account)) |
+| `DOMAINHAVEN_<ADAPTER>_<NAME>_ENDPOINT` | `accounts[].endpoint` | production | API endpoint of the account |
+| `DOMAINHAVEN_<ADAPTER>_<NAME>_LABEL` | `accounts[].label` | – | Label of the account, at most 64 characters; `DOMAINHAVEN_MANUAL_<NAME>_LABEL` adds an account for a registrar without an API |
+
+For accounts, `config.json` comes first: an account in the file with the same
+id, or one that names one of the variables, replaces the one built from the
+environment.
 
 Every variable that holds a secret also accepts a `_FILE` variant that
 names a file to read the value from.
@@ -686,6 +706,12 @@ docker run ... \
 - **Endpoint:** `DOMAINHAVEN_<ADAPTER>_<NAME>_ENDPOINT` chooses it, for example
   `DOMAINHAVEN_INWX_TEST_ENDPOINT=ote` or `DOMAINHAVEN_OVHCLOUD_MAIN_ENDPOINT=ca`.
   It is not a secret and has no `_FILE` variant.
+- **Label:** `DOMAINHAVEN_<ADAPTER>_<NAME>_LABEL` names the account on the
+  pages, for example `DOMAINHAVEN_INWX_MAIN_LABEL=INWX private`, with at most
+  64 printable characters. Like the endpoint, it has no `_FILE` variant.
+- **Without an API:** `DOMAINHAVEN_MANUAL_<NAME>_LABEL=Hetzner` adds the
+  account `manual-<name>` for a registrar without an API (`DOMAINHAVEN_MANUAL_LABEL`
+  adds `manual`), so its domains can be entered by hand under that account.
 - **Incomplete sets:** if a required variable is missing, for example a user
   without a password, the account is still listed. The log says at start
   which variable is missing, and every sync of the account fails with the
@@ -705,8 +731,8 @@ from `config.json` or was detected. The adapter is always part of the name,
 so DomainHaven never has to guess: it does not try a credential against
 several registrars, which would send it to registrars it does not belong to.
 
-Use `config.json` when you want a label, your own variable names or
-settings beyond the credentials. Write it on the **Registrars** page (below)
+Use `config.json` when you want your own variable names or account ids.
+Write it on the **Registrars** page (below)
 or by hand; the sections after that show both ways for each registrar.
 
 ### Manage accounts on the Registrars page
@@ -730,7 +756,7 @@ a container is fixed at start. **edit** changes an account (its id stays),
 **remove** takes it out of `config.json`; its domains disappear with the next
 sync. A detected account has **adopt into config.json** instead: it opens
 the form with the detected values, and saving writes the account to
-`config.json`, where it can get a label. Nothing is ever changed at the
+`config.json`, where its label can be changed. Nothing is ever changed at the
 registrar.
 
 The form accepts only variable names, never passwords or keys: a value
@@ -893,7 +919,8 @@ DomainHaven fills the gap from RDAP (see [Sync](#sync)).
 
 ## Sync
 
-`serve` syncs all accounts when it starts and then every `sync_interval`
+`serve` syncs all accounts when it starts and then every
+`DOMAINHAVEN_SYNC_INTERVAL` (`sync_interval` in `config.json`)
 (default `6h`, at least `1m`). To sync now, send an authenticated
 `POST /api/sync` with the body `{}` and `Content-Type: application/json`,
 like every `POST` of the API; it answers `202` when the sync starts, `409`
@@ -927,8 +954,9 @@ label, and `domains.json` names it under `filled_from`, for example
 and then kept; a filled expiry date or status is refreshed once a day.
 Top-level domains without RDAP, such as `.de` and `.eu`, are skipped
 quietly: their registries offer no RDAP, and DENIC publishes no
-registration date, so such a gap stays empty. `"rdap_enabled": false` in
-`config.json` switches this off together with the other RDAP lookups.
+registration date, so such a gap stays empty. `DOMAINHAVEN_RDAP_ENABLED=false`
+(`"rdap_enabled": false` in
+`config.json`) switches this off together with the other RDAP lookups.
 
 After each sync, DomainHaven writes `domains.json` and these pages:
 
@@ -1458,7 +1486,8 @@ For this, DomainHaven downloads two reference files and keeps them in
 servers only if they are listed in the IANA file, and pauses a server that
 answers `429 Too Many Requests` for as long as its `Retry-After` asks. To
 switch RDAP off, for manual domains and for filling registrar gaps, set
-`"rdap_enabled": false` in `config.json`.
+`DOMAINHAVEN_RDAP_ENABLED=false` (`"rdap_enabled": false` in
+`config.json`).
 
 ## Change history
 
@@ -1514,12 +1543,14 @@ Each entry has the time, the event, the kind, the amount as a decimal string
 the history stays small; it is capped at 200 entries per domain, keeping the
 first. It stays in place when a domain disappears from a registrar.
 
-`price_history` in `config.json` is `true` by default. Set
-`"price_history": false` to record only `added` and `renewed`.
+`DOMAINHAVEN_PRICE_HISTORY` (`price_history` in `config.json`) is `true` by
+default. Set it to
+`false` to record only `added` and `renewed`.
 
-`prices_with_vat` in `config.json` is `true` by default: where a registrar
+`DOMAINHAVEN_PRICES_WITH_VAT` (`prices_with_vat` in `config.json`) is `true`
+by default: where a registrar
 API can return prices with or without VAT, DomainHaven asks for prices
-including VAT. Set `"prices_with_vat": false` for net prices; the UI marks
+including VAT. Set it to `false` for net prices; the UI marks
 them "excl. VAT". Every price records which one it is (`vat`: `included` or
 `excluded`; empty for prices entered by hand). Switching the option changes
 the amounts, so with `price_history` on the next sync records a `changed`
@@ -1705,16 +1736,16 @@ Node.js, without any packages:
 ```sh
 docker run --rm -v "$PWD:/src" -w /src node:26-alpine \
   node --test --experimental-test-coverage \
-  --test-coverage-include=web/assets/js/core.js \
+  --test-coverage-include='web/assets/js/core*.js' \
   --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
   'web/tests/*.test.mjs'
 ```
 
 The logic of the pages (search, filter, sort and the address of the domain
 list, the account form, the domain lookup) lives as plain functions in
-[`web/assets/js/core.js`](web/assets/js/core.js); the page scripts only
+`web/assets/js/core*.js` ([`core.js`](web/assets/js/core.js) and its parts); the page scripts only
 connect it to the page. The tests in [`web/tests/`](web/tests/) cover every
-line and branch of `core.js`, and the run fails below that. They also run
+line and branch of these files, and the run fails below that. They also run
 `node --check` on every `.js` file under `web/`. The tests are not part of
 the binary. To run one file, put its path in place of the pattern, without
 the coverage options. CI runs the same checks.
