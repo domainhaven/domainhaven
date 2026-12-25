@@ -52,15 +52,22 @@ const (
 	EnvNtfyPriority = EnvPrefix + "NTFY_PRIORITY"
 	EnvNtfyTags     = EnvPrefix + "NTFY_TAGS"
 	EnvNotifyDays   = EnvPrefix + "NOTIFY_DAYS"
-	// Einmal am Tag bei GitHub nach einer neuen Version fragen (Default an)
+	// Einmal am Tag bei GitHub nach einer neuen Version fragen (Default aus)
 	EnvUpdateCheck = EnvPrefix + "UPDATE_CHECK"
+	// Abstand der Syncs, als Go-Dauer wie 6h oder 90m
+	EnvSyncInterval = EnvPrefix + "SYNC_INTERVAL"
+	// Schalter, jeweils true oder false (siehe ParseBool)
+	EnvRDAPEnabled   = EnvPrefix + "RDAP_ENABLED"
+	EnvPriceHistory  = EnvPrefix + "PRICE_HISTORY"
+	EnvPricesWithVAT = EnvPrefix + "PRICES_WITH_VAT"
 )
 
 // ReservedEnv sind die Variablen der Instanz selbst. Ein Registrar-Konto aus
 // der Oberfläche darf sie nicht als Secret nennen, sonst ginge etwa das
 // Passwort der Oberfläche an einen Registrar.
 var ReservedEnv = []string{EnvDataDir, EnvListenAddr, EnvLogLevel, EnvLogFormat, EnvAuth, EnvMode, EnvAuthUser, EnvAuthPassword,
-	EnvBaseURL, EnvAllowedHosts, EnvTrustedProxies, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck}
+	EnvBaseURL, EnvAllowedHosts, EnvTrustedProxies, EnvNtfyURL, EnvNtfyTopic, EnvNtfyToken, EnvNtfyPriority, EnvNtfyTags, EnvNotifyDays, EnvUpdateCheck,
+	EnvSyncInterval, EnvRDAPEnabled, EnvPriceHistory, EnvPricesWithVAT}
 
 // SecretEnv sind die Variablen der Instanz, die ein Geheimnis tragen. Nur
 // sie gibt es auch mit der Endung _FILE.
@@ -247,12 +254,7 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 		cfg.LogFormat, err = ParseLogFormat(v)
 		errs = append(errs, err)
 	}
-	if v := strings.TrimSpace(f.SyncInterval); v != "" {
-		cfg.SyncInterval, err = time.ParseDuration(v)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("sync_interval: %w", err))
-		}
-	}
+	errs = append(errs, loadSyncInterval(&cfg, f, getenv))
 	// Nur aus der Umgebung, nicht aus config.json: wer in das Datenverzeichnis
 	// schreiben kann, soll die Anmeldung nicht abschalten können
 	cfg.Auth, err = ParseAuthMode(getenv(EnvAuth))
@@ -261,14 +263,26 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 	for i := range cfg.Accounts {
 		cfg.Accounts[i].Origin = model.OriginConfig
 	}
-	if f.RDAPEnabled != nil {
-		cfg.RDAPEnabled = *f.RDAPEnabled
-	}
-	if f.PriceHistory != nil {
-		cfg.PriceHistory = *f.PriceHistory
-	}
-	if f.PricesWithVAT != nil {
-		cfg.PricesWithVAT = *f.PricesWithVAT
+	for _, b := range []struct {
+		env    string
+		file   *bool
+		target *bool
+	}{
+		{EnvRDAPEnabled, f.RDAPEnabled, &cfg.RDAPEnabled},
+		{EnvPriceHistory, f.PriceHistory, &cfg.PriceHistory},
+		{EnvPricesWithVAT, f.PricesWithVAT, &cfg.PricesWithVAT},
+	} {
+		if b.file != nil {
+			*b.target = *b.file
+		}
+		if v := strings.TrimSpace(getenv(b.env)); v != "" {
+			on, err := ParseBool(v)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", b.env, err))
+				continue
+			}
+			*b.target = on
+		}
 	}
 
 	cfg.UpdateCheck = UpdateCheckOff
@@ -298,6 +312,37 @@ func Load(dataDir string, getenv func(string) string, readFile func(string) ([]b
 
 	errs = append(errs, err, loadNotify(&cfg, f, getenv), cfg.Validate())
 	return cfg, errors.Join(errs...)
+}
+
+// loadSyncInterval setzt den Abstand der Syncs: Umgebung vor config.json.
+// Die Mindestdauer prüft Validate.
+func loadSyncInterval(cfg *Config, f file, getenv func(string) string) error {
+	name, v := EnvSyncInterval, strings.TrimSpace(getenv(EnvSyncInterval))
+	if v == "" {
+		name, v = "sync_interval", strings.TrimSpace(f.SyncInterval)
+	}
+	if v == "" {
+		return nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return fmt.Errorf("%s: %q must be a duration such as 6h or 90m", name, v)
+	}
+	cfg.SyncInterval = d
+	return nil
+}
+
+// ParseBool akzeptiert true und false ohne Rücksicht auf Groß- und
+// Kleinschreibung. Jeder andere Wert ist ein Fehler, auch 1, 0 und yes: ein
+// Tippfehler soll nicht still etwas ein- oder ausschalten.
+func ParseBool(s string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("must be true or false, not %q", s)
 }
 
 // maxHostNameLength ist die größte Länge eines Hostnamens im DNS.
@@ -546,7 +591,7 @@ func (c Config) Validate() error {
 		errs = append(errs, fmt.Errorf("listen address %q must be host:port or :port", c.ListenAddr))
 	}
 	if c.SyncInterval < MinSyncInterval {
-		errs = append(errs, fmt.Errorf("sync_interval must be at least %s, got %s", MinSyncInterval, c.SyncInterval))
+		errs = append(errs, fmt.Errorf("sync_interval (or %s) must be at least %s, got %s", EnvSyncInterval, MinSyncInterval, c.SyncInterval))
 	}
 	seen := make(map[string]bool, len(c.Accounts))
 	for i, a := range c.Accounts {

@@ -284,7 +284,8 @@ each manual domain (package `rdap`):
 - An expiry date from RDAP takes precedence over one entered by hand. The
   pages say where each date comes from.
 
-`rdap_enabled: false` in `config.json` switches RDAP off.
+`DOMAINHAVEN_RDAP_ENABLED=false` or `rdap_enabled: false` in `config.json`
+switches RDAP off.
 
 ### Filling registrar gaps from RDAP
 
@@ -1673,16 +1674,17 @@ All variables start with `DOMAINHAVEN_`. A secret reference in
 
 `config.json` is optional; without it the defaults apply. Unknown keys are an
 error, so typos do not go unnoticed. Environment variables override the file:
+(booleans accept `true` or `false` only; any other value is an error at start)
 
 | Key | Variable | Default |
 |-----|----------|---------|
 | `listen_addr` | `DOMAINHAVEN_LISTEN_ADDR` | `:8080` |
 | `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `warn`; `debug` with `DOMAINHAVEN_ENV=dev` |
 | `log_format` | `DOMAINHAVEN_LOG_FORMAT` | `text`; `json` writes one JSON object per line |
-| `sync_interval` | – | `6h` (at least `1m`) |
-| `rdap_enabled` | – | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
-| `price_history` | – | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
-| `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
+| `sync_interval` | `DOMAINHAVEN_SYNC_INTERVAL` | `6h` (at least `1m`); a Go duration |
+| `rdap_enabled` | `DOMAINHAVEN_RDAP_ENABLED` | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
+| `price_history` | `DOMAINHAVEN_PRICE_HISTORY` | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
+| `prices_with_vat` | `DOMAINHAVEN_PRICES_WITH_VAT` | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
 | `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications. Its host is one of the names the server answers under (see [HTTP API](#http-api)) |
 | – | `DOMAINHAVEN_ALLOWED_HOSTS` | none; more host names the server answers under, comma-separated, without scheme, port or path. Environment only; an invalid entry is an error at start |
 | – | `DOMAINHAVEN_TRUSTED_PROXIES` | none; IP addresses and CIDR networks of the reverse proxies whose `X-Forwarded-For` names the client in the log, comma-separated (see [HTTP API](#http-api)). Environment only; an invalid entry is an error at start, an entry for every address or a very large network a warning |
@@ -1692,7 +1694,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `ntfy_tags` | `DOMAINHAVEN_NTFY_TAGS` | none; comma-separated |
 | `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off; also the reminders in the [calendar feed](#calendar-feed) |
 | `update_check` | `DOMAINHAVEN_UPDATE_CHECK` | `off`; `version`, `security` or `all` (`config.UpdateCheckMode`): what the daily check asks GitHub for (release images only, see [Version and update check](#version-and-update-check)); any other value, `true` and `false` included, is an error at start |
-| `accounts` | – | none |
+| `accounts` | `DOMAINHAVEN_<ADAPTER>_[<NAME>_]<SECRET>`, `_ENDPOINT`, `_LABEL` | none; see [Detected accounts](#detected-accounts) |
 
 The data directory is set with `serve -data-dir`, `DOMAINHAVEN_DATA_DIR` or
 defaults to `/data`. The sign-in for the UI and the API comes from
@@ -1794,6 +1796,7 @@ looks for variables named
 ```
 DOMAINHAVEN_<ADAPTER>_[<NAME>_]<SECRET>[_FILE]
 DOMAINHAVEN_<ADAPTER>_[<NAME>_]ENDPOINT
+DOMAINHAVEN_<ADAPTER>_[<NAME>_]LABEL
 ```
 
 and groups them by adapter and name into one account each. Each adapter
@@ -1810,7 +1813,9 @@ so `APPLICATION_SECRET` is never split at a shorter name.
 | Secrets | every required secret is referenced, also a missing one; optional ones only when set |
 | Incomplete set | stays an account. The start log has `incomplete credentials` with the missing names, and every sync fails with `secret not found: set <VAR> or <VAR>_FILE`, shown on the registrars page |
 | Endpoint | from `..._ENDPOINT`, checked by the adapter like `endpoint` in `config.json`; `_ENDPOINT_FILE` is not used |
-| Ignored | a variable under a known adapter prefix that matches no secret, a set with only an endpoint, or an id longer than 63 characters. Unless `config.json` references it, it is logged as `variable not recognised` with the most similar name that would have been detected (`Registry.Candidates`) |
+| Label | from `..._LABEL`; whitespace is collapsed, more than 64 characters or an unprintable one stops the start; `_LABEL_FILE` is not used |
+| Without an API | `DOMAINHAVEN_MANUAL_[<NAME>_]LABEL` alone makes an account with the adapter `manual` |
+| Ignored | a variable under a known adapter prefix that matches no secret, a set of an API adapter with only an endpoint or label, or an id longer than 63 characters. Unless `config.json` references it, it is logged as `variable not recognised` with the most similar name that would have been detected (`Registry.Candidates`) |
 | Values | `registrar.Detection` holds names only, never values |
 
 `Detection.Merge(configured)` joins both: first the accounts from

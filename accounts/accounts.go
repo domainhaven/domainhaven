@@ -14,8 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/domainhaven/domainhaven/audit"
 	"github.com/domainhaven/domainhaven/config"
@@ -24,9 +22,6 @@ import (
 	"github.com/domainhaven/domainhaven/secret"
 	dhsync "github.com/domainhaven/domainhaven/sync"
 )
-
-// maxLabelLength begrenzt das Label, wie bei manuellen Domains das Konto.
-const maxLabelLength = 64
 
 // Fehler des Dienstes.
 var (
@@ -241,17 +236,18 @@ func (s *Service) trigger() string {
 // auch wenn sie nicht mit DOMAINHAVEN_ beginnen.
 func (s *Service) normalize(in Input, prev *model.RegistrarAccount) (model.RegistrarAccount, error) {
 	var errs []error
+	label, labelOK := registrar.CleanLabel(in.Label)
 	a := model.RegistrarAccount{
 		ID:       strings.TrimSpace(in.ID),
 		Adapter:  strings.TrimSpace(in.Adapter),
-		Label:    strings.Join(strings.Fields(in.Label), " "),
+		Label:    label,
 		Endpoint: strings.TrimSpace(in.Endpoint),
 	}
 	if !model.ValidAccountID(a.ID) {
 		errs = append(errs, invalid("id", "use 1 to 63 lowercase letters, digits and dashes, starting with a letter or digit"))
 	}
-	if utf8.RuneCountInString(a.Label) > maxLabelLength || !printable(a.Label) {
-		errs = append(errs, invalid("label", "use at most %d printable characters", maxLabelLength))
+	if !labelOK {
+		errs = append(errs, invalid("label", "use at most %d printable characters", registrar.MaxLabelLength))
 	}
 	spec, ok := s.spec(a.Adapter)
 	if !ok {
@@ -312,6 +308,9 @@ func checkRef(ref string, prev *model.RegistrarAccount, a model.RegistrarAccount
 		return fmt.Errorf("the variable of a %s account starts with %s, such as %s", a.Adapter, prefix, example)
 	case slices.Contains(config.ReservedEnv, strings.TrimSuffix(upper, "_FILE")):
 		return fmt.Errorf("%s belongs to DomainHaven itself; choose another name", ref)
+	case registrar.IsAccountSetting(upper):
+		// Ihr Wert stünde sonst als Label oder Endpunkt in der Oberfläche
+		return fmt.Errorf("%s is read as the label or endpoint of an account; choose another name", ref)
 	}
 	return nil
 }
@@ -379,15 +378,6 @@ func (s *Service) emit(ctx context.Context, e audit.Event) {
 	if s.Audit != nil {
 		s.Audit.Emit(ctx, e)
 	}
-}
-
-func printable(s string) bool {
-	for _, r := range s {
-		if !unicode.IsPrint(r) {
-			return false
-		}
-	}
-	return true
 }
 
 // ValidationErrors liefert alle Prüffehler in err, in der Reihenfolge der Felder.
