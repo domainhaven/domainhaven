@@ -45,10 +45,7 @@ footer :focus-visible {
   outline-color: var(--dh-bar-focus);
 }
 
-/* Klickziele mindestens --dh-target hoch (tokens.css: 24 px, bei grobem
-   Zeiger 44 px). Feste Größe bekommen Bedienelemente und eigenständige
-   Links; Links im Fließtext wachsen nur nach innen (padding), ohne das
-   Zeilenraster zu verschieben. */
+/* Klickziele mindestens --dh-target hoch; Links im Fließtext wachsen nur nach innen */
 button,
 select,
 textarea,
@@ -121,7 +118,6 @@ main,
   padding-right: 1.25rem;
 }
 
-/* Kopfzeile in Tiefsee: Bildmarke, Befehlsname, Navigation, Aktion */
 header {
   background: var(--dh-bar);
   border-bottom: 1px solid var(--dh-bar-border);
@@ -187,7 +183,6 @@ header {
   background: var(--dh-surface);
 }
 
-/* Hauptmenü aus menu.json; die aktuelle Seite ist in Leuchtfeuer unterstrichen */
 .mdp-menu-main ul {
   display: flex;
   gap: 1.5rem;
@@ -250,8 +245,7 @@ header {
     flex-wrap: wrap;
   }
 
-  /* Zwei Zeilen: oben Marke und knappe Angaben, darunter die Navigation.
-     Die ausgeblendeten Wortteile liest ein Screenreader weiter vor */
+  /* Die ausgeblendeten Wortteile liest ein Screenreader weiter vor */
   .site-header {
     column-gap: 0.5rem;
     padding-inline: 0.75rem;
@@ -271,8 +265,7 @@ header {
     font-size: var(--dh-text-xs);
   }
 
-  /* Ganz schmal (320 px) bleibt von der Marke das Zeichen; der Link heißt
-     durch sein aria-label weiter wie bisher */
+  /* Bei 320 px bleibt nur das Zeichen; das aria-label bleibt */
   @media (max-width: 22rem) {
     .brand-name {
       display: none;
@@ -304,7 +297,6 @@ main {
   overflow-x: auto;
 }
 
-/* Befehlszeile am Seitenanfang */
 .dh-command {
   display: flex;
   flex-wrap: wrap;
@@ -349,9 +341,7 @@ main {
   color: var(--dh-text-muted);
 }
 
-/* Ein Titel je Seite, unter der Befehlszeile. Vier Schriftstufen, keine
-   anderen (web/tests/typescale.test.mjs): Titel l, Text m, Nebentext s,
-   Beschriftungen xs */
+/* Nur vier Schriftstufen (web/tests/typescale.test.mjs) */
 h1 {
   margin: 0 0 1rem;
   font-family: var(--dh-font-mono);
@@ -371,7 +361,6 @@ h2 {
   font-size: var(--dh-text-l);
 }
 
-/* Abschnittslabels im Kommentarstil */
 .dh-label {
   margin: 2rem 0 0.6rem;
   color: var(--dh-label);
@@ -396,7 +385,6 @@ h2 {
   font-size: var(--dh-text-s);
 }
 
-/* Sync-Stand in einer Zeile unter der Liste; Fehler stehen in der Liste */
 .dh-syncline {
   margin: 1rem 0 0;
   color: var(--dh-text-muted);
@@ -404,12 +392,11 @@ h2 {
   font-size: var(--dh-text-s);
 }
 
-/* "All good" folgt eingeklappt auf die Liste */
 .dh-good {
   margin-top: 1rem;
 }
 
-/* Zeilen der Übersicht: weiß, nur Befunde bekommen eine farbige Kante */
+/* Nur Befunde bekommen eine farbige Kante */
 .dh-rows {
   display: grid;
   /* Lange Variablennamen brechen um, statt die Zeile zu verbreitern */
@@ -464,7 +451,6 @@ h2 {
   font-size: var(--dh-text-s);
 }
 
-/* Statusmarken: Zeichen und Wort, Farbe nur für Handlungsbedarf */
 .dh-mark {
   display: inline-block;
   font-family: var(--dh-font-mono);
@@ -497,7 +483,6 @@ h2 {
   cursor: help;
 }
 
-/* "// all good": eingeklappt, ohne Hervorhebung */
 .dh-collapsed summary {
   cursor: pointer;
   color: var(--dh-text-muted);
@@ -511,8 +496,6 @@ h2 {
   margin-bottom: 0.6rem;
 }
 
-/* Eingeklappte Abschnitte der Detailseite: Überschrift und Hinweis in einer
-   Zeile */
 .dh-section {
   margin: 0.35rem 0;
 }
@@ -546,7 +529,6 @@ h2 {
   font-weight: 500;
 }
 
-/* Unterseiten der Domains-Ansicht */
 .dh-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -574,7 +556,6 @@ h2 {
   border-bottom-color: var(--dh-label);
 }
 
-/* Tabellen: gerahmt, ruhig, Daten in Monospace */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -615,14 +596,11 @@ td .dh-domain {
   font-weight: 600;
 }
 
-/* Schlüssel-Wert-Tabellen (Kontoseite, manuelle Domains) ohne Kopf */
 thead:has(th:empty:first-child + th:empty:last-child) {
   display: none;
 }
 
-/* Tabellen und Bilder (markdown-pages.js 2.3): jede Tabelle steckt in
-   div.mdp-table und scrollt darin seitlich; der Knopf oben rechts zeigt
-   Tabelle oder Bild vergrößert in einem Dialog über dem Fenster */
+/* markdown-pages.js: Tabellen scrollen in div.mdp-table und lassen sich vergrößern */
 .mdp-table {
   position: relative;
   margin-bottom: 1rem;
@@ -665,9 +643,7 @@ thead:has(th:empty:first-child + th:empty:last-child) {
   display: none;
 }
 
-/* Der Knopf erscheint nur, wo die Tabelle breiter ist als ihr Platz
-   (tables.js), und steht dann über ihr, in der Zeile der Überschrift, statt
-   eine Zelle zu verdecken */
+/* Nur bei zu breiter Tabelle (tables.js), über ihr statt auf einer Zelle */
 .mdp-table > .mdp-table-expand {
   display: none;
 }
@@ -697,9 +673,7 @@ h2 + .mdp-table.dh-overflows {
   bottom: calc(100% + 0.25rem);
 }
 
-/* Domainlisten (Zeilen mit data-dh-row) haben Suche, Filter, Sortierung
-   und eine kompakte Ansicht; die vergrößerte Kopie hätte nichts davon,
-   deshalb bekommen sie keinen Knopf */
+/* Domainlisten haben Suche und Sortierung, die der Kopie fehlten */
 .mdp-table:has([data-dh-row]) > .mdp-table-expand {
   display: none;
 }
@@ -723,7 +697,6 @@ img.mdp-image-large:not(.mdp-image-linked) {
   cursor: zoom-in;
 }
 
-/* Verlinkte Bilder: Rahmen und Link-Symbol beim Überfahren */
 a:hover > img.mdp-image-large.mdp-image-linked,
 a:focus-visible > img.mdp-image-large.mdp-image-linked {
   outline: 2px solid var(--dh-accent);
@@ -819,9 +792,7 @@ dialog.mdp-enlarge-dialog::backdrop {
   }
 }
 
-/* Suche, Filter und Sortierung der Domainliste, gebaut von domain-list.js.
-   Eine Zeile: Suche, Knopf für die Filter, Zähler, Ansicht, "Clear"; die
-   Filter klappen darunter in einem Kasten auf. */
+/* Steuerzeile der Domainliste (domain-list.js) */
 .dh-row-data {
   display: none;
 }
@@ -854,7 +825,6 @@ dialog.mdp-enlarge-dialog::backdrop {
   color: var(--dh-text-muted);
 }
 
-/* Suche: Beschriftung links neben dem Feld, damit alles in einer Zeile steht */
 .dh-list-search {
   display: flex;
   align-items: center;
@@ -885,7 +855,6 @@ dialog.mdp-enlarge-dialog::backdrop {
   color: var(--dh-text-muted);
 }
 
-/* Knöpfe der Zeile: dieselbe Form wie der Umschalter der Ansicht */
 .dh-list-toggle,
 .dh-view-button {
   min-height: var(--dh-target);
@@ -999,7 +968,6 @@ td[data-dh-col="attention"] {
   white-space: nowrap;
 }
 
-/* Sortierbare Spaltenköpfe: der ganze Kopf ist der Knopf */
 th:has(> .dh-sort) {
   padding: 0;
 }
@@ -1041,8 +1009,7 @@ th[aria-sort] .dh-sort-arrow {
   color: var(--dh-label);
 }
 
-/* Domainnamen in Listen: Endung leiser abgesetzt; zwei Spans ohne
-   Zwischenraum, damit der Name ein Wort bleibt */
+/* Zwei Spans ohne Zwischenraum, damit der Name ein Wort bleibt */
 .dh-tld {
   color: var(--dh-label);
   font-weight: 400;
@@ -1070,9 +1037,6 @@ a.dh-domain:hover .dh-tld {
   color: var(--dh-link);
 }
 
-/* Tage bis zum Ablauf, in den Gruppen des Dashboards. Abgelaufen und bald
-   fällig tragen dh-mark (Zeichen, Farbe); die ruhigen Gruppen nur ein
-   Farbfeld wie die Legende des Dashboards, der Text bleibt normal. */
 .dh-days {
   font-family: var(--dh-font-mono);
   font-size: var(--dh-text-s);
@@ -1104,7 +1068,6 @@ a.dh-domain:hover .dh-tld {
   color: var(--dh-text-muted);
 }
 
-/* Umschalter der Ansicht: Tabelle oder kompakt */
 .dh-list-view {
   display: flex;
   align-items: center;
@@ -1124,11 +1087,7 @@ a.dh-domain:hover .dh-tld {
   box-shadow: inset 0 -2px 0 var(--dh-label);
 }
 
-/* Kompakte Ansicht: ein Raster, das Kopf und Zeilen teilen (subgrid), damit
-   die Sortierknöpfe über ihren Werten stehen. Breit eine Zeile je Domain,
-   unter 40rem zwei: oben der Name, darunter, was einen Blick braucht,
-   sonst der Registrar, und die Tage. Keine Kacheln. Jede Zelle kennt
-   ihre Spalte aus data-dh-col (domain-list.js). */
+/* Kompakte Ansicht: Kopf und Zeilen teilen ein Raster (subgrid) */
 table.dh-view-compact:not([hidden]) {
   display: grid;
   grid-template-columns:
@@ -1273,9 +1232,6 @@ table.dh-view-compact:not(:has(th[data-dh-col="account"])) {
     margin-left: 0;
   }
 
-  /* Zwei Zeilen: oben der ganze Name, darunter links, was einen Blick
-     braucht, sonst der Registrar, rechts die Tage. Ablaufdatum, Preis und
-     die übrigen Spaltenköpfe stehen in der Tabelle. */
   table.dh-view-compact:not([hidden]),
   table.dh-view-compact:not(:has(th[data-dh-col="account"])) {
     grid-template-columns: [name account attention] minmax(0, 1fr) [days] max-content;
@@ -1320,7 +1276,6 @@ blockquote p {
   margin: 0;
 }
 
-/* Formulare aus :::form-Blöcken (Seite "Add domain") */
 main form {
   display: grid;
   gap: 0.35rem;
@@ -1424,7 +1379,6 @@ main form button:disabled {
   display: none;
 }
 
-/* Konten in config.json (Seite "Registrars"), gebaut von registrars.js */
 .dh-accounts {
   margin-bottom: 1.5rem;
 }
@@ -1765,7 +1719,6 @@ td.dh-num {
   text-align: right;
 }
 
-/* Fußleiste in Tiefsee */
 footer {
   background: var(--dh-bar);
   border-top: 1px solid var(--dh-bar-border);
@@ -1779,7 +1732,6 @@ footer {
   font-size: var(--dh-text-xs);
 }
 
-/* Hinweis links, Version rechts; schmal untereinander */
 .site-footer {
   display: flex;
   flex-wrap: wrap;
@@ -1935,7 +1887,6 @@ footer {
   }
 }
 
-/* Detailseite einer Domain und Links auf sie */
 a.dh-domain {
   color: var(--dh-text);
   text-decoration-color: var(--dh-border-strong);
@@ -2003,7 +1954,6 @@ td:has(br) {
   }
 }
 
-/* Archivieren auf der Detailseite; den Knopf setzt archive.js ein */
 .dh-archive-button {
   padding: 0.45rem 1rem;
   font: inherit;
@@ -2034,8 +1984,6 @@ td:has(br) {
   display: none;
 }
 
-/* Felder mit Schlüssel: Kalender-Abo auf der Fristen-Seite, Schlüssel für
-   Dashboards auf der Statistik-Seite; Feld und Knöpfe setzt keys.js ein */
 .dh-keylink-row {
   display: flex;
   flex-wrap: wrap;
@@ -2110,9 +2058,6 @@ td:has(br) {
 .dh-header-notices-alarm::before {
   color: var(--dh-bar-alarm);
 }
-
-/* Hinweise in der Liste "// needs a look": eigene Zeilen oder ein Knopf an
-   der Zeile ihrer Domain */
 
 .dh-notice .dh-row-line {
   align-items: center;
@@ -2212,7 +2157,6 @@ td:has(br) {
   font-size: var(--dh-text-s);
 }
 
-/* Externe Werkzeuge nebeneinander, damit die Seite kurz bleibt */
 .dh-tools {
   display: flex;
   flex-wrap: wrap;
@@ -2221,7 +2165,6 @@ td:has(br) {
   list-style: none;
 }
 
-/* Eingeklappte Erklärungen unter dem einleitenden Satz */
 .dh-about {
   max-width: 52rem;
   margin: -1rem 0 1.25rem;

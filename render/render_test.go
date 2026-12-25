@@ -70,8 +70,9 @@ func TestDeadlinesAreSortedByExpiryWithUnknownLast(t *testing.T) {
 		}
 		last = i
 	}
-	if !strings.Contains(page, `dh-mark-soon"><span aria-hidden="true">▲</span> 10 days`) || !strings.Contains(page, `dh-mark-problem"><span aria-hidden="true">✕</span> expired 3 days ago`) {
-		t.Errorf("days left not marked:\n%s", page)
+	// Die Tage rechnet days.js aus dem Zeitpunkt; bis dahin steht das Datum da
+	if !strings.Contains(page, `<span class="dh-days" data-dh-until="2026&#45;12&#45;08T09&#58;00&#58;00Z">8 Dec 2026</span>`) || strings.Contains(page, "dh-mark") {
+		t.Errorf("days left carry no expiry time or a mark:\n%s", page)
 	}
 }
 
@@ -85,8 +86,7 @@ func TestOverviewLinksAccountsAndFlagsFailures(t *testing.T) {
 		`<a href="?page=account-inwx-main">INWX</a>`,
 		`<a href="?page=account-inwx-ote">inwx&#45;ote</a>`,
 		"sync failed",
-		`<strong class="dh-alarm">3 domains need a look.</strong> `,
-		">1 is fine.</span>",
+		`<strong class="dh-alarm">3 domains need a look.</strong> 1 is fine.</p>`,
 		`<a href="?page=domains">`,
 	} {
 		if !strings.Contains(page, want) {
@@ -296,7 +296,7 @@ func TestTablesMarkTheSourceAndPreferTheRDAPExpiry(t *testing.T) {
 	if !strings.Contains(domains, `data-dh-source="manual&#45;rdap"`) || !strings.Contains(domains, `data-dh-source="api"`) || !strings.Contains(domains, `data-dh-source="manual"`) {
 		t.Errorf("domains page lacks source markers:\n%s", domains)
 	}
-	if !strings.Contains(domains, "▲</span> 20 days") {
+	if !strings.Contains(domains, `<span class="dh-days" data-dh-until="2026&#45;12&#45;18T09&#58;00&#58;00Z">18 Dec 2026</span>`) {
 		t.Errorf("RDAP expiry not used for days left:\n%s", domains)
 	}
 	if strings.Index(deadlines, "manual&#46;example") > strings.Index(deadlines, "münchen&#46;test") {
@@ -517,7 +517,7 @@ func TestOverviewNeverListsADomainAsBothNeedingALookAndGood(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"data-dh-fine", "data-dh-good-count", "data-dh-good-name", "data-dh-good-date"} {
+	for _, want := range []string{"data-dh-summary", "data-dh-good-count", "data-dh-good-name", "data-dh-good-date"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("overview lacks %s", want)
 		}
@@ -536,5 +536,25 @@ func TestEveryPageHasOneVisibleTitleBelowTheCommandLine(t *testing.T) {
 		if strings.Count(page, "<h1") != 1 || strings.Contains(page, "<h1 ") || strings.Index(page, "<h1>") < strings.Index(page, "dh-command") {
 			t.Errorf("%s: want one visible h1 below the command line:\n%s", name, page)
 		}
+	}
+}
+
+// Scheitert nur ein Konto, nennt der Satz das Konto und nicht "alles in
+// Ordnung"; die Zeile steht ja in der Liste.
+func TestOverviewSummaryNamesFailedAccountsInsteadOfAllFine(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ds := sampleDataset()
+	ds.Domains = nil
+
+	// Act
+	page := string(Pages(ds, fixedNow)[PageOverview])
+
+	// Assert
+	if !strings.Contains(page, `<strong class="dh-alarm">1 registrar account failed to sync.</strong></p>`) {
+		t.Errorf("overview lacks the account sentence:\n%s", page)
+	}
+	if strings.Contains(page, `</strong> All domains are fine.`) {
+		t.Errorf("overview says all is fine above a row:\n%s", page)
 	}
 }

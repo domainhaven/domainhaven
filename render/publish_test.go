@@ -195,3 +195,62 @@ func TestSyncWithoutDataChangeRewritesNoDomainPage(t *testing.T) {
 		}
 	}
 }
+
+// datedDataset enthält Domains auf beiden Seiten jeder Grenze, an der sich die
+// Anzeige mit dem Datum ändert: abgelaufen, bald fällig, bevorstehend, später,
+// dazu ein Handeintrag, eine entsperrte und eine archivierte Domain.
+func datedDataset() model.Dataset {
+	ds := manualDataset()
+	for _, c := range []struct {
+		name string
+		days int
+	}{{"today.example", 0}, {"limit.example", ImminentDays}, {"coming.example", ImminentDays + 1}, {"later.example", ComingDays + 1}} {
+		ds.Domains = append(ds.Domains, model.Domain{Name: c.name, Account: "inwx-main", Source: model.SourceRegistrar,
+			Expires: ptr(fixedNow.AddDate(0, 0, c.days).Add(90 * time.Minute)), Locked: ptr(c.days != 0), AutoRenew: ptr(true)})
+	}
+	ds.Domains = append(ds.Domains, model.Domain{Name: "archived.example", Account: "inwx-main", Source: model.SourceRegistrar,
+		Expires: ptr(fixedNow.AddDate(0, 0, 3)), ArchivedAt: ptr(fixedNow)})
+	return ds
+}
+
+// clockPages sind die Seiten, die mit dem Datum rechnen: Befunde, Balken und
+// Zeitleiste der Übersicht, Monate und Alter der Statistik.
+var clockPages = []string{PageOverview, PageStats}
+
+func TestOnlyOverviewAndStatsChangeWithTheDate(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ds := datedDataset()
+	before := Pages(ds, fixedNow)
+
+	for _, later := range []time.Duration{time.Hour, 24 * time.Hour, 5 * 24 * time.Hour, 45 * 24 * time.Hour, 400 * 24 * time.Hour} {
+		// Act
+		after := Pages(ds, fixedNow.Add(later))
+
+		// Assert
+		if len(after) != len(before) {
+			t.Fatalf("after %s: %d pages, want %d", later, len(after), len(before))
+		}
+		for name, content := range after {
+			if !slices.Contains(clockPages, name) && !bytes.Equal(content, before[name]) {
+				t.Errorf("after %s: %s differs although no data changed:\n%s", later, name, content)
+			}
+		}
+	}
+}
+
+func TestADayLaterPublishRewritesNoDomainOrListPage(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	dir := publishedDir(t, datedDataset())
+
+	// Act
+	publishAt(t, dir, datedDataset(), fixedNow.Add(24*time.Hour))
+
+	// Assert
+	got := changedFiles(t, dir)
+	slices.Sort(got)
+	if want := []string{PageOverview + ".md", PageStats + ".md", updatedPage + ".md"}; !slices.Equal(got, want) {
+		t.Errorf("rewritten a day later: %v, want %v", got, want)
+	}
+}

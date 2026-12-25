@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/domainhaven/domainhaven/domainname"
@@ -23,8 +24,8 @@ import (
 // eine Überschrift der Seite, aus der markdown-pages.js auch den Seitentitel
 // nimmt. Die Zeit der letzten Aktualisierung füllt updated.js (updatedPage).
 func writeCommand(b *bytes.Buffer, title, command string) {
-	fmt.Fprintf(b, "<p class=\"dh-command\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">%s</span> <span class=\"dh-command-meta\" data-dh-updated></span></p>\n\n",
-		command)
+	fmt.Fprintf(b, "<p class=\"dh-command\" data-dh-days-ui=\"%s\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">%s</span> <span class=\"dh-command-meta\" data-dh-updated></span></p>\n\n",
+		daysTexts(), command)
 	fmt.Fprintf(b, "<h1>%s</h1>\n\n", title)
 }
 
@@ -49,7 +50,7 @@ func writeDomainViews(b *bytes.Buffer, current string) {
 // domainsPage zeigt alle Domains, auch die archivierten: domain-list.js
 // blendet sie aus, bis der Filter "Show: archived domains" gewählt ist.
 // Die Zahl im Satz oben zählt nur die übrigen.
-func domainsPage(ds model.Dataset, now time.Time) []byte {
+func domainsPage(ds model.Dataset) []byte {
 	archived := 0
 	for _, d := range ds.Domains {
 		if d.Archived() {
@@ -69,7 +70,7 @@ func domainsPage(ds model.Dataset, now time.Time) []byte {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
 	} else {
 		writeListControls(&b)
-		writeDomainTable(&b, ds.Domains, ds.Accounts, now, true)
+		writeDomainTable(&b, ds.Domains, ds.Accounts, true)
 	}
 	return b.Bytes()
 }
@@ -110,7 +111,7 @@ func writeAccountsEditor(b *bytes.Buffer) {
 	fmt.Fprintf(b, "<div class=\"dh-accounts\" data-dh-accounts=\"%s\"></div>\n", Text(string(texts)))
 }
 
-func deadlines(ds model.Dataset, now time.Time) []byte {
+func deadlines(ds model.Dataset) []byte {
 	sorted := slices.Clone(ds.Domains)
 	slices.SortStableFunc(sorted, func(a, b model.Domain) int {
 		ea, _ := a.ExpiryDate()
@@ -142,9 +143,9 @@ func deadlines(ds model.Dataset, now time.Time) []byte {
 	})
 	for _, d := range sorted {
 		expires, _ := d.ExpiryDate()
-		b.WriteString("| " + rowData(d, ds.Accounts, now))
+		b.WriteString("| " + rowData(d, ds.Accounts))
 		fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s |\n",
-			mono(date(expires)), daysLeft(d, now), domainCell(d), registrarCell(d.Account, ds.Accounts), yesNo(d.AutoRenew), sourceText(d))
+			mono(date(expires)), daysLeft(d), domainCell(d), registrarCell(d.Account, ds.Accounts), yesNo(d.AutoRenew), sourceText(d))
 	}
 	return b.Bytes()
 }
@@ -170,7 +171,7 @@ func mustJSON(v keyLinkUI) []byte {
 	return data
 }
 
-func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte {
+func accountPage(ds model.Dataset, st model.AccountStatus) []byte {
 	var b bytes.Buffer
 	writeCommand(&b, Text(accountName(st)), "domainhaven registrars &#34;"+Text(accountName(st))+"&#34;")
 	switch {
@@ -204,8 +205,8 @@ func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte
 	if len(own) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoAccountDomain)
 	} else {
-		writeDomainTable(&b, own, ds.Accounts, now, false)
-		writeNarrowDomains(&b, own, now)
+		writeDomainTable(&b, own, ds.Accounts, false)
+		writeNarrowDomains(&b, own)
 	}
 	if archived > 0 {
 		fmt.Fprintf(&b, "\n<p class=\"dh-hint\">"+msg.AccountArchived+"</p>\n", countDomains(archived), PageDomains)
@@ -214,7 +215,7 @@ func accountPage(ds model.Dataset, st model.AccountStatus, now time.Time) []byte
 	return b.Bytes()
 }
 
-func writeDomainTable(b *bytes.Buffer, domains []model.Domain, accounts []model.AccountStatus, now time.Time, withAccount bool) {
+func writeDomainTable(b *bytes.Buffer, domains []model.Domain, accounts []model.AccountStatus, withAccount bool) {
 	cols := []tableColumn{{msg.ColDomain, sortName, true, false}}
 	if withAccount {
 		cols = append(cols, tableColumn{msg.ColRegistrar, sortAccount, true, false})
@@ -223,18 +224,18 @@ func writeDomainTable(b *bytes.Buffer, domains []model.Domain, accounts []model.
 		tableColumn{msg.ColAttention, colAttention, false, false}, tableColumn{msg.ColRenewal, sortPrice, true, true})
 	writeTableHead(b, cols)
 	for _, d := range domains {
-		b.WriteString("| " + rowData(d, accounts, now))
+		b.WriteString("| " + rowData(d, accounts))
 		b.WriteString(domainCell(d) + " | ")
 		if withAccount {
 			b.WriteString(registrarCell(d.Account, accounts) + " | ")
 		}
 		expires, expiresFrom := d.ExpiryDate()
 		fmt.Fprintf(b, "%s%s | %s | %s | %s |\n",
-			mono(date(expires)), filledMark(expires != nil, expiresFrom), daysLeft(d, now), attentionCell(d), mono(renewalCost(d)))
+			mono(date(expires)), filledMark(expires != nil, expiresFrom), daysLeft(d), attentionCell(d), mono(renewalCost(d)))
 	}
 }
 
-func manualPage(ds model.Dataset, now time.Time) []byte {
+func manualPage(ds model.Dataset) []byte {
 	var manual []model.Domain
 	for _, d := range ds.Domains {
 		if d.Source == model.SourceManual {
@@ -253,7 +254,7 @@ func manualPage(ds model.Dataset, now time.Time) []byte {
 	fmt.Fprintf(&b, "<p>"+msg.ManualCount+"</p>\n\n", msg.Count(len(manual), msg.ManualDomain, msg.ManualDomains))
 	b.WriteString("<ul class=\"dh-rows\">\n")
 	for _, d := range manual {
-		writeManualRow(&b, d, ds, now)
+		writeManualRow(&b, d, ds)
 	}
 	b.WriteString("</ul>\n")
 	return b.Bytes()
@@ -261,7 +262,7 @@ func manualPage(ds model.Dataset, now time.Time) []byte {
 
 // writeManualRow ist eine Zeile je Domain; alle weiteren Werte liegen
 // eingeklappt darunter.
-func writeManualRow(b *bytes.Buffer, d model.Domain, ds model.Dataset, now time.Time) {
+func writeManualRow(b *bytes.Buffer, d model.Domain, ds model.Dataset) {
 	display := DisplayName(d.Name)
 	name := Text(display)
 	if display != d.Name {
@@ -275,8 +276,8 @@ func writeManualRow(b *bytes.Buffer, d model.Domain, ds model.Dataset, now time.
 	if expires != nil {
 		suffix = expirySource(src)
 	}
-	fmt.Fprintf(b, "<li class=\"%s\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span> <span>%s</span> <span>%s%s</span> %s <span class=\"dh-row-meta\">%s</span></div>\n",
-		rowClass(d, now), name, accountRef(d.Account, ds.Accounts), mono(date(expires)), suffix, daysLeft(d, now), rdapResult(d.RDAP))
+	fmt.Fprintf(b, "<li class=\"dh-row\" data-dh-days-row><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span> <span>%s</span> <span>%s%s</span> %s <span class=\"dh-row-meta\">%s</span></div>\n",
+		name, accountRef(d.Account, ds.Accounts), mono(date(expires)), suffix, daysLeft(d), rdapResult(d.RDAP))
 	fmt.Fprintf(b, "<details class=\"dh-collapsed\"><summary>%s</summary>\n<table class=\"dh-detail-table\"><tbody>\n", msg.ShowDetails)
 	row := func(label, value string) {
 		fmt.Fprintf(b, "<tr><th scope=\"row\">%s</th><td>%s</td></tr>\n", label, value)
@@ -288,18 +289,6 @@ func writeManualRow(b *bytes.Buffer, d model.Domain, ds model.Dataset, now time.
 	row(msg.ColNotes, Text(d.Notes))
 	writeRDAPRows(row, d.RDAP)
 	b.WriteString("</tbody></table>\n</details></li>\n")
-}
-
-// rowClass gibt der Zeile nur dann eine Kante, wenn sie Handlung braucht.
-func rowClass(d model.Domain, now time.Time) string {
-	dl, ok := model.DeadlineFor(d, now)
-	switch bucketFor(dl, ok) {
-	case bucketExpired:
-		return "dh-row dh-row-problem"
-	case bucketImminent:
-		return "dh-row dh-row-soon"
-	}
-	return "dh-row"
 }
 
 // rdapResult ist der Stand der RDAP-Abfrage in wenigen Worten.
@@ -337,10 +326,10 @@ func writeRDAPRows(row func(label, value string), info *model.RDAPInfo) {
 
 // writeNarrowDomains ist die Liste der Kontoseite für schmale Bildschirme;
 // app.css zeigt dort sie statt der Tabelle.
-func writeNarrowDomains(b *bytes.Buffer, domains []model.Domain, now time.Time) {
+func writeNarrowDomains(b *bytes.Buffer, domains []model.Domain) {
 	b.WriteString("\n<ul class=\"dh-rows dh-narrow-rows\">\n")
 	for _, d := range domains {
-		fmt.Fprintf(b, "<li class=\"%s\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span> %s</div></li>\n", rowClass(d, now), domainCell(d), daysLeft(d, now))
+		fmt.Fprintf(b, "<li class=\"dh-row\" data-dh-days-row><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span> %s</div></li>\n", domainCell(d), daysLeft(d))
 	}
 	b.WriteString("</ul>\n")
 }
@@ -508,35 +497,56 @@ func dateTime(t *time.Time) string {
 	return t.UTC().Format(msg.DateTimeLayout)
 }
 
-// daysLeft ist die Marke der verbleibenden Tage in denselben Gruppen wie
-// das Dashboard (bucketFor). Farbe und Zeichen bekommt nur, was Handlung
-// braucht: abgelaufen und bald fällig, außer bei archivierten Domains. Die
-// ruhigen Gruppen tragen nur ein kleines Farbfeld wie in der Legende des
-// Dashboards; die Tage stehen immer als Text da ("45 days").
-func daysLeft(d model.Domain, now time.Time) string {
-	dl, ok := model.DeadlineFor(d, now)
-	bucket := bucketFor(dl, ok)
-	switch {
-	case bucket == bucketUnknown:
+// daysLeft ist die Stelle der verbleibenden Tage. Die Seite nennt nur den
+// Zeitpunkt des Ablaufs (data-dh-until); Tage, Gruppe und Marke setzt
+// days.js im Browser ein, in denselben Gruppen wie das Dashboard
+// (ImminentDays, ComingDays). So ändert sich die Seite nicht mit dem Datum
+// und wird nicht täglich neu geschrieben. Bis das Skript läuft, steht das
+// Ablaufdatum da. Eine archivierte Domain bekommt die Tage ohne Marke
+// (data-dh-plain).
+func daysLeft(d model.Domain) string {
+	expires, _ := d.ExpiryDate()
+	if expires == nil {
 		return "<span class=\"dh-days dh-days-unknown\">" + msg.DaysUnknown + "</span>"
-	case bucket == bucketExpired && d.Archived():
-		return "<span class=\"dh-days\">" + fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft)) + "</span>"
-	case d.Archived():
-		return "<span class=\"dh-days\">" + countDays(dl.DaysLeft) + "</span>"
-	case bucket == bucketExpired:
-		return daysMark("expired", "problem", "✕", fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft)))
-	case bucket == bucketImminent:
-		return daysMark("imminent", "soon", "▲", fmt.Sprintf(msg.Soon, countDays(dl.DaysLeft)))
-	case bucket == bucketComing:
-		return "<span class=\"dh-days dh-days-coming\">" + countDays(dl.DaysLeft) + "</span>"
 	}
-	return "<span class=\"dh-days dh-days-later\">" + countDays(dl.DaysLeft) + "</span>"
+	return "<span class=\"dh-days\"" + untilAttr(d, expires) + ">" + date(expires) + "</span>"
 }
 
-// daysMark ist eine Statusmarke wie mark, mit der Klasse ihrer Ablaufgruppe.
-func daysMark(bucket, role, glyph, text string) string {
-	return fmt.Sprintf("<span class=\"dh-days dh-days-%s dh-mark dh-mark-%s\"><span aria-hidden=\"true\">%s</span> %s</span>", bucket, role, glyph, text)
+// untilAttr ist der Ablauf als Zeitpunkt für days.js, sekundengenau wie in
+// model.DeadlineFor.
+func untilAttr(d model.Domain, expires *time.Time) string {
+	attr := " data-dh-until=\"" + Text(expires.UTC().Format(time.RFC3339)) + "\""
+	if d.Archived() {
+		attr += " data-dh-plain"
+	}
+	return attr
 }
+
+// daysUI sind Texte und Grenzen für days.js, als JSON in der Befehlszeile
+// jeder Seite.
+type daysUI struct {
+	One        string `json:"one"`     // "1 day"
+	Other      string `json:"other"`   // {n}: Anzahl
+	Expired    string `json:"expired"` // {days}: Anzahl Tage, z. B. "8 days"
+	Soon       string `json:"soon"`    // {days}
+	Left       string `json:"left"`    // {days}
+	SoonDays   int    `json:"soonDays"`
+	ComingDays int    `json:"comingDays"`
+}
+
+// daysTexts ist daysUI als Wert eines Attributs; die Texte sind fest.
+var daysTexts = sync.OnceValue(func() string {
+	data, err := json.Marshal(daysUI{
+		One: countDays(1), Other: "{n} " + msg.Days,
+		Expired: fmt.Sprintf(msg.Expired, "{days}"), Soon: fmt.Sprintf(msg.Soon, "{days}"), Left: fmt.Sprintf(msg.DaysLeft, "{days}"),
+		SoonDays: ImminentDays, ComingDays: ComingDays,
+	})
+	if err != nil {
+		// Feste Strings; Marshal kann hier nicht scheitern
+		panic(err)
+	}
+	return Text(string(data))
+})
 
 func lockText(v *bool) string {
 	switch {
@@ -621,18 +631,18 @@ func PagesWithContacts(ds model.Dataset, contacts map[string]model.ContactRecord
 	active := ActiveDataset(ds)
 	pages := map[string][]byte{
 		PageOverview:   overview(active, now),
-		PageDomains:    domainsPage(ds, now),
+		PageDomains:    domainsPage(ds),
 		PageRegistrars: registrarsPage(ds),
-		PageDeadlines:  deadlines(active, now),
-		PageManual:     manualPage(active, now),
+		PageDeadlines:  deadlines(active),
+		PageManual:     manualPage(active),
 		PageStats:      statsPage(active, now),
 	}
 	for _, st := range ds.Accounts {
 		if accountID.MatchString(st.ID) {
-			pages[AccountPage(st.ID)] = accountPage(ds, st, now)
+			pages[AccountPage(st.ID)] = accountPage(ds, st)
 		}
 	}
-	addDetailPages(pages, ds, contacts, now)
+	addDetailPages(pages, ds, contacts)
 	return pages
 }
 

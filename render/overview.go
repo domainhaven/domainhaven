@@ -3,8 +3,10 @@ package render
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +39,11 @@ type overviewRow struct {
 
 func classify(d model.Domain, now time.Time) overviewRow {
 	dl, ok := model.DeadlineFor(d, now)
+	return classifyDeadline(d, dl, ok)
+}
+
+// classifyDeadline ist classify mit schon bekannter Frist.
+func classifyDeadline(d model.Domain, dl model.Deadline, ok bool) overviewRow {
 	row := overviewRow{domain: d, deadline: dl, known: ok}
 	switch {
 	case ok && dl.DaysLeft < 0:
@@ -110,24 +117,7 @@ func overview(ds model.Dataset, now time.Time) []byte {
 		return b.Bytes()
 	}
 
-	// Ein Satz: nur die Zahl, die Handlung braucht, ist hervorgehoben.
-	b.WriteString("<p class=\"dh-summary\">")
-	switch {
-	case len(attention) > 0:
-		fmt.Fprintf(&b, "<strong class=\"dh-alarm\">"+msg.NeedLook+"</strong> ", countDomains(len(attention)))
-		fine := msg.AreFine
-		if len(good) == 1 {
-			fine = msg.IsFine
-		}
-		// notices.js zieht Domains mit Erinnerungszeile wieder ab
-		writeCounted(&b, "data-dh-fine", fmt.Sprintf(msg.IsFine, 1), strings.Replace(msg.AreFine, "%d", "{n}", 1), fmt.Sprintf(fine, len(good)))
-	case len(failed) > 0:
-		fmt.Fprintf(&b, "<strong class=\"dh-alarm\">"+msg.NeedLookSyncOnly+"</strong> ", countAccounts(len(failed)))
-		b.WriteString(msg.AllFine)
-	default:
-		b.WriteString(msg.AllFine)
-	}
-	b.WriteString("</p>\n\n")
+	writeSummary(&b, summarySentence{Domains: len(attention), Fine: len(good), Accounts: len(failed)})
 
 	writeAttention(&b, attention, failed, ds.Accounts, ds.Domains)
 	writeGood(&b, good, ds.Accounts)
@@ -308,4 +298,65 @@ func lastSuccess(st model.AccountStatus) string {
 		return msg.SyncNever
 	}
 	return mono(dateTime(st.LastSuccess))
+}
+
+// summarySentence sind die Zahlen hinter dem Satz über der Liste und die
+// Texte, mit denen notices.js ihn neu bildet: Die Zeilen der Hinweise kennt
+// nur der Server der Hinweise, und "All domains are fine." gilt nur, solange
+// die Liste leer ist.
+type summarySentence struct {
+	Domains  int          `json:"domains"`  // Domains mit eigener Zeile
+	Fine     int          `json:"fine"`     // Domains unter "All good"
+	Accounts int          `json:"accounts"` // fehlgeschlagene Konten
+	Texts    summaryTexts `json:"texts"`
+}
+
+// summaryTexts sind die Texte je Anzahl; {n} steht für die Zahl.
+type summaryTexts struct {
+	Domains  plural `json:"domains"`
+	Fine     plural `json:"fine"`
+	Accounts plural `json:"accounts"`
+	Notices  plural `json:"notices"`
+	AllFine  string `json:"allFine"`
+}
+
+type plural struct {
+	One   string `json:"one"`
+	Other string `json:"other"`
+}
+
+func (p plural) text(n int) string {
+	if n == 1 {
+		return p.One
+	}
+	return strings.Replace(p.Other, "{n}", strconv.Itoa(n), 1)
+}
+
+// writeSummary schreibt den Satz ohne Hinweise: Nur die Zahl, die Handlung
+// braucht, ist hervorgehoben. summaryLine in core-widgets.js bildet ihn
+// nach denselben Regeln.
+func writeSummary(b *bytes.Buffer, s summarySentence) {
+	s.Texts = summaryTexts{
+		Domains:  plural{One: msg.NeedsLookOne, Other: fmt.Sprintf(msg.NeedLook, "{n} "+msg.Domains)},
+		Fine:     plural{One: fmt.Sprintf(msg.IsFine, 1), Other: strings.Replace(msg.AreFine, "%d", "{n}", 1)},
+		Accounts: plural{One: fmt.Sprintf(msg.NeedLookSyncOnly, "1 "+msg.RegistrarAccount), Other: fmt.Sprintf(msg.NeedLookSyncOnly, "{n} "+msg.RegistrarAccnts)},
+		Notices:  plural{One: msg.NoticeNeedsLook, Other: msg.NoticesNeedLook},
+		AllFine:  msg.AllFine,
+	}
+	data, err := json.Marshal(s)
+	if err != nil {
+		// Nur Zahlen und feste Strings
+		panic(err)
+	}
+
+	fmt.Fprintf(b, "<p class=\"dh-summary\" data-dh-summary=\"%s\">", Text(string(data)))
+	switch {
+	case s.Domains > 0:
+		fmt.Fprintf(b, "<strong class=\"dh-alarm\">%s</strong> %s", s.Texts.Domains.text(s.Domains), s.Texts.Fine.text(s.Fine))
+	case s.Accounts > 0:
+		fmt.Fprintf(b, "<strong class=\"dh-alarm\">%s</strong>", s.Texts.Accounts.text(s.Accounts))
+	default:
+		b.WriteString(s.Texts.AllFine)
+	}
+	b.WriteString("</p>\n\n")
 }

@@ -2,6 +2,7 @@ package render
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -122,7 +123,7 @@ func TestDetailPageShowsDatesStatusAndProvenance(t *testing.T) {
 	// Assert
 	for _, want := range []string{
 		`<h1>late&#46;example</h1>`,
-		`<dt>Expires</dt><dd><span class="dh-mono">28 Nov 2027</span> · <span class="dh-mono">365 days left</span></dd>`,
+		`<dt>Expires</dt><dd><span class="dh-mono">28 Nov 2027</span><span data-dh-left data-dh-until="2027&#45;11&#45;28T09&#58;00&#58;00Z"></span></dd>`,
 		`<dt>Lock</dt><dd>locked</dd>`,
 		`<dt>Auto-renew</dt><dd>yes</dd>`,
 		row2(`Registered`, `<span class="dh-mono">4 May 2009</span> <span class="dh-from">rdap</span>`),
@@ -244,7 +245,10 @@ func TestDetailSummaryNamesTheNextStep(t *testing.T) {
 			}
 		}
 	}
-	if fine := string(pages["domain-fine.example"]); strings.Contains(fine, msg.Detail.NextStep) || strings.Contains(fine, "dh-row-problem") {
+	// Ohne Befund ist kein Schritt sichtbar; die für abgelaufen und bald
+	// fällig liegen versteckt bereit, bis days.js den heutigen zeigt
+	fine := string(pages["domain-fine.example"])
+	if strings.Contains(fine, "dh-row-problem") || strings.Count(fine, msg.Detail.NextStep) != strings.Count(fine, `" hidden><strong>`) {
 		t.Errorf("a fine domain shows a next step:\n%s", fine)
 	}
 }
@@ -492,5 +496,43 @@ func TestDetailPageCollapsesOnlySectionsThatNeedNoAction(t *testing.T) {
 		if strings.Index(page, "dh-state") > strings.Index(page, "<details") {
 			t.Errorf("%s: the summary must come before the collapsed sections", name)
 		}
+	}
+}
+
+func TestDetailSummaryHoldsTheNextStepForEveryDateState(t *testing.T) {
+	t.Parallel()
+	// Arrange: weit vor dem Ablauf, entsperrt, Auto-Renew aus
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{{Name: "open.example", Account: "Hetzner", Source: model.SourceRegistrar,
+		Expires: ptr(fixedNow.AddDate(1, 0, 0)), Locked: ptr(false), AutoRenew: ptr(false)}}
+
+	// Act
+	page := string(Pages(ds, fixedNow)["domain-open.example"])
+
+	// Assert: sichtbar ist der Schritt ohne Frist, die anderen liegen bereit
+	for _, want := range []string{
+		`<div class="dh-row dh-state dh-row-problem" data-dh-state>`,
+		`<p class="dh-next dh-prose" data-dh-when="expired" data-dh-role="problem" hidden><strong>Next step:</strong> Expired on 28 Nov 2027. Renew it at Hetzner if you still need it.</p>`,
+		`<p class="dh-next dh-prose" data-dh-when="soon" data-dh-role="soon" hidden><strong>Next step:</strong> ` + fmt.Sprintf(msg.HintSoonOff, "Hetzner") + " " + fmt.Sprintf(msg.HintUnlocked, "Hetzner") + `</p>`,
+		`<p class="dh-next dh-prose" data-dh-when="later" data-dh-role="problem"><strong>Next step:</strong> ` + fmt.Sprintf(msg.HintUnlocked, "Hetzner") + `</p>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %s:\n%s", want, page)
+		}
+	}
+}
+
+func TestDetailSummaryWithoutExpiryHasOneFixedNextStep(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{{Name: "nodate.example", Account: "Hetzner", Source: model.SourceRegistrar}}
+
+	// Act
+	page := string(Pages(ds, fixedNow)["domain-nodate.example"])
+
+	// Assert
+	if !strings.Contains(page, `<div class="dh-row dh-state dh-row-tip"><dl`) || strings.Contains(page, "data-dh-when") || strings.Count(page, msg.Detail.NextStep) != 1 {
+		t.Errorf("page without expiry date:\n%s", page)
 	}
 }

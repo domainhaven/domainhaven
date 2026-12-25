@@ -376,7 +376,11 @@ record (for example in two accounts), its page shows each record.
 The page starts with a summary per record: expiry with days left, lock,
 auto-renew and account, plus, for a domain that needs a look, the next step
 (the same classification and hint as on the overview, `classify` and
-`attention` in `render/overview.go`). Below follow registration,
+`attention` in `render/overview.go`). The days left and the next step depend
+on the date, so the page does not fix them: it carries the expiry time
+(`data-dh-until`) and the next step for each of the three cases, expired,
+due soon and neither (`data-dh-when`), and `days.js` shows what holds today
+(see [Days left](#days-left)). Below follow registration,
 last change and, for manual domains, when they were entered, the status codes with a
 short explanation each (RFC 5731 and RFC 8056 names and the registrars' own
 states; EPP and RDAP spelling are matched), name servers, the current prices,
@@ -590,7 +594,7 @@ functions, split by purpose:
 | `core.js` | texts and URLs, `request` (JSON request to the API with a time limit), `responseError`, the element helper `el`, the last-resort error message | every page script |
 | `core-list.js` | search, filter, sort, view and the address state of the domain list (the chosen view is also kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a browser without storage keeps it for the page only) | `domain-list.js` |
 | `core-forms.js` | the rules of the account form and the texts of the lookup | `registrars.js`, `add-domain.js` |
-| `core-widgets.js` | notices, the archive button, the checks of the calendar link and the dashboard key | `notices.js`, `archive.js`, `keys.js` |
+| `core-widgets.js` | notices, the archive button, the checks of the calendar link and the dashboard key, days left and their groups | `notices.js`, `archive.js`, `keys.js`, `days.js` |
 
 The page scripts read and change the page and call these functions. Every
 request to the API goes through `core.request`: it sends and expects JSON,
@@ -1441,9 +1445,8 @@ overwritten; do not edit them.
 After every sync and every change the renderer builds all pages in memory and
 compares each with its file. It writes only pages whose content differs, so a
 change to one domain writes the lists, the overview, the stats, its account
-page and its detail page, not the pages of the other domains. A sync gives
-every fetched domain a new *Fetched* time, so it still writes those detail
-pages. The time of the last update is not part of the pages, otherwise all of
+page and its detail page, not the pages of the other domains. The time of
+the last update is not part of the pages, otherwise all of
 them would change every time: it is in `updated.md`, and
 `web/assets/js/updated.js` puts it on the command line of the page. When
 nothing changed, for example after a restart on the same day, no file is written and the time
@@ -1492,6 +1495,41 @@ manual domains.
 
 All writes are atomic: the store writes to a temporary file in the same
 directory and renames it over the target.
+
+### Days left
+
+Values that change with the date alone would make a sync rewrite a page
+every day although no data changed. Domain pages and the lists (*Domains*,
+*By expiry*, *Entered by hand*, the account pages, the per-domain table of
+the stats) therefore name only the expiry time, in `data-dh-until` as an
+RFC 3339 time in UTC, with the expiry date as the text in its place.
+`web/assets/js/days.js` works out the rest when the page is shown, with the
+browser's clock and the rule of `model.DeadlineFor` (a started day counts
+as a whole one):
+
+- the days-left badge with its group, glyph and colour, and on a domain
+  page the days behind the expiry date (`data-dh-left`); `data-dh-plain`
+  marks an archived domain, which gets plain text;
+- `data-dh-days` and the states `expired` and `soon` in `data-dh-status` of
+  a row's `data-dh-row` element, which the list sorts and filters by, so
+  `index.html` loads `days.js` before `domain-list.js`;
+- the coloured edge of a row (`data-dh-days-row`) and, on a domain page, the
+  next step that holds today (`data-dh-state`, `data-dh-when`,
+  `data-dh-role`); the other prepared steps stay `hidden`.
+
+The texts and the limits of the groups (`ImminentDays`, `ComingDays`) come
+from `render/strings.go` as JSON in `data-dh-days-ui` on the command line
+of every page; the arithmetic is in `core-widgets.js`. If the script does not
+run, the expiry date stays where the days would be, and a domain page shows
+the next step that does not depend on the date.
+
+Two pages still count days on the server, because they group and sort by
+urgency: the overview (summary sentence, `// needs a look`, *all good*,
+expiry bar, timeline, recent changes) and the stats (months, due-soon
+count, age). Each is one file, so a day costs at most these two writes
+and `updated.md`, whatever the number of domains. Reminders, the
+calendar feed, the summary API and ntfy do not read the pages and keep
+their own dates.
 
 ### Statistics
 
@@ -2411,8 +2449,9 @@ sketched in [ui-design.md](ui-design.md#views).
 
 - **More per-domain details.** Domain pages may later show more details of
   each domain. A time-based value added then, such as a fetch or check time,
-  must not force a rewrite of the page on every sync. Recorded 25 December
-  2026.
+  must not force a rewrite of the page on every sync or every day; a relative
+  value is worked out in the browser like [days left](#days-left). Recorded
+  25 December 2026.
 - **More statistics.** Breakdowns by SSL issuer and host, the share of
   domains with DNSSEC, certificate lifespans and response times. They need
   the data from the monitoring idea below first.
