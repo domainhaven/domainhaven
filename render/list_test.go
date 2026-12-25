@@ -122,7 +122,7 @@ func TestDomainTableKeepsItsAlignment(t *testing.T) {
 	page := string(Pages(sampleDataset(), fixedNow)[PageDomains])
 
 	// Assert
-	if !strings.Contains(page, "\n|---|---|---|---:|---|---|---|---:|---|\n") {
+	if !strings.Contains(page, "\n|---|---|---|---:|---|---:|\n") {
 		t.Errorf("alignment row changed:\n%s", page)
 	}
 }

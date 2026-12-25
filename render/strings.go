@@ -94,6 +94,8 @@ type messages struct {
 	ViewByExpiry                         string
 	ViewManual                           string
 	DomainsLead                          string // %s: Anzahl Domains, %s: Anzahl Konten
+	DomainsAbout                         string // Zusammenfassung der eingeklappten Erklärung
+	DomainsMore                          string
 	DeadlinesTitle                       string
 	DeadlinesLead                        string // %d: Tage für "bald"
 	ManualTitle                          string
@@ -102,6 +104,7 @@ type messages struct {
 	ManualCount                          string // %s: Anzahl
 	NoDomainsYet                         string
 	NoManualDomains                      string
+
 	// Archivierte Domains: Hinweis in der Liste und Marke am Namen
 	ArchivedHidden  string // %s: Anzahl archivierter Domains
 	ArchivedTag     string
@@ -135,7 +138,7 @@ type messages struct {
 	// Spalten und Zeilen der Tabellen
 	ColDomain, ColAccount, ColAdapter, ColDomains, ColExpires, ColDaysLeft string
 	ColRegistrar, DaysUnknown                                              string
-	ColLock, ColAutoRenew, ColStatus, ColRenewal, ColSource                string
+	ColLock, ColAutoRenew, ColStatus, ColRenewal, ColSource, ColAttention  string
 	ColLastAttempt, ColLastSuccess, ColAccountID, ColNotes                 string
 	ColRegistrarRDAP, ColRegisteredRDAP, ColChangedRDAP, ColStatusRDAP     string
 	ColNameserversRDAP, ColRDAPServer, ColRDAPChecked, ColRDAPResult       string
@@ -302,7 +305,9 @@ var enGB = messages{
 	ViewAll:         "all",
 	ViewByExpiry:    "by expiry",
 	ViewManual:      "entered by hand",
-	DomainsLead:     "%s from %s. <em>Source</em> says where a row comes from: <em>API</em> is a registrar API, <em>manual</em> an entry by hand, <em>manual, RDAP</em> an entry by hand completed from RDAP. A value marked <span class=\"dh-from\">rdap</span> was missing from the registrar API and comes from RDAP.",
+	DomainsLead:     "%s from %s.",
+	DomainsAbout:    "About the columns and filters",
+	DomainsMore:     "<em>Attention</em> lists only what differs from the usual: a missing transfer lock, auto-renew switched off and status codes other than the normal ones (<code>ok</code>, <code>active</code>, the transfer, update and delete locks and the grace periods after a registration, renewal or transfer). The domain page shows every value. The <em>Source</em> filter says where a row comes from: <em>API</em> is a registrar API, <em>manual</em> an entry by hand, <em>manual, RDAP</em> an entry by hand completed from RDAP. A value marked <span class=\"dh-from\">rdap</span> was missing from the registrar API and comes from RDAP.",
 	DeadlinesTitle:  "By expiry",
 	DeadlinesLead:   "Earliest first; soon means within %d days.",
 	SectionCalendar: "// calendar",
@@ -406,6 +411,9 @@ var enGB = messages{
 		Region:         "Search and filter the domains",
 		Search:         "Search",
 		SearchHint:     "Name, registrar, account or note. Press / to jump here.",
+		Placeholder:    "name, registrar or note",
+		Filters:        "Filters",
+		FiltersActive:  "Filters ({n})",
 		Account:        "Registrar",
 		AnyAccount:     "all registrars",
 		TLD:            "Top-level domain",
@@ -436,7 +444,7 @@ var enGB = messages{
 	ColDomain: "Domain", ColAccount: "Account", ColAdapter: "Adapter", ColDomains: "Domains",
 	ColRegistrar: "Registrar", DaysUnknown: "unknown",
 	ColExpires: "Expires", ColDaysLeft: "Days left", ColLock: "Lock", ColAutoRenew: "Auto-renew",
-	ColStatus: "Status", ColRenewal: "Renewal", ColSource: "Source",
+	ColStatus: "Status", ColRenewal: "Renewal", ColSource: "Source", ColAttention: "Attention",
 	ColOrigin: "Origin", OriginConfig: "<code>config.json</code>", OriginDetected: "detected",
 	ColLastAttempt: "Last attempt", ColLastSuccess: "Last success", ColAccountID: "Account ID", ColNotes: "Notes",
 	ColRegistrarRDAP: "Registrar (RDAP)", ColRegisteredRDAP: "Registered (RDAP)", ColChangedRDAP: "Last changed (RDAP)",
@@ -734,6 +742,9 @@ type listUI struct {
 	Region         string            `json:"region"`
 	Search         string            `json:"search"`
 	SearchHint     string            `json:"searchHint"`
+	Placeholder    string            `json:"placeholder"`
+	Filters        string            `json:"filters"`
+	FiltersActive  string            `json:"filtersActive"`
 	Account        string            `json:"account"`
 	AnyAccount     string            `json:"anyAccount"`
 	TLD            string            `json:"tld"`

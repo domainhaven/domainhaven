@@ -60,6 +60,7 @@ func domainsPage(ds model.Dataset, now time.Time) []byte {
 	writeCommand(&b, msg.DomainsTitle, "domainhaven domains")
 	writeDomainViews(&b, PageDomains)
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.DomainsLead+"</p>\n\n", countDomains(len(ds.Domains)-archived), countAccounts(len(ds.Accounts)))
+	writeDisclosure(&b, msg.DomainsAbout, msg.DomainsMore)
 	if archived > 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-hint\">"+msg.ArchivedHidden+"</p>\n\n", countDomains(archived))
 	}
@@ -216,9 +217,7 @@ func writeDomainTable(b *bytes.Buffer, domains []model.Domain, accounts []model.
 		cols = append(cols, tableColumn{msg.ColRegistrar, sortAccount, true, false})
 	}
 	cols = append(cols, tableColumn{msg.ColExpires, sortExpiry, true, false}, tableColumn{msg.ColDaysLeft, sortDays, true, true},
-		tableColumn{msg.ColLock, colLock, false, false}, tableColumn{msg.ColAutoRenew, colRenew, false, false},
-		tableColumn{msg.ColStatus, colStatus, false, false}, tableColumn{msg.ColRenewal, sortPrice, true, true},
-		tableColumn{msg.ColSource, colSource, false, false})
+		tableColumn{msg.ColAttention, colAttention, false, false}, tableColumn{msg.ColRenewal, sortPrice, true, true})
 	writeTableHead(b, cols)
 	for _, d := range domains {
 		b.WriteString("| " + rowData(d, accounts, now))
@@ -227,10 +226,8 @@ func writeDomainTable(b *bytes.Buffer, domains []model.Domain, accounts []model.
 			b.WriteString(registrarCell(d.Account, accounts) + " | ")
 		}
 		expires, expiresFrom := d.ExpiryDate()
-		status, statusFrom := domainStatus(d)
-		fmt.Fprintf(b, "%s%s | %s | %s | %s | %s%s | %s | %s |\n",
-			mono(date(expires)), filledMark(expires != nil, expiresFrom), daysLeft(d, now), lockText(d.Locked), yesNo(d.AutoRenew),
-			statusCode(status), filledMark(status != "", statusFrom), mono(renewalCost(d)), sourceText(d))
+		fmt.Fprintf(b, "%s%s | %s | %s | %s |\n",
+			mono(date(expires)), filledMark(expires != nil, expiresFrom), daysLeft(d, now), attentionCell(d), mono(renewalCost(d)))
 	}
 }
 
@@ -582,13 +579,6 @@ func domainCell(d model.Domain) string {
 		return domainLinkTLD(d.Name) + " <span class=\"dh-muted\">" + msg.ArchivedTag + "</span>"
 	}
 	return domainLinkTLD(d.Name)
-}
-
-func statusCode(status string) string {
-	if status == "" {
-		return "–"
-	}
-	return mono(Text(status))
 }
 
 // mono setzt Daten (Domains, Daten, Zahlen, Codes) in Monospace; s muss

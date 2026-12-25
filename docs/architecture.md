@@ -1401,9 +1401,11 @@ The pages:
 | `account-<id>.md` | `?page=account-<id>` | Status, last error and domains of one account |
 | `domain-<name>.md` | `?page=domain-<name>` | Detail page of one domain (Punycode name); see [Detail pages and contacts](#detail-pages-and-contacts) |
 
-The domain tables have a *Source* column: `API` (registrar API), `manual`
+The by-expiry table has a *Source* column: `API` (registrar API), `manual`
 (entered by hand) or `manual, RDAP` (entered by hand and completed from
-RDAP). Domain names are shown in Unicode where
+RDAP). The Domains table offers the source as a filter; it and the account
+pages mark an expiry date from RDAP with `rdap`. Domain names are shown in
+Unicode where
 [normalisation](#domain-normalisation) allows it.
 
 The pages are Markdown with embedded HTML for sections, rows and status

@@ -71,7 +71,7 @@ func TestRegistrarCellNamesRegistrarAndAccount(t *testing.T) {
 	}
 	cases := map[string]string{
 		"inwx-main":  `<span class="dh-registrar"><a href="?page=account-inwx-main">INWX</a></span>`,
-		"inwx-demo":  `<span class="dh-registrar">INWX</span> <span class="dh-registrar-account"><a href="?page=account-inwx-demo">INWX &#40;demo&#41;</a></span>`,
+		"inwx-demo":  `<span class="dh-registrar"><a href="?page=account-inwx-demo">INWX &#40;demo&#41;</a></span>`,
 		"ionos-shop": `<span class="dh-registrar">IONOS</span> <span class="dh-registrar-account"><a href="?page=account-ionos-shop">ionos&#45;shop</a></span>`,
 		"by-hand":    `<span class="dh-registrar"><a href="?page=account-by-hand">Hetzner</a></span>`,
 		"Hetzner":    `<span class="dh-registrar">Hetzner</span>`,
@@ -116,9 +116,9 @@ func TestEveryListColumnCarriesItsKey(t *testing.T) {
 	// Assert
 	keys := regexp.MustCompile(`data-dh-col="([a-z]+)"`)
 	want := map[string][]string{
-		PageDomains:              {sortName, sortAccount, sortExpiry, sortDays, colLock, colRenew, colStatus, sortPrice, colSource},
+		PageDomains:              {sortName, sortAccount, sortExpiry, sortDays, colAttention, sortPrice},
 		PageDeadlines:            {sortExpiry, sortDays, sortName, sortAccount, colRenew, colSource},
-		AccountPage("inwx-main"): {sortName, sortExpiry, sortDays, colLock, colRenew, colStatus, sortPrice, colSource},
+		AccountPage("inwx-main"): {sortName, sortExpiry, sortDays, colAttention, sortPrice},
 	}
 	for name, order := range want {
 		var got []string
@@ -197,5 +197,33 @@ func TestListTextsCarryTheViewSwitch(t *testing.T) {
 	// Assert
 	if !ok || texts["view"] != msg.ListUI.View || texts["viewTable"] != msg.ListUI.ViewTable || texts["viewCompact"] != msg.ListUI.ViewCompact {
 		t.Errorf("list texts lack the view switch: %v", texts)
+	}
+}
+
+func TestAttentionCellShowsOnlyWhatDiffersFromTheUsual(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	yes, no := true, false
+	cases := []struct {
+		name string
+		d    model.Domain
+		want string
+	}{
+		{"all usual", model.Domain{Locked: &yes, AutoRenew: &yes, Status: "ok, clientTransferProhibited"}, ""},
+		{"unknown", model.Domain{}, ""},
+		{"unlocked", model.Domain{Locked: &no}, `<span class="dh-mark dh-mark-problem"><span aria-hidden="true">✕</span> unlocked</span>`},
+		{"renew off", model.Domain{AutoRenew: &no}, `<span class="dh-attention-item">auto-renew off</span>`},
+		{"odd status only", model.Domain{Status: "ACTIVE, TRANSFER_OUT_IN_PROGRESS"}, `<span class="dh-attention-item dh-mono">TRANSFER&#95;OUT&#95;IN&#95;PROGRESS</span>`},
+		{"status from RDAP", model.Domain{RDAP: &model.RDAPInfo{Status: []string{"active", "client hold"}}}, `<span class="dh-attention-item dh-mono">client hold</span> <span class="dh-from"`},
+		{"all three", model.Domain{Locked: &no, AutoRenew: &no, Status: "expired, suspended"}, `unlocked</span> <span class="dh-attention-item">auto-renew off</span> <span class="dh-attention-item dh-mono">expired&#44; suspended</span>`},
+	}
+	for _, c := range cases {
+		// Act
+		got := attentionCell(c.d)
+
+		// Assert
+		if (c.want == "" && got != "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: attentionCell = %q, want %q", c.name, got, c.want)
+		}
 	}
 }
