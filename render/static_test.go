@@ -77,12 +77,13 @@ func TestAddDomainPageHandsTheScriptItsTexts(t *testing.T) {
 func TestAddDomainTextsCoverEveryKeyOfTheLookupResult(t *testing.T) {
 	t.Parallel()
 	// Arrange
-	script, err := os.ReadFile("../web/assets/js/core-forms.js")
+	file, err := os.ReadFile("../web/assets/js/core-forms.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := strings.Index(string(script), "function accountText(")
-	end := strings.Index(string(script), "function lookupPrefill(")
+	script := string(file)
+	start := strings.Index(script, "function accountText(")
+	end := strings.Index(script, "function lookupPrefill(")
 	if start < 0 || end < start {
 		t.Fatal("core-forms.js: accountText or lookupPrefill not found")
 	}
@@ -96,7 +97,7 @@ func TestAddDomainTextsCoverEveryKeyOfTheLookupResult(t *testing.T) {
 	}
 
 	// Act
-	keys := regexp.MustCompile(`'([a-zA-Z]+)'`).FindAllStringSubmatch(string(script[start:end]), -1)
+	keys := regexp.MustCompile(`'([a-zA-Z]+)'`).FindAllStringSubmatch(script[start:end], -1)
 
 	// Assert
 	used := 0
