@@ -24,9 +24,7 @@ test('the core files fill window.DomainHavenCore when loaded as classic scripts'
 	}
 
 	// Assert
-	assert.deepEqual(Object.keys(window.DomainHavenCore), [
-		...Object.keys(core), ...Object.keys(list), ...Object.keys(forms), ...Object.keys(widgets),
-	]);
+	assert.deepEqual(Object.keys(window.DomainHavenCore), [...Object.keys(core), ...Object.keys(list), ...Object.keys(forms), ...Object.keys(widgets)]);
 	assert.equal(window.DomainHavenCore.list.fold('A'), 'a');
 	assert.deepEqual(listeners, ['error', 'unhandledrejection']);
 });

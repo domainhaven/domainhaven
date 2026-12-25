@@ -148,7 +148,13 @@ describe('formTitle', () => {
 });
 
 describe('existingRef', () => {
-	const account = { adapter: 'inwx', secrets: [{ name: 'user', ref: 'MY_USER' }, { name: 'password', ref: 'MY_PASSWORD' }] };
+	const account = {
+		adapter: 'inwx',
+		secrets: [
+			{ name: 'user', ref: 'MY_USER' },
+			{ name: 'password', ref: 'MY_PASSWORD' },
+		],
+	};
 
 	test('returns the stored reference of the secret', () => {
 		assert.equal(accounts.existingRef(account, 'inwx', 'password'), 'MY_PASSWORD');
@@ -156,11 +162,7 @@ describe('existingRef', () => {
 
 	test('returns null without an account, for another adapter or an unknown secret', () => {
 		// Act
-		const got = [
-			accounts.existingRef(null, 'inwx', 'user'),
-			accounts.existingRef(account, 'ionos', 'user'),
-			accounts.existingRef(account, 'inwx', 'totp'),
-		];
+		const got = [accounts.existingRef(null, 'inwx', 'user'), accounts.existingRef(account, 'ionos', 'user'), accounts.existingRef(account, 'inwx', 'totp')];
 
 		// Assert
 		assert.deepEqual(got, [null, null, null]);

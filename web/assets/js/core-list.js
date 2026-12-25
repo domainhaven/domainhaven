@@ -71,9 +71,11 @@
 	// Zahl der gewählten Filter ohne die Suche; "Filters (2)" und ein
 	// offener Filterbereich zeigen sie
 	function activeFilters(state) {
-		return SELECT_KEYS.filter(function (key) {
-			return state[key];
-		}).length + state.status.length;
+		return (
+			SELECT_KEYS.filter(function (key) {
+				return state[key];
+			}).length + state.status.length
+		);
 	}
 
 	// localStorage kann fehlen oder gesperrt sein (privates Fenster,
@@ -227,9 +229,12 @@
 			return false;
 		}
 		// Mehrere Befunde: jede Domain mit mindestens einem davon
-		if (state.status.length && !state.status.some(function (s) {
-			return row.status.indexOf(s) >= 0;
-		})) {
+		if (
+			state.status.length &&
+			!state.status.some(function (s) {
+				return row.status.indexOf(s) >= 0;
+			})
+		) {
 			return false;
 		}
 		return true;
@@ -267,7 +272,7 @@
 			var va = sortValue(a, key);
 			var vb = sortValue(b, key);
 			if (va === null || vb === null) {
-				return va === vb ? a.index - b.index : (va === null ? 1 : -1);
+				return va === vb ? a.index - b.index : va === null ? 1 : -1;
 			}
 			var result;
 			if (key === 'price' && a.currency !== b.currency) {
@@ -364,11 +369,16 @@
 			}).map(function (key) {
 				return { value: key, label: sources[key] || key };
 			}),
-			price: [{ value: 'yes', label: texts.priceKnown }, { value: 'no', label: texts.priceUnknown }],
+			price: [
+				{ value: 'yes', label: texts.priceKnown },
+				{ value: 'no', label: texts.priceUnknown },
+			],
 			// Die Ansicht der archivierten Domains gibt es nur, wenn es welche gibt
 			show: rows.some(function (row) {
 				return row.archived;
-			}) ? [{ value: 'archived', label: texts.showArchived }] : [],
+			})
+				? [{ value: 'archived', label: texts.showArchived }]
+				: [],
 		};
 	}
 

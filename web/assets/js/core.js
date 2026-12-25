@@ -64,11 +64,14 @@
 		}
 		var send = e.fetch || fetch;
 		return send(apiUrl(path, e.location || location), init).then(function (response) {
-			return response.json().catch(function () {
-				return {};
-			}).then(function (data) {
-				return { ok: response.ok, status: response.status, data: data };
-			});
+			return response
+				.json()
+				.catch(function () {
+					return {};
+				})
+				.then(function (data) {
+					return { ok: response.ok, status: response.status, data: data };
+				});
 		});
 	}
 

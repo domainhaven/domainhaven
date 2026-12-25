@@ -44,7 +44,10 @@ describe('calendarUrl', () => {
 			{ path: 'calendar.ics?token=a b' },
 			{ path: 'calendar.ics?token=' + token + '&x=1' },
 		];
-		assert.deepEqual(bad.map((d) => calendar.calendarUrl(d, loc)), bad.map(() => null));
+		assert.deepEqual(
+			bad.map((d) => calendar.calendarUrl(d, loc)),
+			bad.map(() => null),
+		);
 	});
 });
 
@@ -63,17 +66,11 @@ describe('summaryKey', () => {
 	});
 
 	test('rejects anything but a base64url key', () => {
-		const bad = [
-			null,
-			{},
-			{ key: 1 },
-			{ key: '' },
-			{ key: 'a b' },
-			{ key: token + '=' },
-			{ key: '<img src=x>' },
-			{ key: 'x'.repeat(129) },
-		];
-		assert.deepEqual(bad.map(core.summary.summaryKey), bad.map(() => null));
+		const bad = [null, {}, { key: 1 }, { key: '' }, { key: 'a b' }, { key: token + '=' }, { key: '<img src=x>' }, { key: 'x'.repeat(129) }];
+		assert.deepEqual(
+			bad.map(core.summary.summaryKey),
+			bad.map(() => null),
+		);
 	});
 });
 
@@ -81,6 +78,9 @@ describe('noKeyYet', () => {
 	test('is true only for the empty object of a GET without a key', () => {
 		assert.equal(calendar.noKeyYet({}), true);
 		const others = [null, undefined, [], 'x', 0, { path: 'calendar.ics?token=' + token }, { key: 'abc' }, { error: 'x' }];
-		assert.deepEqual(others.map(calendar.noKeyYet), others.map(() => false));
+		assert.deepEqual(
+			others.map(calendar.noKeyYet),
+			others.map(() => false),
+		);
 	});
 });
