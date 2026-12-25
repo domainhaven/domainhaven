@@ -250,7 +250,9 @@ collapsed *About the columns and filters* below the lead explains the
   shows and hides rows; rows are reordered when the sort changes. In lists of
   more than 200 domains the search applies after a typing pause of 150 ms,
   because showing hundreds of rows again takes longer than a keystroke
-  should.
+  should. Rows that become visible again appear in chunks of 100 per
+  animation frame, from the top in the shown order; the count is right at
+  once, and a new keystroke or filter drops the chunks still waiting.
 - Select boxes for registrar, top-level domain, source and whether a renewal
   price is known, each with an "all" entry first. The options come from the
   rows in the table, so there are no empty choices. A registrar option names

@@ -260,9 +260,14 @@
 		tagColumns(table);
 		var headers = sortHeaders(table, ui.options.sort);
 
+		// Die Hülle von markdown-pages verschwindet mit der Tabelle. Per Skript
+		// statt mit :has(table[hidden]) in app.css: diese Regel ließ den Browser
+		// bei jeder ein- oder ausgeblendeten Zeile neu rechnen (#113).
+		var wrapper = table.closest('.mdp-table') || table;
 		var noMatch = el('p', texts.noMatch, 'dh-empty dh-list-none');
 		noMatch.hidden = true;
-		table.parentNode.insertBefore(noMatch, table.nextSibling);
+		// Hinter der Hülle, damit die Meldung nicht mit ihr verschwindet
+		wrapper.parentNode.insertBefore(noMatch, wrapper.nextSibling);
 
 		var state = list.readState(location.search, ui.options);
 		state.view = list.pickView(state.view, list.readStoredView(storage()));
@@ -287,6 +292,9 @@
 
 		// Reihenfolge, in der die Zeilen gerade stehen; null vor dem ersten Lauf
 		var shownOrder = null;
+		// Die Zeilen in dieser Reihenfolge, damit sie von oben her erscheinen
+		var ordered = rows;
+		var reveal = list.revealer(window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window), list.REVEAL_CHUNK);
 
 		// Nur bei neuer Sortierung: Zeilen umhängen und Spaltenköpfe markieren.
 		// Beides bei jedem Tastendruck wäre für lange Listen zu teuer.
@@ -296,7 +304,8 @@
 				return;
 			}
 			shownOrder = key;
-			list.orderRows(rows, state).forEach(function (row) {
+			ordered = list.orderRows(rows, state);
+			ordered.forEach(function (row) {
 				body.appendChild(row.tr);
 			});
 			Object.keys(headers).forEach(function (name) {
@@ -317,16 +326,31 @@
 		function apply() {
 			// Ein noch wartender Filterlauf ist damit erledigt
 			clearTimeout(pendingFilter);
+			// Teile eines früheren Laufs gelten nicht mehr
+			reveal.cancel();
 			var words = list.searchWords(state.q);
 			var shown = 0;
+			var visible = new Set();
 			rows.forEach(function (row) {
-				var visible = list.matches(row, state, words);
-				row.tr.hidden = !visible;
-				if (visible) {
+				if (list.matches(row, state, words)) {
+					visible.add(row);
 					shown++;
+				} else {
+					row.tr.hidden = true;
 				}
 			});
 			reorder();
+			// Ausblenden geht auf einmal; was wieder erscheint, kommt in Teilen,
+			// von oben in der gezeigten Reihenfolge. Zahl und Leermeldung
+			// stimmen sofort.
+			reveal.run(
+				ordered.filter(function (row) {
+					return visible.has(row) && row.tr.hidden;
+				}),
+				function (row) {
+					row.tr.hidden = false;
+				},
+			);
 			var view = list.shownView(state.view, narrow.matches);
 			table.classList.toggle('dh-view-compact', view === 'compact');
 			list.VIEW_KEYS.forEach(function (key) {
@@ -342,6 +366,7 @@
 			controls.count.textContent = list.countText(texts, shown, list.viewTotal(rows, state));
 			noMatch.hidden = shown > 0;
 			table.hidden = shown === 0;
+			wrapper.hidden = shown === 0;
 		}
 
 		var pendingUrl = 0;
@@ -399,8 +424,10 @@
 		controls.clear.addEventListener('click', function () {
 			state = list.clearedState(state);
 			show();
-			changed(false);
+			// Fokus vor dem Einblenden: focus() erzwingt ein Layout, und das ist
+			// mit einer Zeile billig, mit hundert nicht (#113)
 			controls.q.focus();
+			changed(false);
 		});
 		Object.keys(headers).forEach(function (key) {
 			headers[key].button.addEventListener('click', function () {
