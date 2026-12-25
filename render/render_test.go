@@ -251,7 +251,7 @@ func manualDataset() model.Dataset {
 	ds := sampleDataset()
 	rdapExpiry := fixedNow.AddDate(0, 0, 20)
 	ds.Domains = append(ds.Domains,
-		model.Domain{Name: "xn--mnchen-3ya.de", Account: "Hetzner", Expires: ptr(fixedNow.AddDate(0, 6, 0)), Source: model.SourceManual,
+		model.Domain{Name: "xn--mnchen-3ya.test", Account: "Hetzner", Expires: ptr(fixedNow.AddDate(0, 6, 0)), Source: model.SourceManual,
 			Cost: &model.Cost{Renewal: "9.90", Currency: "EUR"}, Notes: "Billing via Hetzner",
 			RDAP: &model.RDAPInfo{CheckedAt: fixedNow, Error: "the registry of this top-level domain offers no RDAP service"}},
 		model.Domain{Name: "manual.example", Account: "Hetzner", Expires: ptr(fixedNow.AddDate(1, 0, 0)), Source: model.SourceManual,
@@ -268,7 +268,7 @@ func TestManualPageShowsInputRDAPDataAndSources(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{
-		`<span class="dh-domain"><a href="?page=domain-xn--mnchen-3ya.de">münchen&#46;de (xn&#45;&#45;mnchen&#45;3ya&#46;de)</a></span>`,
+		`<span class="dh-domain"><a href="?page=domain-xn--mnchen-3ya.test">münchen&#46;test (xn&#45;&#45;mnchen&#45;3ya&#46;test)</a></span>`,
 		"(entered by hand)",
 		"offers no RDAP service",
 		`<tr><th scope="row">Registrar (RDAP)</th><td>Example Registrar</td></tr>`,
@@ -296,7 +296,7 @@ func TestTablesMarkTheSourceAndPreferTheRDAPExpiry(t *testing.T) {
 	if !strings.Contains(domains, "▲</span> 20 days") {
 		t.Errorf("RDAP expiry not used for days left:\n%s", domains)
 	}
-	if strings.Index(deadlines, "manual&#46;example") > strings.Index(deadlines, "münchen&#46;de") {
+	if strings.Index(deadlines, "manual&#46;example") > strings.Index(deadlines, "münchen&#46;test") {
 		t.Errorf("deadlines not sorted by the RDAP expiry:\n%s", deadlines)
 	}
 }
@@ -323,10 +323,10 @@ func TestManualDataCannotInjectMarkdownOrHTML(t *testing.T) {
 func TestDisplayNameKeepsLookalikeScriptsInPunycode(t *testing.T) {
 	t.Parallel()
 	// Act
-	latin, cyrillic := DisplayName("xn--mnchen-3ya.de"), DisplayName("xn--80ak6aa92e.com")
+	latin, cyrillic := DisplayName("xn--mnchen-3ya.test"), DisplayName("xn--80ak6aa92e.example")
 
 	// Assert
-	if latin != "münchen.de" || cyrillic != "xn--80ak6aa92e.com" {
+	if latin != "münchen.test" || cyrillic != "xn--80ak6aa92e.example" {
 		t.Errorf("latin = %q, cyrillic = %q", latin, cyrillic)
 	}
 }

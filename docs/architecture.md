@@ -329,7 +329,7 @@ so `domains.json` holds only what the registrars return.
 
 Every domain has a generated detail page, `pages/domain-<name>.md`, opened
 with `?page=domain-<name>`. `<name>` is always the Punycode form, for example
-`domain-xn--mnchen-3ya.de`; the page shows the Unicode name. A name becomes a
+`domain-xn--mnchen-3ya.example`; the page shows the Unicode name. A name becomes a
 file name only if it matches `^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.…)+$` and is at
 most 180 characters long (`render.DomainPage`), the same rule as the path
 check in `httpapi` and `markdown-pages.js`: no slash, no leading dot, no `..`.
@@ -1642,10 +1642,10 @@ at most 8 KiB (`413`), unknown fields and trailing data are refused (`400`).
 
 ```json
 POST /api/domains/lookup
-{"domain": "münchen.de"}
+{"domain": "münchen.example"}
 
 POST /api/domains
-{"domain": "münchen.de", "account": "Hetzner", "expires": "2027-03-01",
+{"domain": "münchen.example", "account": "Hetzner", "expires": "2027-03-01",
  "renewal": "12.50", "currency": "EUR", "notes": "Invoice number in the customer area"}
 ```
 

@@ -16,11 +16,11 @@ import (
 func TestDomainNameTLDSetsTheEndingApart(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		"example-com.test":  `<span class="dh-sld">example&#45;com</span><span class="dh-tld">&#46;test</span>`,
-		"shop.example.co":   `<span class="dh-sld">shop&#46;example</span><span class="dh-tld">&#46;co</span>`,
-		"xn--mnchen-3ya.de": `<span class="dh-sld">münchen</span><span class="dh-tld">&#46;de</span>`,
-		"localhost":         `localhost`,
-		"trailing.":         `trailing&#46;`,
+		"example-com.test":    `<span class="dh-sld">example&#45;com</span><span class="dh-tld">&#46;test</span>`,
+		"shop.example.co":     `<span class="dh-sld">shop&#46;example</span><span class="dh-tld">&#46;co</span>`,
+		"xn--mnchen-3ya.test": `<span class="dh-sld">münchen</span><span class="dh-tld">&#46;test</span>`,
+		"localhost":           `localhost`,
+		"trailing.":           `trailing&#46;`,
 	}
 	for name, want := range cases {
 		// Act

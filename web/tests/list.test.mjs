@@ -39,7 +39,7 @@ describe('number', () => {
 
 describe('fold', () => {
 	test('lowers case and treats a missing value as empty', () => {
-		assert.deepEqual([list.fold('Bücher.DE'), list.fold(undefined)], ['bücher.de', '']);
+		assert.deepEqual([list.fold('Bücher.TEST'), list.fold(undefined)], ['bücher.test', '']);
 	});
 });
 
@@ -134,7 +134,7 @@ describe('rowData', () => {
 	test('reads all values and builds a folded search text', () => {
 		// Arrange
 		const data = {
-			dhName: 'xn--bcher-kva.de', dhDisplay: 'Bücher.de', dhAccount: 'inwx-main', dhAccountName: 'INWX (shop)', dhRegistrar: 'INWX',
+			dhName: 'xn--bcher-kva.test', dhDisplay: 'Bücher.test', dhAccount: 'inwx-main', dhAccountName: 'INWX (shop)', dhRegistrar: 'INWX',
 			dhTld: 'de', dhSource: 'api', dhStatus: 'soon  unlocked', dhDays: '12', dhPrice: '9.5',
 			dhCurrency: 'EUR', dhNotes: 'Shop', dhArchived: 'yes',
 		};
@@ -144,9 +144,9 @@ describe('rowData', () => {
 
 		// Assert
 		assert.deepEqual(got, {
-			index: 3, name: 'xn--bcher-kva.de', display: 'Bücher.de', account: 'inwx-main', accountName: 'INWX (shop)', registrar: 'INWX', accountLabel: 'INWX · INWX (shop)',
+			index: 3, name: 'xn--bcher-kva.test', display: 'Bücher.test', account: 'inwx-main', accountName: 'INWX (shop)', registrar: 'INWX', accountLabel: 'INWX · INWX (shop)',
 			tld: 'de', source: 'api', status: ['soon', 'unlocked'], days: 12, price: 9.5, currency: 'EUR', notes: 'Shop', archived: true,
-			haystack: 'xn--bcher-kva.de\nbücher.de\ninwx-main\ninwx (shop)\ninwx\nshop',
+			haystack: 'xn--bcher-kva.test\nbücher.test\ninwx-main\ninwx (shop)\ninwx\nshop',
 		});
 	});
 
@@ -179,10 +179,10 @@ describe('searchWords', () => {
 
 describe('matches', () => {
 	const shop = row(0, {
-		dhName: 'shop.de', dhAccount: 'inwx-main', dhAccountName: 'INWX', dhTld: 'de', dhSource: 'api',
+		dhName: 'shop.test', dhAccount: 'inwx-main', dhAccountName: 'INWX', dhTld: 'de', dhSource: 'api',
 		dhStatus: 'soon unlocked', dhPrice: '10', dhNotes: 'Online shop',
 	});
-	const blog = row(1, { dhName: 'blog.com', dhAccount: 'manual', dhTld: 'com', dhSource: 'manual' });
+	const blog = row(1, { dhName: 'blog.example', dhAccount: 'manual', dhTld: 'com', dhSource: 'manual' });
 
 	test('shows every row without search or filter', () => {
 		assert.equal(list.matches(blog, list.emptyState(), []), true);
@@ -262,11 +262,11 @@ describe('compareText', () => {
 
 describe('sorting', () => {
 	const rows = [
-		row(0, { dhName: 'b.de', dhAccount: 'inwx-main', dhAccountName: 'INWX', dhDays: '30', dhPrice: '12', dhCurrency: 'EUR' }),
-		row(1, { dhName: 'a.de', dhAccount: 'ionos-main', dhAccountName: 'IONOS', dhDays: '-2', dhPrice: '8', dhCurrency: 'EUR' }),
-		row(2, { dhName: 'c.com', dhDays: '5', dhPrice: '20', dhCurrency: 'CHF' }),
-		row(3, { dhName: 'd.net', dhAccount: 'inwx-main', dhAccountName: 'INWX' }),
-		row(4, { dhName: 'e.org' }),
+		row(0, { dhName: 'b.test', dhAccount: 'inwx-main', dhAccountName: 'INWX', dhDays: '30', dhPrice: '12', dhCurrency: 'EUR' }),
+		row(1, { dhName: 'a.test', dhAccount: 'ionos-main', dhAccountName: 'IONOS', dhDays: '-2', dhPrice: '8', dhCurrency: 'EUR' }),
+		row(2, { dhName: 'c.example', dhDays: '5', dhPrice: '20', dhCurrency: 'CHF' }),
+		row(3, { dhName: 'd.invalid', dhAccount: 'inwx-main', dhAccountName: 'INWX' }),
+		row(4, { dhName: 'e.invalid' }),
 	];
 
 	test('keeps the page order without a sort key', () => {
@@ -274,7 +274,7 @@ describe('sorting', () => {
 		const got = list.orderRows(rows, list.emptyState());
 
 		// Assert
-		assert.deepEqual(names(got), ['b.de', 'a.de', 'c.com', 'd.net', 'e.org']);
+		assert.deepEqual(names(got), ['b.test', 'a.test', 'c.example', 'd.invalid', 'e.invalid']);
 		assert.notEqual(got, rows);
 	});
 
@@ -285,8 +285,8 @@ describe('sorting', () => {
 
 		// Assert
 		assert.deepEqual([names(asc), names(desc)], [
-			['a.de', 'b.de', 'c.com', 'd.net', 'e.org'],
-			['e.org', 'd.net', 'c.com', 'b.de', 'a.de'],
+			['a.test', 'b.test', 'c.example', 'd.invalid', 'e.invalid'],
+			['e.invalid', 'd.invalid', 'c.example', 'b.test', 'a.test'],
 		]);
 	});
 
@@ -297,17 +297,17 @@ describe('sorting', () => {
 
 		// Assert
 		assert.deepEqual([names(asc), names(desc)], [
-			['a.de', 'c.com', 'b.de', 'd.net', 'e.org'],
-			['b.de', 'c.com', 'a.de', 'd.net', 'e.org'],
+			['a.test', 'c.example', 'b.test', 'd.invalid', 'e.invalid'],
+			['b.test', 'c.example', 'a.test', 'd.invalid', 'e.invalid'],
 		]);
 	});
 
 	test('puts missing values last whichever row comes first', () => {
 		// Arrange: jede Kombination fehlender Werte, damit kein Zweig von der
 		// Vergleichsreihenfolge des Sortieralgorithmus der Engine abhängt
-		const present = row(0, { dhName: 'p.de', dhDays: '1' });
-		const missing = row(1, { dhName: 'm.de' });
-		const alsoMissing = row(2, { dhName: 'n.de' });
+		const present = row(0, { dhName: 'p.test', dhDays: '1' });
+		const missing = row(1, { dhName: 'm.test' });
+		const alsoMissing = row(2, { dhName: 'n.test' });
 
 		// Act
 		const got = [
@@ -317,7 +317,7 @@ describe('sorting', () => {
 		].map((pair) => names(list.orderRows(pair, state({ sort: 'days' }))));
 
 		// Assert
-		assert.deepEqual(got, [['p.de', 'm.de'], ['p.de', 'm.de'], ['m.de', 'n.de']]);
+		assert.deepEqual(got, [['p.test', 'm.test'], ['p.test', 'm.test'], ['m.test', 'n.test']]);
 	});
 
 	test('sorts by account name, then by domain, without account last', () => {
@@ -325,7 +325,7 @@ describe('sorting', () => {
 		const got = list.orderRows(rows, state({ sort: 'account' }));
 
 		// Assert
-		assert.deepEqual(names(got), ['b.de', 'd.net', 'a.de', 'c.com', 'e.org']);
+		assert.deepEqual(names(got), ['b.test', 'd.invalid', 'a.test', 'c.example', 'e.invalid']);
 	});
 
 	test('sorts prices by currency first, then by amount', () => {
@@ -333,18 +333,18 @@ describe('sorting', () => {
 		const got = list.orderRows(rows, state({ sort: 'price' }));
 
 		// Assert
-		assert.deepEqual(names(got), ['c.com', 'a.de', 'b.de', 'd.net', 'e.org']);
+		assert.deepEqual(names(got), ['c.example', 'a.test', 'b.test', 'd.invalid', 'e.invalid']);
 	});
 
 	test('keeps the page order for equal values', () => {
 		// Arrange
-		const same = [row(0, { dhName: 'x.de', dhDays: '1' }), row(1, { dhName: 'y.de', dhDays: '1' })];
+		const same = [row(0, { dhName: 'x.test', dhDays: '1' }), row(1, { dhName: 'y.test', dhDays: '1' })];
 
 		// Act
 		const got = list.orderRows(same, state({ sort: 'days', order: 'desc' }));
 
 		// Assert
-		assert.deepEqual(names(got), ['x.de', 'y.de']);
+		assert.deepEqual(names(got), ['x.test', 'y.test']);
 	});
 });
 
@@ -523,8 +523,8 @@ describe('isSearchShortcut', () => {
 });
 
 describe('archived domains', () => {
-	const active = row(0, { dhName: 'shop.de', dhSource: 'api' });
-	const archived = row(1, { dhName: 'old.de', dhSource: 'api', dhArchived: 'yes' });
+	const active = row(0, { dhName: 'shop.test', dhSource: 'api' });
+	const archived = row(1, { dhName: 'old.test', dhSource: 'api', dhArchived: 'yes' });
 
 	test('shows archived rows only in the archived view and the others only in the default view', () => {
 		// Act
@@ -552,7 +552,7 @@ describe('archived domains', () => {
 
 	test('counts the rows of the current view as the total', () => {
 		// Arrange
-		const rows = [active, archived, row(2, { dhName: 'blog.de' })];
+		const rows = [active, archived, row(2, { dhName: 'blog.test' })];
 
 		// Act
 		const got = [list.viewTotal(rows, list.emptyState()), list.viewTotal(rows, state({ show: 'archived' }))];
@@ -671,9 +671,9 @@ describe('registrarLabel', () => {
 	test('sorts and filters by registrar, then account', () => {
 		// Arrange
 		const rows = [
-			row(0, { dhName: 'a.de', dhAccount: 'ionos-main', dhAccountName: 'Shop', dhRegistrar: 'IONOS' }),
-			row(1, { dhName: 'b.de', dhAccount: 'inwx-demo', dhAccountName: 'INWX (demo)', dhRegistrar: 'INWX' }),
-			row(2, { dhName: 'c.de', dhAccount: 'Hetzner', dhAccountName: 'Hetzner', dhRegistrar: 'Hetzner' }),
+			row(0, { dhName: 'a.test', dhAccount: 'ionos-main', dhAccountName: 'Shop', dhRegistrar: 'IONOS' }),
+			row(1, { dhName: 'b.test', dhAccount: 'inwx-demo', dhAccountName: 'INWX (demo)', dhRegistrar: 'INWX' }),
+			row(2, { dhName: 'c.test', dhAccount: 'Hetzner', dhAccountName: 'Hetzner', dhRegistrar: 'Hetzner' }),
 		];
 
 		// Act
@@ -682,6 +682,6 @@ describe('registrarLabel', () => {
 		const found = list.matches(rows[0], list.emptyState(), list.searchWords('ionos'));
 
 		// Assert
-		assert.deepEqual([sorted, options, found], [['c.de', 'b.de', 'a.de'], ['Hetzner', 'INWX · INWX (demo)', 'IONOS · Shop'], true]);
+		assert.deepEqual([sorted, options, found], [['c.test', 'b.test', 'a.test'], ['Hetzner', 'INWX · INWX (demo)', 'IONOS · Shop'], true]);
 	});
 });

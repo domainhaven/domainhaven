@@ -15,19 +15,19 @@ func TestDomainPageAcceptsOnlySafePunycodeNames(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	cases := map[string]bool{
-		"example-com.test":  true,
-		"xn--mnchen-3ya.de": true,
-		"a-b.co.uk":         true,
-		"../etc/passwd":     false,
-		"a/b.example":       false,
-		".hidden.example":   false,
-		"Example-Com.test":  false,
-		"münchen.de":        false,
-		"exa mple.com":      false,
-		"example":           false,
-		"-bad.example":      false,
-		"x.example%2f..":    false,
-		"":                  false,
+		"example-com.test":    true,
+		"xn--mnchen-3ya.test": true,
+		"a-b.co.uk":           true,
+		"../etc/passwd":       false,
+		"a/b.example":         false,
+		".hidden.example":     false,
+		"Example-Com.test":    false,
+		"münchen.test":        false,
+		"exa mple.com":        false,
+		"example":             false,
+		"-bad.example":        false,
+		"x.example%2f..":      false,
+		"":                    false,
 		strings.Repeat("a", 60) + "." + strings.Repeat("b", 60) + "." + strings.Repeat("c", 60) + ".com": false,
 	}
 
@@ -51,7 +51,7 @@ func TestEveryDomainGetsADetailPage(t *testing.T) {
 	pages := Pages(manualDataset(), fixedNow)
 
 	// Assert
-	for _, name := range []string{"late.example", "soon.example", "unknown.example", "gone.example", "xn--mnchen-3ya.de", "manual.example"} {
+	for _, name := range []string{"late.example", "soon.example", "unknown.example", "gone.example", "xn--mnchen-3ya.test", "manual.example"} {
 		if _, ok := pages["domain-"+name]; !ok {
 			t.Errorf("no detail page for %s", name)
 		}
@@ -75,11 +75,11 @@ func TestDomainNamesInTablesLinkToTheirDetailPage(t *testing.T) {
 			t.Errorf("%s lacks the link %s", name, tableLink)
 		}
 	}
-	unicode := `<a class="dh-domain" href="?page=domain-xn--mnchen-3ya.de"><span class="dh-sld">münchen</span><span class="dh-tld">&#46;de</span></a>`
+	unicode := `<a class="dh-domain" href="?page=domain-xn--mnchen-3ya.test"><span class="dh-sld">münchen</span><span class="dh-tld">&#46;test</span></a>`
 	if !strings.Contains(string(pages[PageDomains]), unicode) {
 		t.Errorf("domains page lacks the Unicode link %s", unicode)
 	}
-	if !strings.Contains(string(pages[PageManual]), `href="?page=domain-xn--mnchen-3ya.de"`) {
+	if !strings.Contains(string(pages[PageManual]), `href="?page=domain-xn--mnchen-3ya.test"`) {
 		t.Errorf("manual page lacks the detail link")
 	}
 }
@@ -184,13 +184,13 @@ func TestDetailPageShowsPricesAndHistoryNewestFirst(t *testing.T) {
 	ds := manualDataset()
 	added := time.Date(2025, 1, 10, 0, 0, 0, 0, time.UTC)
 	renewed := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
-	ds.Prices = map[string][]model.PriceSnapshot{"xn--mnchen-3ya.de": {
+	ds.Prices = map[string][]model.PriceSnapshot{"xn--mnchen-3ya.test": {
 		{At: added, Event: model.PriceAdded, Kind: model.PriceRenewal, Amount: "8.90", Currency: "EUR", Source: model.SourceManual},
 		{At: renewed, Event: model.PriceRenewed, Kind: model.PriceRenewal, Amount: "9.90", Currency: "EUR", Source: model.SourceManual, Expires: ptr(renewed.AddDate(1, 0, 0))},
 	}}
 
 	// Act
-	page := string(Pages(ds, fixedNow)["domain-xn--mnchen-3ya.de"])
+	page := string(Pages(ds, fixedNow)["domain-xn--mnchen-3ya.test"])
 
 	// Assert
 	for _, want := range []string{
@@ -346,6 +346,8 @@ func TestContactsExplainRegistriesWithoutContactData(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	ds := manualDataset()
+	// Der Hinweis zu DENIC hängt an der Endung .de selbst
+	ds.Domains = append(ds.Domains, model.Domain{Name: "xn--mnchen-3ya.de", Source: model.SourceManual})
 	contacts := map[string]model.ContactRecord{
 		"xn--mnchen-3ya.de": {CheckedAt: fixedNow, NoService: true},
 		"late.example":      {CheckedAt: fixedNow, NoService: true},

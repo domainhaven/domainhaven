@@ -177,8 +177,8 @@ func TestLoadMigratesVersion1AndSeedsTheManualCost(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
 	v1 := `{"schema_version": 1, "domains": [
-	  {"name": "beispiel.de", "account": "Hetzner", "source": "manual", "fetched_at": "2026-03-01T10:00:00Z", "cost": {"renewal": "9.9", "currency": "EUR"}},
-	  {"name": "ohne.de", "account": "Hetzner", "source": "manual"},
+	  {"name": "beispiel.test", "account": "Hetzner", "source": "manual", "fetched_at": "2026-03-01T10:00:00Z", "cost": {"renewal": "9.9", "currency": "EUR"}},
+	  {"name": "ohne.test", "account": "Hetzner", "source": "manual"},
 	  {"name": "example-org.test", "account": "inwx-main", "source": "registrar"}]}`
 	if err := os.WriteFile(filepath.Join(dir, DomainsFile), []byte(v1), 0o600); err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestLoadMigratesVersion1AndSeedsTheManualCost(t *testing.T) {
 	if err != nil || ds.SchemaVersion != model.CurrentSchemaVersion || len(ds.Domains) != 3 {
 		t.Fatalf("ds = %+v, err = %v", ds, err)
 	}
-	want := map[string][]model.PriceSnapshot{"beispiel.de": {{
+	want := map[string][]model.PriceSnapshot{"beispiel.test": {{
 		At: time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC), Event: model.PriceAdded, Kind: model.PriceRenewal,
 		Amount: "9.90", Currency: "EUR", Source: model.SourceManual, Account: "Hetzner",
 	}}}

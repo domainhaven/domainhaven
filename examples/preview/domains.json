@@ -2,7 +2,7 @@
   "schema_version": 1,
   "domains": [
     {
-      "name": "beispiel.de",
+      "name": "sample-shop.test",
       "account": "Hetzner",
       "expires": "2026-12-20T00:00:00Z",
       "cost": {
@@ -18,7 +18,7 @@
       }
     },
     {
-      "name": "beispiel.eu",
+      "name": "sample-blog.invalid",
       "account": "Hetzner",
       "source": "manual",
       "fetched_at": "2026-11-01T10:05:00Z",
@@ -76,7 +76,7 @@
       }
     },
     {
-      "name": "xn--bcher-beispiel-gsb.de",
+      "name": "xn--bcher-beispiel-gsb.example",
       "account": "inwx-demo",
       "status": "OK",
       "locked": true,
@@ -87,7 +87,7 @@
       "fetched_at": "2026-11-28T06:00:00Z"
     },
     {
-      "name": "xn--strae-beispiel-3fb.de",
+      "name": "xn--strae-beispiel-3fb.test",
       "account": "inwx-demo",
       "status": "OK",
       "locked": true,

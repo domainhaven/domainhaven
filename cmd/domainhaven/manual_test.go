@@ -231,7 +231,7 @@ func TestServeLooksUpAndAddsAManualDomainOffline(t *testing.T) {
 func TestServeWithoutSyncRendersTheStoredData(t *testing.T) {
 	// Arrange
 	dir := dataDirWithConfig(t, `{"listen_addr": "127.0.0.1:0", "rdap_enabled": false, "accounts": [{"id": "demo", "adapter": "broken"}]}`)
-	stored := `{"schema_version": 1, "domains": [{"name": "beispiel.de", "account": "Hetzner", "source": "manual"}]}`
+	stored := `{"schema_version": 1, "domains": [{"name": "beispiel.test", "account": "Hetzner", "source": "manual"}]}`
 	if err := os.WriteFile(filepath.Join(dir, "domains.json"), []byte(stored), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestServeWithoutSyncRendersTheStoredData(t *testing.T) {
 	stop()
 
 	// Assert
-	if !strings.Contains(manualPage, `class="dh-domain"><a href="?page=domain-beispiel.de">beispiel&#46;de`) || !strings.Contains(manualPage, "not checked yet") {
+	if !strings.Contains(manualPage, `class="dh-domain"><a href="?page=domain-beispiel.test">beispiel&#46;test`) || !strings.Contains(manualPage, "not checked yet") {
 		t.Errorf("manual page:\n%s", manualPage)
 	}
 	if syncStatus == http.StatusAccepted {
@@ -280,7 +280,7 @@ func TestPreviewDataLoadsAndRenders(t *testing.T) {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
 	domains, _ := os.ReadFile(filepath.Join(dir, "pages", "domains.md"))
-	if !strings.Contains(string(domains), "bücher&#45;beispiel&#46;de") || !strings.Contains(string(domains), "11 domains") || !strings.Contains(string(domains), "demo&#45;shop&#46;example") || !strings.Contains(string(domains), "OVHcloud &#40;demo&#41;") {
+	if !strings.Contains(string(domains), "bücher&#45;beispiel&#46;example") || !strings.Contains(string(domains), "11 domains") || !strings.Contains(string(domains), "demo&#45;shop&#46;example") || !strings.Contains(string(domains), "OVHcloud &#40;demo&#41;") {
 		t.Errorf("domains page:\n%s", domains)
 	}
 }

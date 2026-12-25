@@ -131,7 +131,7 @@ func TestDomainRoutesRefuseUnsafeRequests(t *testing.T) {
 		"cross site":         {request{path: "/api/domains", body: `{}`, headers: map[string]string{"Sec-Fetch-Site": "cross-site"}}, http.StatusForbidden},
 		"foreign origin":     {request{path: "/api/domains/lookup", body: `{}`, headers: map[string]string{"Origin": "https://attacker.example"}}, http.StatusForbidden},
 		"unknown field":      {request{path: "/api/domains", body: `{"domain": "example-com.test", "source": "registrar"}`}, http.StatusBadRequest},
-		"two values":         {request{path: "/api/domains/lookup", body: `{"domain": "a.com"} {"domain": "b.com"}`}, http.StatusBadRequest},
+		"two values":         {request{path: "/api/domains/lookup", body: `{"domain": "a.example"} {"domain": "b.example"}`}, http.StatusBadRequest},
 		"not json":           {request{path: "/api/domains/lookup", body: `domain`}, http.StatusBadRequest},
 		"wrong type":         {request{path: "/api/domains/lookup", body: `{"domain": 1}`}, http.StatusBadRequest},
 		"too large":          {request{path: "/api/domains", body: `{"notes": "` + strings.Repeat("x", MaxBodyBytes) + `"}`}, http.StatusRequestEntityTooLarge},
