@@ -1059,8 +1059,9 @@ and, when the domain needs a look, the next step. Below it, each section names
 its source once; a value from another source is marked *rdap* or *by hand*.
 What is not known is listed in one quiet line instead of as empty rows.
 
-- **Registration:** registration date, last change, last fetch and last RDAP
-  check.
+- **Registration:** registration date, last change and, for domains entered by
+  hand, when they were entered. When the registrar data was last fetched is on
+  the overview and the registrars page.
 - **Status codes**, each with a short explanation, for example
   `clientTransferProhibited`: "The registrar blocks transfers to another
   registrar (transfer lock)."
