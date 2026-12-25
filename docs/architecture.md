@@ -631,8 +631,7 @@ nothing of them goes into the binary or the image.
   newer syntax are off for them: `useArrowFunction`, `useOptionalChain`,
   `noInnerDeclarations`, `noUnusedVariables` (unused `catch` bindings),
   `useTemplate`, `noGlobalIsFinite`, `noPrototypeBuiltins`,
-  `noRedundantUseStrict` and `noShadowRestrictedNames`. The formatter is not
-  yet on for `core*.js`, `domain-list.js` and `web/tests/`.
+  `noRedundantUseStrict` and `noShadowRestrictedNames`.
 - **`tsc --noEmit`** with `allowJs` and `checkJs` (`tsconfig.json`, not
   `strict`) checks `web/assets/js/`. `web/globals.d.ts` declares what the
   scripts find outside their files: the `core` namespace and the events of

@@ -32,7 +32,10 @@ const texts = {
 describe('formValue', () => {
 	test('trims text values and treats other values as empty', () => {
 		// Arrange
-		const data = new Map([['domain', '  example-com.test '], ['file', { name: 'x' }]]);
+		const data = new Map([
+			['domain', '  example-com.test '],
+			['file', { name: 'x' }],
+		]);
 
 		// Act
 		const got = [lookup.formValue(data, 'domain'), lookup.formValue(data, 'file'), lookup.formValue(data, 'notes')];
@@ -46,8 +49,12 @@ describe('saveBody', () => {
 	test('maps the form fields to the API fields', () => {
 		// Arrange
 		const data = new Map([
-			['domain', ' example-com.test '], ['account', 'manual'], ['expires', '2027-01-31'],
-			['renewal_cost', '12.50'], ['currency', 'EUR'], ['notes', ' Shop '],
+			['domain', ' example-com.test '],
+			['account', 'manual'],
+			['expires', '2027-01-31'],
+			['renewal_cost', '12.50'],
+			['currency', 'EUR'],
+			['notes', ' Shop '],
 		]);
 
 		// Act
@@ -55,7 +62,12 @@ describe('saveBody', () => {
 
 		// Assert
 		assert.deepEqual(body, {
-			domain: 'example-com.test', account: 'manual', expires: '2027-01-31', renewal: '12.50', currency: 'EUR', notes: 'Shop',
+			domain: 'example-com.test',
+			account: 'manual',
+			expires: '2027-01-31',
+			renewal: '12.50',
+			currency: 'EUR',
+			notes: 'Shop',
 		});
 	});
 });
@@ -124,7 +136,10 @@ describe('lookupFacts', () => {
 		const emptyAccounts = lookup.lookupFacts(texts, { accounts: [], rdap: null });
 
 		// Assert
-		const expected = [['Registrar accounts', 'none with an API configured'], ['RDAP', 'switched off']];
+		const expected = [
+			['Registrar accounts', 'none with an API configured'],
+			['RDAP', 'switched off'],
+		];
 		assert.deepEqual([withoutLists, emptyAccounts], [expected, expected]);
 	});
 
@@ -144,7 +159,10 @@ describe('lookupFacts', () => {
 
 	test('leaves out empty RDAP values and says when no expiry is published', () => {
 		// Arrange
-		const data = { accounts: [{ label: 'INWX', managed: false, synced_at: '2026-12-01T09:00:00Z' }], rdap: { last_success: '2026-12-01', server: 'rdap.example' } };
+		const data = {
+			accounts: [{ label: 'INWX', managed: false, synced_at: '2026-12-01T09:00:00Z' }],
+			rdap: { last_success: '2026-12-01', server: 'rdap.example' },
+		};
 
 		// Act
 		const facts = lookup.lookupFacts(texts, data);

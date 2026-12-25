@@ -29,7 +29,7 @@ const hostile = {
 	'mixed case link': '[click](JaVaScRiPt:__pwn("mixed case link"))',
 	'entity in link': '[click](java&#x09;script:__pwn("entity in link"))',
 	'reference link': '[click][r]\n\n[r]: javascript:__pwn("reference link")',
-	'autolink': '<javascript:__pwn("autolink")>',
+	autolink: '<javascript:__pwn("autolink")>',
 	'image source': '![x](javascript:__pwn("image source"))',
 	'image title breakout': '![x](https://example-com.test/x.png "a\\" onerror=\\"__pwn(\'image title breakout\')")',
 	'image dimensions breakout': '![x](x.png =1x1" onerror="__pwn(\'image dimensions breakout\'))',
@@ -42,20 +42,20 @@ const hostile = {
 	'math mxss': '<math><mtext><table><mglyph><style><img src=x onerror="__pwn(\'math mxss\')">',
 	'form mxss': '<form><math><mtext></form><form><mglyph><style></math><img src onerror="__pwn(\'form mxss\')">',
 	'noscript mxss': '<noscript><p title="</noscript><img src=x onerror=__pwn(\'noscript mxss\')>">',
-	'template': '<template><img src=x onerror="__pwn(\'template\')"></template>',
+	template: '<template><img src=x onerror="__pwn(\'template\')"></template>',
 	'iframe srcdoc': '<iframe srcdoc="<script>parent.__pwn(\'iframe srcdoc\')</script>"></iframe>',
-	'object': '<object data="javascript:__pwn(\'object\')"></object>',
-	'embed': '<embed src="javascript:__pwn(\'embed\')">',
+	object: '<object data="javascript:__pwn(\'object\')"></object>',
+	embed: '<embed src="javascript:__pwn(\'embed\')">',
 	'details ontoggle': '<details open ontoggle="__pwn(\'details ontoggle\')"><summary>x</summary></details>',
-	'autofocus': '<input autofocus onfocus="__pwn(\'autofocus\')">',
+	autofocus: '<input autofocus onfocus="__pwn(\'autofocus\')">',
 	'meta refresh': '<meta http-equiv="refresh" content="0;url=javascript:__pwn(\'meta refresh\')">',
 	'base href': '<base href="javascript:__pwn(\'base href\')//">',
 	'style tag': '<style>body{background:url("javascript:__pwn(\'style tag\')")}</style>',
-	'emphasis': '**<img src=x onerror="__pwn(\'emphasis\')">**',
+	emphasis: '**<img src=x onerror="__pwn(\'emphasis\')">**',
 	'table cell': '| a |\n|---|\n| <img src=x onerror="__pwn(\'table cell\')"> |',
-	'footnote': 'x[^1]\n\n[^1]: <img src=x onerror="__pwn(\'footnote\')">',
-	'definition': 'Term\n: <img src=x onerror="__pwn(\'definition\')">',
-	'mark': '==<img src=x onerror="__pwn(\'mark\')">==',
+	footnote: 'x[^1]\n\n[^1]: <img src=x onerror="__pwn(\'footnote\')">',
+	definition: 'Term\n: <img src=x onerror="__pwn(\'definition\')">',
+	mark: '==<img src=x onerror="__pwn(\'mark\')">==',
 	'heading id': '### Title {#x" onclick="__pwn(\'heading id\')}',
 	'form action': ':::form action="javascript:__pwn(\'form action\')"\nName = ___\n[[ Send ]]\n:::',
 	'form label': ':::form\n<img src=x onerror="__pwn(\'form label\')"> = ___\n[[ <img src=x onerror="__pwn(\'form button\')"> ]]\n:::',
@@ -65,7 +65,7 @@ const hostile = {
 // Test sonst auch bestehen, wenn toHtml gar nichts mehr ausgibt.
 const benign = {
 	'plain link': '[DomainHaven](https://domainhaven.dev)',
-	'bold': '**bold**',
+	bold: '**bold**',
 	'heading id': '## Fonts',
 	'new window link': '<a href="https://example-com.test" target="_blank">x</a>',
 	'reserved id': '<p id="dompurify">x</p>\n\n<h2 id="showdown">y</h2>',
@@ -83,63 +83,67 @@ function harness(samples, rules) {
 	const fired = [];
 	window.__pwn = (name) => fired.push(String(name));
 	const out = document.getElementById('out');
-	const report = (value) => { out.textContent = encodeURIComponent(JSON.stringify(value)); };
+	const report = (value) => {
+		out.textContent = encodeURIComponent(JSON.stringify(value));
+	};
 
-	window.MarkdownPages.ready.then(() => {
-		const results = {};
-		const box = document.getElementById('box');
-		for (const [name, markdown] of Object.entries(samples)) {
-			const html = window.MarkdownPages.toHtml(markdown);
-			const holder = document.createElement('div');
-			holder.dataset.sample = name;
-			holder.innerHTML = html;
-			box.appendChild(holder);
-			results[name] = { html, holder };
-		}
-		setTimeout(() => {
-			const findings = {};
-			for (const [name, { html, holder }] of Object.entries(results)) {
-				const problems = [];
-				// Auch der Inhalt von <template>: inert, aber er kann später geklont werden
-				const all = (root) => [...root.querySelectorAll('*')].flatMap((el) => (el.content ? [el, ...all(el.content)] : [el]));
-				const elements = all(holder);
-				for (const el of elements) {
-					const tag = el.localName.toLowerCase();
-					if (rules.forbiddenTags.includes(tag)) {
-						problems.push('tag <' + tag + '>');
-					}
-					for (const attr of el.attributes) {
-						const key = attr.name.toLowerCase();
-						// biome-ignore lint/suspicious/noControlCharactersInRegex: Browser lassen diese Zeichen in URLs weg
-						const value = attr.value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '').toLowerCase();
-						if (key.startsWith('on')) {
-							problems.push('attribute ' + key + ' on <' + tag + '>');
-						}
-						if (key === 'srcdoc' || (key === 'style' && /url\(|expression\(/.test(value))) {
-							problems.push('attribute ' + key + ' on <' + tag + '>');
-						}
-						if (rules.urlAttributes.includes(key) && /^(javascript|vbscript|data):/.test(value) && !/^data:image\/(png|gif|jpe?g|webp);/.test(value)) {
-							problems.push(key + '="' + attr.value + '" on <' + tag + '>');
-						}
-						if (key === 'id' && rules.reservedIds.includes(value)) {
-							problems.push('reserved id ' + value);
-						}
-					}
-					if (tag === 'a' && el.getAttribute('target') && el.getAttribute('rel') !== 'noopener noreferrer') {
-						problems.push('<a target> without rel="noopener noreferrer"');
-					}
-				}
-				findings[name] = { html, problems };
+	window.MarkdownPages.ready
+		.then(() => {
+			const results = {};
+			const box = document.getElementById('box');
+			for (const [name, markdown] of Object.entries(samples)) {
+				const html = window.MarkdownPages.toHtml(markdown);
+				const holder = document.createElement('div');
+				holder.dataset.sample = name;
+				holder.innerHTML = html;
+				box.appendChild(holder);
+				results[name] = { html, holder };
 			}
-			report({
-				purify: { version: window.DOMPurify.version, supported: window.DOMPurify.isSupported },
-				showdown: window.showdown.version || '',
-				forms: Boolean(window.MarkdownPages.formsExtension),
-				fired,
-				findings,
-			});
-		}, 1000);
-	}).catch((error) => report({ error: String(error && error.stack || error) }));
+			setTimeout(() => {
+				const findings = {};
+				for (const [name, { html, holder }] of Object.entries(results)) {
+					const problems = [];
+					// Auch der Inhalt von <template>: inert, aber er kann später geklont werden
+					const all = (root) => [...root.querySelectorAll('*')].flatMap((el) => (el.content ? [el, ...all(el.content)] : [el]));
+					const elements = all(holder);
+					for (const el of elements) {
+						const tag = el.localName.toLowerCase();
+						if (rules.forbiddenTags.includes(tag)) {
+							problems.push('tag <' + tag + '>');
+						}
+						for (const attr of el.attributes) {
+							const key = attr.name.toLowerCase();
+							// biome-ignore lint/suspicious/noControlCharactersInRegex: Browser lassen diese Zeichen in URLs weg
+							const value = attr.value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '').toLowerCase();
+							if (key.startsWith('on')) {
+								problems.push('attribute ' + key + ' on <' + tag + '>');
+							}
+							if (key === 'srcdoc' || (key === 'style' && /url\(|expression\(/.test(value))) {
+								problems.push('attribute ' + key + ' on <' + tag + '>');
+							}
+							if (rules.urlAttributes.includes(key) && /^(javascript|vbscript|data):/.test(value) && !/^data:image\/(png|gif|jpe?g|webp);/.test(value)) {
+								problems.push(key + '="' + attr.value + '" on <' + tag + '>');
+							}
+							if (key === 'id' && rules.reservedIds.includes(value)) {
+								problems.push('reserved id ' + value);
+							}
+						}
+						if (tag === 'a' && el.getAttribute('target') && el.getAttribute('rel') !== 'noopener noreferrer') {
+							problems.push('<a target> without rel="noopener noreferrer"');
+						}
+					}
+					findings[name] = { html, problems };
+				}
+				report({
+					purify: { version: window.DOMPurify.version, supported: window.DOMPurify.isSupported },
+					showdown: window.showdown.version || '',
+					forms: Boolean(window.MarkdownPages.formsExtension),
+					fired,
+					findings,
+				});
+			}, 1000);
+		})
+		.catch((error) => report({ error: String((error && error.stack) || error) }));
 }
 
 function page(samples) {
@@ -160,12 +164,24 @@ async function render(samples) {
 	try {
 		const file = join(dir, 'index.html');
 		writeFileSync(file, page(samples));
-		const { stdout } = await run(chrome, [
-			'--headless', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-			'--disable-extensions', '--disable-background-networking', '--disable-dev-shm-usage',
-			'--user-data-dir=' + join(dir, 'profile'), '--virtual-time-budget=15000',
-			'--dump-dom', pathToFileURL(file).href,
-		], { timeout: 90_000, maxBuffer: 32 << 20 });
+		const { stdout } = await run(
+			chrome,
+			[
+				'--headless',
+				'--no-sandbox',
+				'--disable-gpu',
+				'--no-first-run',
+				'--no-default-browser-check',
+				'--disable-extensions',
+				'--disable-background-networking',
+				'--disable-dev-shm-usage',
+				'--user-data-dir=' + join(dir, 'profile'),
+				'--virtual-time-budget=15000',
+				'--dump-dom',
+				pathToFileURL(file).href,
+			],
+			{ timeout: 90_000, maxBuffer: 32 << 20 },
+		);
 		const match = /<pre id="out">([^<]*)<\/pre>/.exec(stdout);
 		assert.ok(match && match[1], 'the page reported nothing; dump starts with: ' + stdout.slice(0, 500));
 		const result = JSON.parse(decodeURIComponent(match[1]));

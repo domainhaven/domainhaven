@@ -154,7 +154,10 @@ describe('el', () => {
 		const nodes = [core.el('li'), core.el('li', null)];
 
 		// Assert
-		assert.deepEqual(nodes, [{ tag: 'li', textContent: '', className: '' }, { tag: 'li', textContent: '', className: '' }]);
+		assert.deepEqual(nodes, [
+			{ tag: 'li', textContent: '', className: '' },
+			{ tag: 'li', textContent: '', className: '' },
+		]);
 	});
 });
 

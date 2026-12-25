@@ -40,7 +40,10 @@ describe('dashboard links', () => {
 
 		// Assert
 		assert.deepEqual(state.status, ['expired']);
-		assert.deepEqual(shown.map((r) => r.name), ['gone.example']);
+		assert.deepEqual(
+			shown.map((r) => r.name),
+			['gone.example'],
+		);
 	});
 
 	test('the within-30-days bucket filters the deadlines to domains due soon', () => {
@@ -53,7 +56,10 @@ describe('dashboard links', () => {
 
 		// Assert
 		assert.deepEqual(state.status, ['soon']);
-		assert.deepEqual(shown.map((r) => r.name), ['soon.example']);
+		assert.deepEqual(
+			shown.map((r) => r.name),
+			['soon.example'],
+		);
 	});
 
 	test('the link keeps the page as the first parameter when the state is written back', () => {
