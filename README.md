@@ -965,7 +965,7 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   domain that is expired, due within 30 days, being transferred, unlocked
   or has no known expiry date, each with a hint what to do at the registrar, and the
   [notices](#notifications) with a **Dismiss** button. Each domain appears
-  once. Below it, the domains without a finding as one collapsed line, the
+  once. Below it, the domains without a finding or reminder as one collapsed line, the
   sync state as one line with a link to the registrars, and the dashboard:
   `// expiry` is one bar with the domains grouped by expiry (expired, within
   30 days, in 31–90 days, after 90 days) and the count of each group as

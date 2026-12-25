@@ -48,7 +48,7 @@ type messages struct {
 	AllFine          string
 	NoDomains        string // %s: Link-Ziel der Seite "Add domain"
 	SectionAttention string
-	GoodSummary      string // %s: Anzahl Domains, %s: Domain, %s: Datum
+	GoodSummary      string // %s: Anzahl Domains, %s: Domain, %s: Datum (je mit span für notices.js)
 	ShowTable        string // %s: Link-Ziel der Domains-Seite
 	LastSuccess      string // %s: Datum und Uhrzeit des letzten Erfolgs eines fehlgeschlagenen Kontos
 	SyncsFailed      string // %d: Anzahl fehlgeschlagener Konten, in der Sync-Zeile
