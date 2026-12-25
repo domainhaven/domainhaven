@@ -205,6 +205,7 @@ func byName(domains []model.Domain) map[string]model.Domain {
 }
 
 func TestListDomainsMapsRecordedResponse(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, newFake(t), Options{})
 
@@ -247,6 +248,7 @@ func TestListDomainsMapsRecordedResponse(t *testing.T) {
 }
 
 func TestListDomainsPagesThroughTheList(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, newFake(t), Options{PageSize: 2})
 
@@ -263,6 +265,7 @@ func TestListDomainsPagesThroughTheList(t *testing.T) {
 }
 
 func TestOnlyAllowlistedMethodsAreCalledAndSessionEnds(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, newFake(t), Options{})
 
@@ -284,6 +287,7 @@ func TestOnlyAllowlistedMethodsAreCalledAndSessionEnds(t *testing.T) {
 }
 
 func TestCallRefusesMethodsOutsideTheAllowlist(t *testing.T) {
+	t.Parallel()
 	for _, method := range []string{"domain.check", "domain.getalldomainprices", "account.info", "contact.list", "nameserver.info"} {
 		t.Run(method, func(t *testing.T) {
 			// Arrange
@@ -308,6 +312,7 @@ func TestCallRefusesMethodsOutsideTheAllowlist(t *testing.T) {
 }
 
 func TestTwoFactorAccountIsUnlockedWithTOTP(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	fake := newFake(t)
 	fake.loginFile = "account.login.tfa.json"
@@ -324,6 +329,7 @@ func TestTwoFactorAccountIsUnlockedWithTOTP(t *testing.T) {
 }
 
 func TestTwoFactorAccountWithoutSecretFails(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	fake := newFake(t)
 	fake.loginFile = "account.login.tfa.json"
@@ -342,6 +348,7 @@ func TestTwoFactorAccountWithoutSecretFails(t *testing.T) {
 }
 
 func TestLoginFailureExplainsWithoutLeakingThePassword(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, newFake(t), Options{Password: secret.NewValue("wrong-password-xyz")})
 
@@ -362,6 +369,7 @@ func TestLoginFailureExplainsWithoutLeakingThePassword(t *testing.T) {
 }
 
 func TestDebugLogRedactsSecretsAndPersonalData(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, newFake(t), Options{})
 
@@ -383,6 +391,7 @@ func TestDebugLogRedactsSecretsAndPersonalData(t *testing.T) {
 }
 
 func TestHTTPErrorIsReported(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	fake := newFake(t)
 	fake.status = http.StatusBadGateway
@@ -398,6 +407,7 @@ func TestHTTPErrorIsReported(t *testing.T) {
 }
 
 func TestTOTPMatchesRFC6238(t *testing.T) {
+	t.Parallel()
 	cases := map[int64]string{59: "287082", 1111111109: "081804", 2000000000: "279037"}
 	for unix, want := range cases {
 		// Act
@@ -411,6 +421,7 @@ func TestTOTPMatchesRFC6238(t *testing.T) {
 }
 
 func TestTOTPRejectsInvalidSecret(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := totp("not base32!", fixedNow)
 
@@ -421,6 +432,7 @@ func TestTOTPRejectsInvalidSecret(t *testing.T) {
 }
 
 func TestParseTime(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in   any
 		want time.Time
@@ -471,6 +483,7 @@ func testAccount() model.RegistrarAccount {
 }
 
 func TestFactoryUsesTheOTEEndpointAndOnlyItsHost(t *testing.T) {
+	t.Parallel()
 	// Act
 	r, err := Factory(context.Background(), testAccount(), factoryDeps())
 
@@ -490,6 +503,7 @@ func TestFactoryUsesTheOTEEndpointAndOnlyItsHost(t *testing.T) {
 }
 
 func TestFactoryRejectsBadAccounts(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(a *model.RegistrarAccount){
 		"unknown endpoint": func(a *model.RegistrarAccount) { a.Endpoint = "staging.portfolio.test" },
 		"missing password": func(a *model.RegistrarAccount) { delete(a.Secrets, SecretPassword) },
@@ -514,6 +528,7 @@ func TestFactoryRejectsBadAccounts(t *testing.T) {
 }
 
 func TestListDomainsAddsPricesFromTheAccountPriceList(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h := newHarness(t, newFake(t), Options{})
 
@@ -549,6 +564,7 @@ func TestListDomainsAddsPricesFromTheAccountPriceList(t *testing.T) {
 }
 
 func TestListDomainsKeepsDomainsWhenPricesFail(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	fake := newFake(t)
 	fake.pricesFile = "domain.getPrices.denied.json"
@@ -572,6 +588,7 @@ func TestListDomainsKeepsDomainsWhenPricesFail(t *testing.T) {
 }
 
 func TestTLDCandidatesCoverMultiLabelSuffixes(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	domains := []model.Domain{{Name: "shop.example.co.uk"}, {Name: "example.de"}}
 
@@ -586,6 +603,7 @@ func TestTLDCandidatesCoverMultiLabelSuffixes(t *testing.T) {
 }
 
 func TestPricesForPrefersTheLongestSuffix(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	table := map[string][]model.Price{
 		"uk":    {{Kind: model.PriceRenewal, Amount: "9.00", Currency: "EUR"}},
@@ -602,6 +620,7 @@ func TestPricesForPrefersTheLongestSuffix(t *testing.T) {
 }
 
 func TestListDomainsAsksForPricesWithVATWhenSwitchedOn(t *testing.T) {
+	t.Parallel()
 	for _, withVAT := range []bool{true, false} {
 		// Arrange
 		h := newHarness(t, newFake(t), Options{PricesWithVAT: withVAT})
@@ -658,6 +677,7 @@ func newLimitClient(t *testing.T, h http.Handler) *client {
 }
 
 func TestResponseLargerThanTheLimitIsRefused(t *testing.T) {
+	t.Parallel()
 	// Arrange: eine Seite mit einem Eintrag über der Grenze
 	c := newLimitClient(t, paddedList(maxResponseBytes))
 
@@ -671,6 +691,7 @@ func TestResponseLargerThanTheLimitIsRefused(t *testing.T) {
 }
 
 func TestAllPagesTogetherAreLimited(t *testing.T) {
+	t.Parallel()
 	// Arrange: jede Seite liegt unter der Grenze einer Antwort, alle
 	// zusammen darüber
 	c := newLimitClient(t, paddedList(maxListBytes/5))
@@ -685,6 +706,7 @@ func TestAllPagesTogetherAreLimited(t *testing.T) {
 }
 
 func TestResponseWithinTheLimitIsRead(t *testing.T) {
+	t.Parallel()
 	// Arrange: zwei volle Seiten, dann eine halbe
 	var page int
 	full := paddedList(1 << 20)

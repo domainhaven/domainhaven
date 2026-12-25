@@ -35,6 +35,7 @@ func trustedNets(t *testing.T, list ...string) []netip.Prefix {
 }
 
 func TestResolveClient(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		remote    string
@@ -157,6 +158,7 @@ func logLine(logs, msg string) string {
 }
 
 func TestLogLinesNameTheClientBehindATrustedProxy(t *testing.T) {
+	t.Parallel()
 	places := []struct {
 		name     string
 		limit    int
@@ -209,6 +211,7 @@ func TestLogLinesNameTheClientBehindATrustedProxy(t *testing.T) {
 }
 
 func TestLogLinesNameTheDirectPeerWhenTheHeaderIsForged(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, logs := proxyLogFixture(t, trustedNets(t, proxyNet), MaxConcurrentRequests, MaxWaitingSignIns)
 	req := signInRequest("/api/domains", "wrong")
@@ -228,6 +231,7 @@ func TestLogLinesNameTheDirectPeerWhenTheHeaderIsForged(t *testing.T) {
 }
 
 func TestClientAddressLeavesTheRequestUnchanged(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	var seen *http.Request
 	next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r })
@@ -249,6 +253,7 @@ func TestClientAddressLeavesTheRequestUnchanged(t *testing.T) {
 }
 
 func TestClientOfWithoutTheMiddlewareIsTheNeutralisedPeer(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.0.2.10:1\nlevel=ERROR"

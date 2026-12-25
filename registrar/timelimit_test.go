@@ -10,6 +10,7 @@ import (
 )
 
 func TestTimeLimitEndsTheContextWithItsCause(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange
 		start := time.Now()
@@ -30,11 +31,13 @@ func TestTimeLimitEndsTheContextWithItsCause(t *testing.T) {
 }
 
 func TestExpectRequestsExtendsTheTimeLimit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange
 		start := time.Now()
 		ctx, cancel := WithTimeLimit(t.Context(), time.Minute)
 		defer cancel()
+		// Virtuelle Zeit von synctest, kein echtes Warten
 		time.Sleep(30 * time.Second)
 
 		// Act
@@ -51,6 +54,7 @@ func TestExpectRequestsExtendsTheTimeLimit(t *testing.T) {
 }
 
 func TestExpectRequestsDoesNotReviveAnExpiredLimit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange
 		ctx, cancel := WithTimeLimit(t.Context(), time.Minute)
@@ -68,6 +72,7 @@ func TestExpectRequestsDoesNotReviveAnExpiredLimit(t *testing.T) {
 }
 
 func TestCancelIsNotReportedAsTimeLimit(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ctx, cancel := WithTimeLimit(t.Context(), time.Hour)
 
@@ -81,6 +86,7 @@ func TestCancelIsNotReportedAsTimeLimit(t *testing.T) {
 }
 
 func TestExpectRequestsWithoutALimitDoesNothing(t *testing.T) {
+	t.Parallel()
 	// Act
 	ExpectRequests(t.Context(), 10)
 
@@ -91,6 +97,7 @@ func TestExpectRequestsWithoutALimitDoesNothing(t *testing.T) {
 }
 
 func TestCheckWait(t *testing.T) {
+	t.Parallel()
 	limited := func(ctx context.Context) (context.Context, context.CancelFunc) {
 		return WithTimeLimit(ctx, time.Minute)
 	}

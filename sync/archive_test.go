@@ -33,6 +33,7 @@ func archivedRegistrarDomain(name, account string) model.Domain {
 }
 
 func TestSetArchivedArchivesAllRecordsOfANameAndKeepsTheirData(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	a, b := domain("shared.example"), domain("shared.example")
@@ -69,6 +70,7 @@ func TestSetArchivedArchivesAllRecordsOfANameAndKeepsTheirData(t *testing.T) {
 }
 
 func TestSetArchivedKeepsTheFirstTimeAndRestoreClearsIt(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	saveDomains(t, st, archivedRegistrarDomain("old.example", "a"))
@@ -97,6 +99,7 @@ func TestSetArchivedKeepsTheFirstTimeAndRestoreClearsIt(t *testing.T) {
 }
 
 func TestSetArchivedReportsAnUnknownName(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	saveDomains(t, st, domain("known.example"))
@@ -116,6 +119,7 @@ func TestSetArchivedReportsAnUnknownName(t *testing.T) {
 }
 
 func TestRunKeepsAnArchivedDomainArchivedAndUpdatesItsData(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	saveDomains(t, st, archivedRegistrarDomain("gone.example", "a"), archivedRegistrarDomain("gone.example", "b"))
@@ -149,6 +153,7 @@ func TestRunKeepsAnArchivedDomainArchivedAndUpdatesItsData(t *testing.T) {
 }
 
 func TestRunDoesNotArchiveADomainOfTheSameNameInAnotherAccount(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	saveDomains(t, st, archivedRegistrarDomain("moved.example", "a"))
@@ -179,6 +184,7 @@ func (r archivingReader) ListDomains(ctx context.Context) ([]model.Domain, error
 }
 
 func TestRunKeepsAnArchiveMadeWhileItRuns(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	busy := domain("busy.example")
@@ -204,6 +210,7 @@ func TestRunKeepsAnArchiveMadeWhileItRuns(t *testing.T) {
 }
 
 func TestRunAsksRDAPNothingAboutArchivedDomainsAndKeepsTheirContacts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	lookup := &fakeRDAP{results: map[string]rdap.Result{"active.example": rdapAnswer("active.example"), "archived.example": rdapAnswer("archived.example")}}
 	s, contacts := newContactsSyncer(t, []string{"active.example"}, lookup)

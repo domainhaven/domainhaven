@@ -27,6 +27,7 @@ func (f fakeStore) Load(context.Context) (model.Dataset, error) { return f.ds, f
 func (f fakeStore) Save(context.Context, model.Dataset) error   { return nil }
 
 func TestTokensLiveInCalendarJSON(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 
@@ -42,6 +43,7 @@ func TestTokensLiveInCalendarJSON(t *testing.T) {
 }
 
 func TestBrokenTokenFileNamesCalendarReset(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, TokenFile), []byte(`{"schema_version":1,"token":"abc"}`), 0o600); err != nil {
@@ -58,6 +60,7 @@ func TestBrokenTokenFileNamesCalendarReset(t *testing.T) {
 }
 
 func TestServiceResetIsAuditedWithoutTheToken(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	rec := &recordingAudit{}
 	s := &Service{Tokens: NewTokens(t.TempDir(), nil), Audit: rec}
@@ -84,6 +87,7 @@ func TestServiceResetIsAuditedWithoutTheToken(t *testing.T) {
 }
 
 func TestServiceFailedResetIsAudited(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, TokenFile), 0o700); err != nil {
@@ -105,6 +109,7 @@ func TestServiceFailedResetIsAudited(t *testing.T) {
 }
 
 func TestServiceFeedReadsTheStore(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := model.Dataset{Domains: []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}}
 	s := &Service{Store: fakeStore{ds: ds}, Tokens: NewTokens(t.TempDir(), nil), Days: []int{7}}
@@ -125,6 +130,7 @@ func TestServiceFeedReadsTheStore(t *testing.T) {
 }
 
 func TestServiceFeedStaysTheSameUntilThePortfolioChanges(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	now := stamp
 	ds := model.Dataset{Domains: []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}}

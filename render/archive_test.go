@@ -29,6 +29,7 @@ func archiveDataset() model.Dataset {
 const letgo = "letgo&#46;example"
 
 func TestArchivedDomainsAreLeftOutOfOverviewDeadlinesStatsAndAccountPages(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(archiveDataset(), fixedNow)
 
@@ -47,6 +48,7 @@ func TestArchivedDomainsAreLeftOutOfOverviewDeadlinesStatsAndAccountPages(t *tes
 }
 
 func TestDomainsPageKeepsArchivedRowsForTheFilterAndCountsTheOthers(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(archiveDataset(), fixedNow)[PageDomains])
 
@@ -71,6 +73,7 @@ func TestDomainsPageKeepsArchivedRowsForTheFilterAndCountsTheOthers(t *testing.T
 }
 
 func TestDomainsPageWithoutArchivedDomainsHasNoArchiveNote(t *testing.T) {
+	t.Parallel()
 	// Act
 	page := string(Pages(sampleDataset(), fixedNow)[PageDomains])
 
@@ -94,6 +97,7 @@ func archiveAttr(t *testing.T, page string) archiveData {
 }
 
 func TestDetailPageOffersArchiveOrRestore(t *testing.T) {
+	t.Parallel()
 	// Act
 	pages := Pages(archiveDataset(), fixedNow)
 	archived := string(pages["domain-letgo.example"])
@@ -120,6 +124,7 @@ func TestDetailPageOffersArchiveOrRestore(t *testing.T) {
 }
 
 func TestDetailPageIsActiveWhileOneRecordIsActive(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := sampleDataset()
 	ds.Domains = []model.Domain{
@@ -137,6 +142,7 @@ func TestDetailPageIsActiveWhileOneRecordIsActive(t *testing.T) {
 }
 
 func TestActiveDatasetKeepsHistoryOfRemovedAndPartlyArchivedNames(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := archiveDataset()
 	ds.Domains = append(ds.Domains, model.Domain{Name: "late.example", Account: "other", ArchivedAt: ptr(archivedTime)})
@@ -163,6 +169,7 @@ func TestActiveDatasetKeepsHistoryOfRemovedAndPartlyArchivedNames(t *testing.T) 
 }
 
 func TestActiveDatasetWithoutArchivedDomainsIsUnchanged(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := sampleDataset()
 
@@ -176,6 +183,7 @@ func TestActiveDatasetWithoutArchivedDomainsIsUnchanged(t *testing.T) {
 }
 
 func TestArchivedDomainsCarryNoSoonOrExpiredMark(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ds := sampleDataset()
 	ds.Domains = []model.Domain{

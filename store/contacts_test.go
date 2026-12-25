@@ -12,6 +12,7 @@ import (
 )
 
 func TestContactsMissingFileIsAnEmptyCache(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	s := NewContactsJSON(t.TempDir())
 
@@ -25,6 +26,7 @@ func TestContactsMissingFileIsAnEmptyCache(t *testing.T) {
 }
 
 func TestContactsRoundTrip(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	s := NewContactsJSON(dir)
@@ -51,6 +53,7 @@ func TestContactsRoundTrip(t *testing.T) {
 }
 
 func TestContactsRejectAnUnknownSchemaVersion(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ContactsFile), []byte(`{"schema_version": 99, "domains": {}}`), 0o600); err != nil {

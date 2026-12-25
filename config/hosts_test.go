@@ -7,6 +7,7 @@ import (
 )
 
 func TestParseAllowedHosts(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		in   string
 		want []string
@@ -35,6 +36,7 @@ func TestParseAllowedHosts(t *testing.T) {
 }
 
 func TestParseAllowedHostsRefusesEverythingButNames(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"scheme":           "https://domains.portfolio.test",
 		"port":             "domains.portfolio.test:8443",
@@ -61,6 +63,7 @@ func TestParseAllowedHostsRefusesEverythingButNames(t *testing.T) {
 }
 
 func TestParseAllowedHostsReportsEveryInvalidEntry(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := ParseAllowedHosts("a.example:80, b.example/x")
 
@@ -71,6 +74,7 @@ func TestParseAllowedHostsReportsEveryInvalidEntry(t *testing.T) {
 }
 
 func TestLoadReadsAllowedHostsFromTheEnvironment(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	getenv := env(map[string]string{EnvAllowedHosts: "Domains.Portfolio.test, domainhaven"})
 
@@ -84,6 +88,7 @@ func TestLoadReadsAllowedHostsFromTheEnvironment(t *testing.T) {
 }
 
 func TestLoadRefusesInvalidAllowedHosts(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	getenv := env(map[string]string{EnvAllowedHosts: "https://domains.portfolio.test"})
 
@@ -97,6 +102,7 @@ func TestLoadRefusesInvalidAllowedHosts(t *testing.T) {
 }
 
 func TestLoadRefusesAllowedHostsInConfigFile(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := Load("/data", env(nil), files(map[string]string{"/data/config.json": `{"allowed_hosts": "domains.portfolio.test"}`}))
 
@@ -107,6 +113,7 @@ func TestLoadRefusesAllowedHostsInConfigFile(t *testing.T) {
 }
 
 func TestAllowedHostsIsReserved(t *testing.T) {
+	t.Parallel()
 	// Assert
 	if !slices.Contains(ReservedEnv, EnvAllowedHosts) {
 		t.Fatalf("%s is not in ReservedEnv", EnvAllowedHosts)
@@ -114,6 +121,7 @@ func TestAllowedHostsIsReserved(t *testing.T) {
 }
 
 func TestHostNames(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		baseURL string
 		allowed []string
@@ -146,6 +154,7 @@ func TestHostNames(t *testing.T) {
 }
 
 func TestHostNamesFollowBaseURLFromEnvironmentAndConfigFile(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		vars  map[string]string
 		files map[string]string
@@ -169,6 +178,7 @@ func TestHostNamesFollowBaseURLFromEnvironmentAndConfigFile(t *testing.T) {
 // Die Namen unter .local, .lan, .home.arpa und .internal stehen bewusst da:
 // Die Prüfung erkennt an ihrer Endung das lokale Netz.
 func TestHTTPSAndPlainHTTPHost(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		baseURL string
 		https   bool

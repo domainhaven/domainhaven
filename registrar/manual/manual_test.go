@@ -24,6 +24,7 @@ var fixedNow = time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 func ptr[T any](v T) *T { return &v }
 
 func TestNewDomainAcceptsAValidEntry(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	in := Input{Account: "  Hetzner  Online ", Expires: "2027-03-01", Renewal: "12,5", Currency: "eur", Notes: "Billing\r\nyearly"}
 
@@ -46,6 +47,7 @@ func TestNewDomainAcceptsAValidEntry(t *testing.T) {
 }
 
 func TestNewDomainReportsEveryInvalidField(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	in := Input{Account: "", Expires: "01.03.2027", Renewal: "12.505", Notes: "bell\a"}
 
@@ -65,6 +67,7 @@ func TestNewDomainReportsEveryInvalidField(t *testing.T) {
 }
 
 func TestNewDomainRequiresACurrencyForACost(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, err := NewDomain("beispiel.de", Input{Account: "Hetzner", Renewal: "10", Currency: "€"}, fixedNow)
 
@@ -96,6 +99,7 @@ func (f *fakeRDAP) Domain(_ context.Context, name string) (rdap.Result, error) {
 }
 
 func TestEnrichStoresTheRDAPResult(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	exp := fixedNow.AddDate(1, 0, 0)
 	e := Enricher{RDAP: &fakeRDAP{results: map[string]rdap.Result{"example-com.test": {Registrar: "Example Registrar", Expires: &exp, Server: "rdap.test"}}}, Now: func() time.Time { return fixedNow }}
@@ -110,6 +114,7 @@ func TestEnrichStoresTheRDAPResult(t *testing.T) {
 }
 
 func TestEnrichKeepsThePreviousDataWhenRDAPFails(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	before := fixedNow.AddDate(0, 0, -1)
 	prev := &model.RDAPInfo{Registrar: "Old Registrar", CheckedAt: before, LastSuccess: &before}
@@ -128,6 +133,7 @@ func TestEnrichKeepsThePreviousDataWhenRDAPFails(t *testing.T) {
 }
 
 func TestEnrichExplainsATLDWithoutRDAP(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	e := Enricher{RDAP: &fakeRDAP{err: rdap.ErrNoServer}}
 
@@ -198,6 +204,7 @@ func newService(t *testing.T, accountIDs ...string) (*Service, *store.JSONFile, 
 }
 
 func TestLookupAnswersTheAccountsFromTheLastSync(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, st, rec, _ := newService(t, "inwx-main", "inwx-other", "inwx-down", "inwx-new")
 	synced := fixedNow.Add(-time.Hour)
@@ -251,6 +258,7 @@ func TestLookupAnswersTheAccountsFromTheLastSync(t *testing.T) {
 }
 
 func TestAddRefusesMoreThanTheMaximumOfManualDomains(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, st, rec, fake := newService(t)
 	ds := model.NewDataset()
@@ -283,6 +291,7 @@ func TestAddRefusesMoreThanTheMaximumOfManualDomains(t *testing.T) {
 }
 
 func TestAddAcceptsTheLastFreePlace(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, st, _, _ := newService(t)
 	ds := model.NewDataset()
@@ -307,6 +316,7 @@ func TestAddAcceptsTheLastFreePlace(t *testing.T) {
 }
 
 func TestLookupRejectsSubdomainsWithAHint(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, _, _, fake := newService(t)
 
@@ -324,6 +334,7 @@ func TestLookupRejectsSubdomainsWithAHint(t *testing.T) {
 }
 
 func TestLookupNeedsThePublicSuffixList(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, _, _, _ := newService(t)
 	svc.Suffixes = failingSuffixes{}
@@ -338,6 +349,7 @@ func TestLookupNeedsThePublicSuffixList(t *testing.T) {
 }
 
 func TestAddSavesANormalisedManualDomainWithRDAPData(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, st, rec, _ := newService(t)
 
@@ -361,6 +373,7 @@ func TestAddSavesANormalisedManualDomainWithRDAPData(t *testing.T) {
 }
 
 func TestAddRefusesADomainThatIsAlreadyThere(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, st, _, _ := newService(t)
 	ds := model.NewDataset()
@@ -383,6 +396,7 @@ func TestAddRefusesADomainThatIsAlreadyThere(t *testing.T) {
 }
 
 func TestAddRefusesTheIDOfARegistrarAccountAsAccount(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, _, _, _ := newService(t, "inwx-main")
 
@@ -397,6 +411,7 @@ func TestAddRefusesTheIDOfARegistrarAccountAsAccount(t *testing.T) {
 }
 
 func TestAccountsWithoutAPIAreNotQueriedAndSetTheSpelling(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	svc, st, _, _ := newService(t, "inwx-main")
 	svc.Accounts = registrar.StaticAccounts{

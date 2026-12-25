@@ -41,6 +41,7 @@ func tlsServer(t *testing.T, minVersion, maxVersion uint16) (*httptest.Server, *
 }
 
 func TestTransportRequiresTLS12OrNewer(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	srv, tr := tlsServer(t, tls.VersionTLS10, tls.VersionTLS11)
 	u, _ := url.Parse(srv.URL)
@@ -60,6 +61,7 @@ func TestTransportRequiresTLS12OrNewer(t *testing.T) {
 }
 
 func TestTLS11ServerIsReachableWithoutTheMinimum(t *testing.T) {
+	t.Parallel()
 	// Gegenprobe: der Server aus dem Test oben spricht wirklich TLS 1.1. So
 	// scheitert der Test oben an der Mindestversion des Transports und nicht
 	// an einem Server, der gar nicht antwortet.
@@ -83,6 +85,7 @@ func TestTLS11ServerIsReachableWithoutTheMinimum(t *testing.T) {
 }
 
 func TestTransportAcceptsTLS12AndTLS13(t *testing.T) {
+	t.Parallel()
 	for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
 		t.Run(tls.VersionName(version), func(t *testing.T) {
 			// Arrange
@@ -106,6 +109,7 @@ func TestTransportAcceptsTLS12AndTLS13(t *testing.T) {
 }
 
 func TestProductionTransportSetsTheMinimumVersion(t *testing.T) {
+	t.Parallel()
 	// Act
 	tr := newTransport()
 
@@ -141,6 +145,7 @@ func redirectServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 }
 
 func TestClientFollowsAtMostThreeRedirects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		hops    int
 		wantErr bool
@@ -189,6 +194,7 @@ func TestClientFollowsAtMostThreeRedirects(t *testing.T) {
 }
 
 func TestRedirectLimitAppliesToClientAllowingHTTP(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	srv, _ := redirectServer(t)
 	u, _ := url.Parse(srv.URL)

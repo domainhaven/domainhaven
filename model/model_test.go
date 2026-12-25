@@ -6,6 +6,7 @@ import (
 )
 
 func TestDeadlineForCountsStartedDays(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	expires := now.Add(36 * time.Hour)
@@ -21,6 +22,7 @@ func TestDeadlineForCountsStartedDays(t *testing.T) {
 }
 
 func TestDeadlineForExpiredDomainIsNegative(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	now := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
 	expires := now.Add(-72 * time.Hour)
@@ -35,6 +37,7 @@ func TestDeadlineForExpiredDomainIsNegative(t *testing.T) {
 }
 
 func TestDeadlineForWithoutExpiry(t *testing.T) {
+	t.Parallel()
 	// Act
 	_, ok := DeadlineFor(Domain{Name: "example-org.test"}, time.Now())
 
@@ -45,6 +48,7 @@ func TestDeadlineForWithoutExpiry(t *testing.T) {
 }
 
 func TestExpiryDatePrefersRDAPOverTheManualDate(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	manual := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	fromRDAP := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
@@ -65,6 +69,7 @@ func TestExpiryDatePrefersRDAPOverTheManualDate(t *testing.T) {
 }
 
 func TestExpiryDateKeepsTheRegistrarDateAndNamesAFilledSource(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	fromRegistrar := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	fromRDAP := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
@@ -85,6 +90,7 @@ func TestExpiryDateKeepsTheRegistrarDateAndNamesAFilledSource(t *testing.T) {
 }
 
 func TestArchivedFollowsArchivedAt(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	at := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
 

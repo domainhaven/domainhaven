@@ -9,6 +9,7 @@ import (
 )
 
 func TestCleanTextRemovesControlAndFormatCharacters(t *testing.T) {
+	t.Parallel()
 	tests := map[string]struct {
 		in    string
 		limit int
@@ -37,6 +38,7 @@ func TestCleanTextRemovesControlAndFormatCharacters(t *testing.T) {
 }
 
 func TestReadErrorBodyIsTrimmedAndLimited(t *testing.T) {
+	t.Parallel()
 	// Act
 	short := registrar.ReadErrorBody(strings.NewReader("  {\"message\":\"x\"}\n"))
 	long := registrar.ReadErrorBody(strings.NewReader(strings.Repeat("a", registrar.MaxErrorBytes+1)))
@@ -51,6 +53,7 @@ func TestReadErrorBodyIsTrimmedAndLimited(t *testing.T) {
 }
 
 func TestACEName(t *testing.T) {
+	t.Parallel()
 	tests := map[string]bool{
 		"portfolio.test":                  true,
 		"xn--bcher-kva.test":              true,

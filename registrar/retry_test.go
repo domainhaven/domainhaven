@@ -14,6 +14,7 @@ import (
 )
 
 func TestRetryWait(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 	const base = registrar.BaseBackoff
 	cases := []struct {
@@ -43,6 +44,7 @@ func TestRetryWait(t *testing.T) {
 }
 
 func TestRetry(t *testing.T) {
+	t.Parallel()
 	errLimited := errors.New("limited")
 	cases := map[string]struct {
 		waits   []time.Duration // je Versuch; null beendet
@@ -87,6 +89,7 @@ func TestRetry(t *testing.T) {
 }
 
 func TestSleepStopsWithTheContext(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

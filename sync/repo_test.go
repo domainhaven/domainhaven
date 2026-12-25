@@ -19,6 +19,7 @@ func (f *fakeEnricher) Enrich(_ context.Context, d model.Domain) *model.RDAPInfo
 }
 
 func TestRunEnrichesManualDomainsOnly(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	prev := model.NewDataset()
@@ -70,6 +71,7 @@ func (r addingReader) ListDomains(ctx context.Context) ([]model.Domain, error) {
 }
 
 func TestRunKeepsADomainAddedWhileItRuns(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	s, _, _ := newSyncer(t, fakeReaders{}, accounts("a"), st)
@@ -92,6 +94,7 @@ func TestRunKeepsADomainAddedWhileItRuns(t *testing.T) {
 }
 
 func TestUpdateLeavesTheDataUnchangedWhenFnFails(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	pub := &recordingPublisher{}
@@ -111,6 +114,7 @@ func TestUpdateLeavesTheDataUnchangedWhenFnFails(t *testing.T) {
 }
 
 func TestRepublishRendersTheStoredData(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	st := store.NewJSONFile(t.TempDir())
 	ds := model.NewDataset()

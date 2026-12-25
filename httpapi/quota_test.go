@@ -22,6 +22,7 @@ func (c *fakeClock) now() time.Time          { return c.t }
 func (c *fakeClock) advance(d time.Duration) { c.t = c.t.Add(d) }
 
 func TestTokenBucketLetsTheBurstThroughAndRefillsOverTime(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	clock := &fakeClock{t: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)}
 	b := newTokenBucket(3, 10*time.Second, clock.now)
@@ -64,6 +65,7 @@ func TestTokenBucketLetsTheBurstThroughAndRefillsOverTime(t *testing.T) {
 }
 
 func TestSyncGateKeepsTheIntervalFromTheLastAcceptedSync(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	clock := &fakeClock{t: time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)}
 	g := &syncGate{interval: time.Minute, now: clock.now}
@@ -101,6 +103,7 @@ func TestSyncGateKeepsTheIntervalFromTheLastAcceptedSync(t *testing.T) {
 }
 
 func TestRetrySecondsRoundsUpToAtLeastOne(t *testing.T) {
+	t.Parallel()
 	cases := map[time.Duration]int{0: 1, time.Millisecond: 1, time.Second: 1, 1500 * time.Millisecond: 2, time.Minute: 60}
 	for in, want := range cases {
 		if got := retrySeconds(in); got != want {
@@ -110,6 +113,7 @@ func TestRetrySecondsRoundsUpToAtLeastOne(t *testing.T) {
 }
 
 func TestLookupsShareAQuotaAndAnswer429WhenItIsUsedUp(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	d := &stubDomains{}
 	h, logs := domainsHandler(t, d)
@@ -146,6 +150,7 @@ func TestLookupsShareAQuotaAndAnswer429WhenItIsUsedUp(t *testing.T) {
 }
 
 func TestLookupQuotaDoesNotCountRefusedRequests(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	d := &stubDomains{}
 	h, _ := domainsHandler(t, d)
@@ -163,6 +168,7 @@ func TestLookupQuotaDoesNotCountRefusedRequests(t *testing.T) {
 }
 
 func TestAddAtTheLimitOfManualDomainsIsAConflict(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	h, _ := domainsHandler(t, &stubDomains{addErr: manual.ErrLimit})
 
@@ -176,6 +182,7 @@ func TestAddAtTheLimitOfManualDomainsIsAConflict(t *testing.T) {
 }
 
 func TestPostSyncTooSoonAfterTheLastIsRefusedWithRetryAfter(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	trigger := &stubTrigger{}
 	h := syncHandler(t, trigger)
@@ -204,6 +211,7 @@ func TestPostSyncTooSoonAfterTheLastIsRefusedWithRetryAfter(t *testing.T) {
 }
 
 func TestPostSyncWhileRunningDoesNotStartTheInterval(t *testing.T) {
+	t.Parallel()
 	// Arrange
 	trigger := &stubTrigger{err: dhsync.ErrBusy}
 	h := syncHandler(t, trigger)
