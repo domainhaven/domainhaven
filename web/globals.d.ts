@@ -11,7 +11,7 @@ interface Window {
 }
 
 // Aus lib/markdown-pages/
-declare const MarkdownPages: { homeUrl: string };
+declare const MarkdownPages: { homeUrl: string; autoLinks: boolean };
 
 // Ereignisse von markdown-pages.js und showdown-forms
 interface DocumentEventMap {

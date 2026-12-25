@@ -111,14 +111,17 @@
 	// Domains mit eigener Erinnerungszeile stehen nicht auch unter "All good";
 	// nach dem Wegklicken kommen sie zurück
 	function showGood(rowless) {
-		var good = document.querySelector('main .dh-good');
+		var good = /** @type {HTMLElement | null} */ (document.querySelector('main .dh-good'));
 		if (!good) {
 			return;
 		}
-		var items = Array.prototype.slice.call(good.querySelectorAll('[data-dh-good]'));
-		var result = noticesCore.leaveOutReminded(items.map(function (li) {
-			return li.getAttribute('data-dh-good');
-		}), rowless);
+		var items = /** @type {HTMLElement[]} */ (Array.prototype.slice.call(good.querySelectorAll('[data-dh-good]')));
+		var result = noticesCore.leaveOutReminded(
+			items.map(function (li) {
+				return li.getAttribute('data-dh-good');
+			}),
+			rowless,
+		);
 		items.forEach(function (li, i) {
 			li.hidden = result.hidden[i];
 		});

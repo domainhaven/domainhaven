@@ -28,6 +28,7 @@ test('search narrows the table, is kept in the address and can be cleared', asyn
 });
 
 test('filters by registrar account and by lock state', async ({ page }) => {
+	await page.getByRole('button', { name: /^Filters/ }).click();
 	await page.getByRole('combobox', { name: 'Registrar' }).selectOption('inwx-demo');
 
 	await expect(row(page, 'portfolio.example')).toBeVisible();
