@@ -72,3 +72,41 @@ describe('account archive button', () => {
 		assert.equal(core.archive.archiveAccountPath('a b/c'), 'api/accounts/a%20b%2Fc/archive');
 	});
 });
+
+describe('message across the reload', () => {
+	function win(search, store = new Map()) {
+		return {
+			location: { search },
+			sessionStorage: {
+				getItem: (key) => store.get(key) ?? null,
+				setItem: (key, value) => store.set(key, value),
+				removeItem: (key) => store.delete(key),
+			},
+		};
+	}
+
+	test('hands the message to the same page exactly once', () => {
+		const here = win('?page=domain-a.example');
+		core.archive.keepDone(here, 'Domain archived.');
+
+		const got = [core.archive.takeDone(here), core.archive.takeDone(here)];
+
+		assert.deepEqual(got, ['Domain archived.', '']);
+	});
+
+	test('drops a message kept for another page', () => {
+		const store = new Map();
+		core.archive.keepDone(win('?page=domain-a.example', store), 'Domain archived.');
+
+		assert.equal(core.archive.takeDone(win('?page=domains', store)), '');
+		assert.equal(store.size, 0);
+	});
+
+	test('stays quiet without session storage', () => {
+		const blocked = { location: { search: '' } };
+
+		core.archive.keepDone(blocked, 'Domain archived.');
+
+		assert.equal(core.archive.takeDone(blocked), '');
+	});
+});

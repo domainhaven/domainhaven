@@ -458,7 +458,8 @@ its first time. The detail page carries an empty element with
 `data-dh-archive` (name, state and button texts as JSON, escaped like
 external data); `web/assets/js/archive.js` turns it into the button, sends
 `POST /api/domains/{name}/archive` or `/restore` with `{}` as the body and
-reloads the page. The path is built and the answer read by functions in
+reloads the page. The message of the result crosses the reload in
+`sessionStorage` (see [Accessibility](ui-design.md#accessibility)). The path is built and the answer read by functions in
 `core-widgets.js`.
 
 An archived record stays in `domains.json` with its data, change history and

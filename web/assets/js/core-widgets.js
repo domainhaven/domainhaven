@@ -58,6 +58,26 @@
 		return 'api/accounts/' + encodeURIComponent(account) + '/archive';
 	}
 
+	// Meldung über das Neuladen hinweg, für dieselbe Seite und nur einmal
+	function keepDone(win, text) {
+		try {
+			win.sessionStorage.setItem('dh-done', win.location.search + '\n' + text);
+		} catch (e) {
+			// ohne Speicher keine Meldung
+		}
+	}
+
+	function takeDone(win) {
+		try {
+			var kept = win.sessionStorage.getItem('dh-done').split('\n');
+			win.sessionStorage.removeItem('dh-done');
+			return kept[0] === win.location.search ? kept[1] : '';
+		} catch (e) {
+			// nichts gemerkt
+			return '';
+		}
+	}
+
 	// --- Kalender-Abo (Fristen-Seite) ---
 
 	var CALENDAR_PATH = /^calendar\.ics\?token=[A-Za-z0-9_-]{1,128}$/;
@@ -381,6 +401,8 @@
 			archiveLabel: archiveLabel,
 			parseArchiveAccount: parseArchiveAccount,
 			archiveAccountPath: archiveAccountPath,
+			keepDone: keepDone,
+			takeDone: takeDone,
 		},
 		notices: {
 			noticeLink: noticeLink,

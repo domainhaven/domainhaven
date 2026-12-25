@@ -1139,7 +1139,7 @@ Archive a domain you have let go, so that it stops showing up without
 losing what DomainHaven knows about it. On the domain's detail page,
 `// archive` has the button **Archive domain**: hide this domain from lists
 and reminders. You can restore it at any time with **Restore domain** on
-the same page.
+the same page. After the page reloads, a line says what happened.
 
 An archived domain:
 
