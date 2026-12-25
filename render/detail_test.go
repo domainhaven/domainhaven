@@ -120,13 +120,15 @@ func TestDetailPageShowsDatesStatusAndProvenance(t *testing.T) {
 	// Assert
 	for _, want := range []string{
 		`<h1 class="dh-visually-hidden">late&#46;example</h1>`,
-		row3(`Expires`, `<span class="dh-mono">28 Nov 2027</span> · <span class="dh-mono">365 days left</span>`, "registrar API"),
-		row3(`Registered`, `<span class="dh-mono">4 May 2009</span>`, "RDAP"),
-		row3(`Last fetched`, `<span class="dh-mono">28 Nov 2026, 09:00 UTC</span>`, "registrar API"),
-		row3(`Lock`, `locked`, "registrar API"),
-		row3(`Auto-renew`, `yes`, "registrar API"),
-		row3(`<span class="dh-mono">clientTransferProhibited</span>`, `The registrar blocks transfers to another registrar (transfer lock).`, "registrar API"),
-		row3(`<span class="dh-mono">server delete prohibited</span>`, `The registry blocks deletion of the domain.`, "registrar API"),
+		`<dt>Expires</dt><dd><span class="dh-mono">28 Nov 2027</span> · <span class="dh-mono">365 days left</span></dd>`,
+		`<dt>Lock</dt><dd>locked</dd>`,
+		`<dt>Auto-renew</dt><dd>yes</dd>`,
+		row2(`Registered`, `<span class="dh-mono">4 May 2009</span> <span class="dh-from">rdap</span>`),
+		row2(`Last fetched`, `<span class="dh-mono">28 Nov 2026, 09:00 UTC</span>`),
+		"From the registrar API unless marked.",
+		row2(`<span class="dh-mono">clientTransferProhibited</span>`, `The registrar blocks transfers to another registrar (transfer lock).`),
+		row2(`<span class="dh-mono">server delete prohibited</span>`, `The registry blocks deletion of the domain.`),
+		"From the registrar API.",
 		"<td>" + msg.Detail.StatusUnknown + "</td>",
 		`<a href="?page=domains">Back to all domains</a>`,
 	} {
@@ -140,10 +142,10 @@ func TestProvenanceLabels(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	cases := map[model.Source]string{
-		model.SourceRegistrar: "registrar API",
+		model.SourceRegistrar: "the registrar API",
 		model.SourceRDAP:      "RDAP",
-		model.SourceManual:    "entered by hand",
-		"":                    "–",
+		model.SourceManual:    "the entry by hand",
+		"":                    "",
 	}
 
 	for src, want := range cases {
@@ -164,12 +166,11 @@ func TestDetailPageOfAManualDomainShowsNotesNameserversAndRDAP(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{
-		`<tr><td>Expires</td><td><span class="dh-mono">` + fixedNow.AddDate(0, 0, 20).Format("2 Jan 2006") + `</span> · `,
-		row3("Registrar (RDAP)", "Example Registrar", "RDAP"),
-		"<tr><td>Entered</td>",
-		`<tr><td><span class="dh-mono">ns1&#46;example</span></td><td data-label="From">RDAP</td></tr>`,
-		msg.Detail.SectionNotes,
-		msg.Detail.NoNotes,
+		`<dt>Expires</dt><dd><span class="dh-mono">` + fixedNow.AddDate(0, 0, 20).Format("2 Jan 2006") + `</span>`,
+		row2("Registrar (RDAP)", "Example Registrar"),
+		`<tr><td><span class="dh-mono">ns1&#46;example</span></td></tr>`,
+		"From RDAP.",
+		"notes",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("detail page lacks %q:\n%s", want, page)
@@ -193,8 +194,8 @@ func TestDetailPageShowsPricesAndHistoryNewestFirst(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{
-		row3("Renewal price", `<span class="dh-mono">&#8364;9&#46;90</span>`, "entered by hand"),
-		row3("When added", `<span class="dh-mono">&#8364;8&#46;90</span> on <span class="dh-mono">10 Jan 2025</span>`, "entered by hand"),
+		row2("Renewal price", `<span class="dh-mono">&#8364;9&#46;90</span>`),
+		row2("When added", `<span class="dh-mono">&#8364;8&#46;90</span> on <span class="dh-mono">10 Jan 2025</span>`),
 		`Renewed until <span class="dh-mono">10 Jan 2027</span> at <span class="dh-mono">&#8364;9&#46;90</span>`,
 		`Renewal price recorded: <span class="dh-mono">&#8364;8&#46;90</span>`,
 		msg.History.NotStarted,
@@ -210,10 +211,102 @@ func TestDetailPageShowsPricesAndHistoryNewestFirst(t *testing.T) {
 	}
 }
 
-// row3 ist eine Zeile einer dreispaltigen Tabelle der Detailseite mit der
-// Herkunft in der letzten Spalte.
-func row3(label, value, from string) string {
-	return "<tr><td>" + label + "</td><td>" + value + "</td><td data-label=\"From\">" + from + "</td></tr>"
+// row2 ist eine Zeile einer zweispaltigen Tabelle der Detailseite.
+func row2(label, value string) string {
+	return "<tr><td>" + label + "</td><td>" + value + "</td></tr>"
+}
+
+func TestDetailSummaryNamesTheNextStep(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ds := model.NewDataset()
+	expired := fixedNow.AddDate(0, 0, -3)
+	later := fixedNow.AddDate(1, 0, 0)
+	ds.Domains = []model.Domain{
+		{Name: "gone.example", Account: "Hetzner", Source: model.SourceManual, Expires: &expired, Locked: ptr(false)},
+		{Name: "moving.example", Account: "Hetzner", Source: model.SourceRegistrar, Expires: &later, Status: "ACTIVE, TRANSFER_OUT_IN_PROGRESS", Locked: ptr(false)},
+		{Name: "fine.example", Account: "Hetzner", Source: model.SourceRegistrar, Expires: &later, Locked: ptr(true)},
+	}
+
+	// Act
+	pages := Pages(ds, fixedNow)
+
+	// Assert
+	cases := map[string][]string{
+		"domain-gone.example":   {"dh-row dh-state dh-row-problem", msg.Detail.NextStep, "Renew it at Hetzner"},
+		"domain-moving.example": {"dh-row dh-state dh-row-problem", "<dt>Transfer</dt>", "If you did not start it, stop it at Hetzner", "A transfer to another registrar is in progress."},
+	}
+	for page, wants := range cases {
+		for _, want := range wants {
+			if !strings.Contains(string(pages[page]), want) {
+				t.Errorf("%s lacks %q:\n%s", page, want, pages[page])
+			}
+		}
+	}
+	if fine := string(pages["domain-fine.example"]); strings.Contains(fine, msg.Detail.NextStep) || strings.Contains(fine, "dh-row-problem") {
+		t.Errorf("a fine domain shows a next step:\n%s", fine)
+	}
+}
+
+func TestDetailPageCollapsesWhatIsNotKnown(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{{Name: "bare.example", Account: "Hetzner", Source: model.SourceManual}}
+
+	// Act
+	page := string(Pages(ds, fixedNow)["domain-bare.example"])
+
+	// Assert
+	want := "No data for: registration date, last change, lock, auto-renew, status codes, notes, name servers, prices."
+	if !strings.Contains(page, want) {
+		t.Errorf("page lacks %q:\n%s", want, page)
+	}
+	for _, label := range []string{msg.Detail.SectionStatus, msg.Detail.SectionNameservers, msg.Detail.SectionPrices, msg.History.Section, "<td>–</td>"} {
+		if strings.Contains(page, label) {
+			t.Errorf("empty page still shows %q:\n%s", label, page)
+		}
+	}
+}
+
+func TestEveryKnownStatusCodeIsExplained(t *testing.T) {
+	t.Parallel()
+	// Codes aus den Vorschaudaten und den Testdaten der Adapter und von RDAP
+	codes := []string{
+		"OK", "ok", "ACTIVE", "TRANSFER_OUT_IN_PROGRESS", "TRANSFER PENDING",
+		"expired", "suspended", "outgoing_transfer",
+		"client delete prohibited", "client transfer prohibited", "client update prohibited",
+	}
+
+	for _, code := range codes {
+		// Act
+		_, ok := StatusExplanation(code)
+
+		// Assert
+		if !ok {
+			t.Errorf("status code %q has no explanation", code)
+		}
+	}
+}
+
+func TestATransferInProgressNeedsALook(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	later := fixedNow.AddDate(1, 0, 0)
+	cases := []string{"ACTIVE, TRANSFER_OUT_IN_PROGRESS", "TRANSFER PENDING", "outgoing_transfer", "pending transfer"}
+
+	for _, status := range cases {
+		// Act
+		row := classify(model.Domain{Name: "a.example", Expires: &later, Status: status}, fixedNow)
+
+		// Assert
+		if row.finding != findingTransfer {
+			t.Errorf("classify(%q) finding = %v, want transfer", status, row.finding)
+		}
+	}
+	if row := classify(model.Domain{Name: "a.example", Expires: &later, Status: "transfer period"}, fixedNow); row.finding != findingNone {
+		t.Errorf("a finished transfer needs a look: %v", row.finding)
+	}
 }
 
 func contactsFor(name string, rec model.ContactRecord) map[string]model.ContactRecord {

@@ -22,6 +22,7 @@ const (
 	findingNone finding = iota
 	findingExpired
 	findingSoon
+	findingTransfer
 	findingUnlocked
 	findingUnknown
 )
@@ -38,20 +39,36 @@ func classify(d model.Domain, now time.Time) overviewRow {
 	dl, ok := model.DeadlineFor(d, now)
 	row := overviewRow{domain: d, deadline: dl, known: ok}
 	switch {
+	case ok && dl.DaysLeft < 0:
+		row.finding = findingExpired
+	case ok && dl.DaysLeft <= SoonDays:
+		row.finding = findingSoon
+	case transferInProgress(d):
+		row.finding = findingTransfer
 	case !ok:
 		row.finding = findingUnknown
-	case dl.DaysLeft < 0:
-		row.finding = findingExpired
-	case dl.DaysLeft <= SoonDays:
-		row.finding = findingSoon
 	case d.Locked != nil && !*d.Locked:
 		row.finding = findingUnlocked
 	}
 	return row
 }
 
-// Reihenfolge unter "needs attention": abgelaufen, bald, entsperrt, unbekannt;
-// innerhalb davon nach Frist.
+// transferStates sind die Statuscodes (statusKey) eines laufenden Transfers:
+// EPP und RDAP, INWX, IONOS und OVHcloud. transferperiod heißt dagegen, dass
+// er abgeschlossen ist.
+var transferStates = []string{"pendingtransfer", "transferpending", "transferoutinprogress", "outgoingtransfer"}
+
+// transferInProgress meldet, ob der Status von d einen laufenden Transfer
+// nennt.
+func transferInProgress(d model.Domain) bool {
+	status, _ := domainStatus(d)
+	return slices.ContainsFunc(statusCodes(status), func(c string) bool {
+		return slices.Contains(transferStates, statusKey(c))
+	})
+}
+
+// Reihenfolge unter "needs a look": abgelaufen, bald, Transfer, entsperrt,
+// unbekannt; innerhalb davon nach Frist.
 func compareRows(a, b overviewRow) int {
 	if a.finding != b.finding && a.finding != findingNone && b.finding != findingNone {
 		return cmp.Compare(a.finding, b.finding)
@@ -201,10 +218,11 @@ func oldestSuccess(accounts []model.AccountStatus) *time.Time {
 	return oldest
 }
 
-func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.AccountStatus) {
+// attention ist der Befund einer Zeile: die Farbrolle, die Statusmarken und
+// der nächste Schritt. Übersicht und Detailseite nutzen denselben Text.
+func attention(row overviewRow, accounts []model.AccountStatus) (role, tag, hint string) {
 	d := row.domain
 	registrar := accountLabel(d.Account, accounts)
-	var role, tag, hint string
 	switch row.finding {
 	case findingExpired:
 		role = "problem"
@@ -223,8 +241,18 @@ func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.Accoun
 		}
 		if d.Locked != nil && !*d.Locked {
 			tag += mark("problem", "✕", msg.TagUnlocked)
-			hint += " " + fmt.Sprintf(msg.HintUnlocked, registrar)
+			// Während eines Transfers nicht zum Sperren raten
+			if !transferInProgress(d) {
+				hint += " " + fmt.Sprintf(msg.HintUnlocked, registrar)
+			}
 		}
+	case findingTransfer:
+		role = "problem"
+		tag = mark("problem", "✕", msg.TagTransfer)
+		if d.Locked != nil && !*d.Locked {
+			tag += mark("problem", "✕", msg.TagUnlocked)
+		}
+		hint = fmt.Sprintf(msg.HintTransfer, registrar)
 	case findingUnlocked:
 		role = "problem"
 		tag = mark("problem", "✕", msg.TagUnlocked)
@@ -234,6 +262,16 @@ func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.Accoun
 		tag = mark("tip", "i", msg.TagUnknown)
 		hint = fmt.Sprintf(msg.HintUnknown, PageAddDomain)
 	}
+	if (row.finding == findingExpired || row.finding == findingSoon) && transferInProgress(d) {
+		tag += mark("problem", "✕", msg.TagTransfer)
+		hint += " " + fmt.Sprintf(msg.HintTransfer, registrar)
+	}
+	return role, tag, hint
+}
+
+func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.AccountStatus) {
+	d := row.domain
+	role, tag, hint := attention(row, accounts)
 
 	var meta []string
 	if row.known {
