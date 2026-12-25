@@ -3,49 +3,31 @@
 // meldet das Absenden als Ereignis "mdp:form-submit". Antworten werden nur über
 // textContent eingefügt, nie als HTML. Die Texte stehen als JSON im Attribut
 // data-dh-add der Seite (render/strings.go); Anfragedaten und Ergebniszeilen
-// baut core.js.
+// baut core-forms.js.
 (function () {
 	'use strict';
 
 	var core = window.DomainHavenCore;
 	var lookupCore = core.lookup;
 
+	var el = core.el;
+
 	// Ohne lesbare Texte zeigt translate den Schlüssel
-	function t(key, vars) {
+	function pageTexts() {
 		var root = document.querySelector('main [data-dh-add]');
-		var texts = {};
 		try {
-			texts = JSON.parse(root.getAttribute('data-dh-add')) || {};
+			return JSON.parse(root.getAttribute('data-dh-add')) || {};
 		} catch (e) {
-			// bleibt leer
+			return {};
 		}
-		return core.translate(texts, key, vars);
+	}
+
+	function t(key, vars) {
+		return core.translate(pageTexts(), key, vars);
 	}
 
 	function post(path, body) {
-		return fetch(core.apiUrl(path, location), {
-			method: 'POST',
-			credentials: 'same-origin',
-			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-			body: JSON.stringify(body),
-		}).then(function (response) {
-			return response.json().catch(function () {
-				return {};
-			}).then(function (data) {
-				return { ok: response.ok, status: response.status, data: data };
-			});
-		});
-	}
-
-	function el(tag, text, className) {
-		var node = document.createElement(tag);
-		if (text !== undefined && text !== null) {
-			node.textContent = String(text);
-		}
-		if (className) {
-			node.className = className;
-		}
-		return node;
+		return core.request('POST', path, body);
 	}
 
 	// Ergebnisbereich direkt nach dem Formular, mit aria-live für Screenreader
@@ -64,7 +46,7 @@
 
 	function showError(box, res) {
 		box.classList.add('dh-result-error');
-		box.appendChild(el('p', lookupCore.requestError(res)));
+		box.appendChild(el('p', core.responseError(pageTexts(), res)));
 	}
 
 	function showLookup(box, data) {

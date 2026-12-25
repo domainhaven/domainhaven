@@ -8,7 +8,7 @@
 #   scripts/check.sh lint       golangci-lint mit gosec (.golangci.yml)
 #   scripts/check.sh test       go test -race mit Messung der Abdeckung
 #                               (scripts/go-coverage.sh)
-#   scripts/check.sh js         JavaScript-Tests (node --test, 100 % core.js)
+#   scripts/check.sh js         JavaScript-Tests (node --test, 100 % core*.js)
 #   scripts/check.sh vuln       govulncheck
 #   scripts/check.sh vendored   Prüfsummen der Bibliotheken unter web/lib/
 #                               gegen web/vendored.txt (ohne Docker)
@@ -134,10 +134,10 @@ check_fuzz() {
 }
 
 check_js() {
-	# Tests, node --check für jede .js-Datei unter web/ und volle Abdeckung von core.js
+	# Tests, node --check für jede .js-Datei unter web/ und volle Abdeckung von core*.js
 	docker run --rm -v "$host_repo:/src" -w /src "$NODE_IMAGE" \
 		node --test --experimental-test-coverage \
-		--test-coverage-include=web/assets/js/core.js \
+		--test-coverage-include='web/assets/js/core*.js' \
 		--test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
 		'web/tests/*.test.mjs'
 }

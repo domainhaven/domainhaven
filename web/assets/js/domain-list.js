@@ -5,7 +5,7 @@
 // Skript bleibt die vollständige Tabelle stehen. Der Zustand steht in der URL
 // (?page=domains&q=…&tld=de&sort=expiry), damit Ansichten als Lesezeichen
 // taugen. Werte von außen kommen nur über textContent und value in die Seite.
-// Filter, Sortierung und URL-Zustand stehen als reine Funktionen in core.js.
+// Filter, Sortierung und URL-Zustand stehen als reine Funktionen in core-list.js.
 // Die Ansicht (Tabelle oder kompakt) steht ebenfalls in der URL (view=compact)
 // und zusätzlich in localStorage, damit der Browser sie sich merkt.
 (function () {
@@ -18,16 +18,7 @@
 	var SELECT_KEYS = list.SELECT_KEYS;
 	var MAX_QUERY = list.MAX_QUERY;
 
-	function el(tag, text, className) {
-		var node = document.createElement(tag);
-		if (text !== undefined && text !== null) {
-			node.textContent = String(text);
-		}
-		if (className) {
-			node.className = className;
-		}
-		return node;
-	}
+	var el = core.el;
 
 	// writeState ersetzt den Eintrag im Verlauf
 	function writeState(state) {

@@ -2,7 +2,7 @@
 // "// needs a look" in der Übersicht. Beide holt das Skript über GET
 // /api/notices; welche Hinweise eine Anfrage sehen darf, entscheidet der
 // Server. Wegklicken schickt POST /api/notices/dismiss, die Antwort ist die
-// neue Liste. Prüfungen und Texte kommen aus core.js; Inhalte nur über
+// neue Liste. Prüfungen und Texte kommen aus core-widgets.js; Inhalte nur über
 // textContent in die Seite.
 (function () {
 	'use strict';
@@ -11,27 +11,11 @@
 	var noticesCore = core.notices;
 	var pending = null;
 
-	function request(method, body) {
-		var path = method === 'POST' ? 'api/notices/dismiss' : 'api/notices';
-		var init = { method: method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
-		if (body) {
-			init.headers['Content-Type'] = 'application/json';
-			init.body = body;
-		}
-		return fetch(core.apiUrl(path, location), init).then(function (response) {
-			return response.json().catch(function () {
-				return {};
-			}).then(function (data) {
-				return { ok: response.ok, status: response.status, data: data };
-			});
-		});
-	}
-
 	// Ein Abruf je Seite für Kopfzeile und Übersicht; ohne Hinweise (etwa
 	// ohne die Route) bleibt beides versteckt
 	function load() {
 		if (!pending) {
-			pending = request('GET').then(function (res) {
+			pending = core.request('GET', 'api/notices').then(function (res) {
 				return res.ok ? noticesCore.parseNotices(res.data) : null;
 			}, function () {
 				return null;
@@ -133,13 +117,13 @@
 		function dismiss(ids, button) {
 			button.disabled = true;
 			status.textContent = core.translate(texts, 'saving');
-			request('POST', noticesCore.dismissBody(ids)).then(function (res) {
+			core.request('POST', 'api/notices/dismiss', noticesCore.dismissBody(ids)).then(function (res) {
 				var next = res.ok ? noticesCore.parseNotices(res.data) : null;
 				if (next) {
 					update(next);
 					return;
 				}
-				status.textContent = noticesCore.noticeError(texts, res);
+				status.textContent = core.responseError(texts, res);
 				button.disabled = false;
 			}, function () {
 				status.textContent = core.translate(texts, 'unreachable');

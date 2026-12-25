@@ -1199,6 +1199,23 @@ main form button:disabled {
   border-left-color: var(--dh-alarm);
 }
 
+/* Letzte Rettung bei einem unerwarteten Fehler (core.js, watchErrors) */
+.dh-fatal {
+  box-sizing: border-box;
+  width: calc(100% - 2.5rem);
+  max-width: 65.5rem;
+  margin: 1rem auto 0;
+  padding: 0.8rem 1rem;
+  background: var(--dh-surface);
+  border: 1px solid var(--dh-border);
+  border-left: 4px solid var(--dh-alarm);
+  border-radius: var(--dh-radius-small);
+}
+
+.dh-fatal[hidden] {
+  display: none;
+}
+
 /* Konten in config.json (Seite "Registrars"), gebaut von registrars.js */
 .dh-accounts {
   margin-bottom: 1.5rem;

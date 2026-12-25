@@ -1,8 +1,8 @@
-// Tests für die Felder mit Schlüssel (core.js): Link zum Kalender-Abo auf
+// Tests für die Felder mit Schlüssel (core-widgets.js): Link zum Kalender-Abo auf
 // der Fristen-Seite und Schlüssel für Dashboards auf der Statistik-Seite
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import core from '../assets/js/core.js';
+import core from '../assets/js/core-widgets.js';
 
 const calendar = core.calendar;
 const token = 'AbC-123_xyzAbC-123_xyzAbC-123_xyzAbC-123_x';

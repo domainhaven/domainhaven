@@ -136,7 +136,10 @@ that others use.
 
 **Self-hosted ntfy.** With access control on (`auth-file` set and
 `auth-default-access: deny-all` in `server.yml`), create a user for
-DomainHaven, allow it to write to the topic and create a token:
+DomainHaven, allow it to write to the topic and create a token. Run the
+commands where the ntfy server runs, for a container for example with
+`docker exec -it ntfy ntfy user add domainhaven`; `user add` asks for a
+password:
 
 ```sh
 ntfy user add domainhaven
@@ -144,8 +147,14 @@ ntfy access domainhaven domainhaven-<your topic> write
 ntfy token add domainhaven
 ```
 
-Give your own user read access to the same topic for your devices
-(`ntfy access <you> domainhaven-<your topic> read`).
+Give your own user read access to the same topic for your devices. If you
+have no ntfy user yet, create it first; `ntfy access` fails for a user that
+does not exist:
+
+```sh
+ntfy user add <you>
+ntfy access <you> domainhaven-<your topic> read
+```
 
 **ntfy.sh.** Sign in to the ntfy web app, reserve the topic for your account
 in the account settings and create an access token there.
@@ -157,10 +166,13 @@ the environment only, never from `config.json`, and never logged.
 
 ### 4. Configure DomainHaven
 
-With `docker run`:
+With `docker run` (leave out `DOMAINHAVEN_NTFY_URL` for ntfy.sh; the token
+file holds the `tk_...` token on one line):
 
 ```sh
 docker run ... \
+  -v "$PWD/secrets/ntfy_token:/run/secrets/ntfy_token:ro" \
+  -e DOMAINHAVEN_NTFY_URL=https://ntfy.portfolio.example \
   -e DOMAINHAVEN_NTFY_TOPIC=domainhaven-<your topic> \
   -e DOMAINHAVEN_NTFY_TOKEN_FILE=/run/secrets/ntfy_token \
   -e DOMAINHAVEN_BASE_URL=https://domains.portfolio.example \
