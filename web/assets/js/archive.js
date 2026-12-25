@@ -36,6 +36,7 @@
 			core.request('POST', path, {}).then(
 				function (res) {
 					if (res.ok) {
+						archiveCore.keepDone(window, texts.done);
 						location.reload();
 						return;
 					}
@@ -52,14 +53,28 @@
 		root.textContent = '';
 		root.appendChild(button);
 		root.appendChild(status);
+		return status;
 	}
 
-	function setupDomain(root) {
+	// Text erst nach der leeren Zeile, damit Screenreader ihn melden
+	function announce(status, text) {
+		status.tabIndex = -1;
+		setTimeout(function () {
+			status.textContent = text;
+			status.focus();
+		}, 100);
+	}
+
+	function setupDomain(root, done) {
 		var data = archiveCore.parseArchive(root.getAttribute('data-dh-archive'));
 		if (!data) {
 			return;
 		}
-		addButton(root, data.texts, archiveCore.archiveLabel(data.texts, data.archived), archiveCore.archivePath(data.domain, data.archived));
+		var status = addButton(root, data.texts, archiveCore.archiveLabel(data.texts, data.archived), archiveCore.archivePath(data.domain, data.archived));
+		if (done) {
+			root.closest('details').open = true;
+			announce(status, done);
+		}
 	}
 
 	function setupAccount(root) {
@@ -75,9 +90,16 @@
 		if (!event.detail || event.detail.region !== 'main') {
 			return;
 		}
+		var done = archiveCore.takeDone(window);
 		var domain = document.querySelector('main [data-dh-archive]');
 		if (domain) {
-			setupDomain(domain);
+			setupDomain(domain, done);
+		} else if (done) {
+			// Der Knopf des Kontos ist weg: Meldung oben
+			var status = core.el('p', '', 'dh-archive-status');
+			status.setAttribute('role', 'status');
+			document.querySelector('main').prepend(status);
+			announce(status, done);
 		}
 		document.querySelectorAll('main [data-dh-archive-account]').forEach(setupAccount);
 	});

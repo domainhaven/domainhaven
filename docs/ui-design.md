@@ -432,7 +432,11 @@ Pages reflow at 320 px and at 200 % zoom without sideways scrolling; wide
 tables scroll inside their own frame and can be enlarged in a dialog
 (Escape closes it, focus goes back to its button). Results, counts and
 errors are announced through `role="status"` regions that exist before
-their first text; confirmations use the browser's own dialog. Charts are
+their first text; confirmations use the browser's own dialog. Archiving and
+restoring reload the page: the script keeps the result in `sessionStorage`,
+writes it into a status line after the reload and moves focus there (the line
+of the domain's `// archive` section, or one at the top of the page after
+*Archive N domains*). Charts are
 hidden from screen readers and come with a table.
 
 `e2e/accessibility.spec.mjs` checks the parts that are cheap to check on

@@ -151,7 +151,12 @@ type archiveData struct {
 // Text, damit Showdown im Attribut nichts als Markdown liest.
 func writeArchive(b *bytes.Buffer, name string, archived bool) {
 	t := msg.Detail
-	data, err := json.Marshal(archiveData{Domain: name, Archived: archived, Texts: t.Archive})
+	texts := t.Archive
+	texts.Done = t.ArchiveDone
+	if archived {
+		texts.Done = t.RestoreDone
+	}
+	data, err := json.Marshal(archiveData{Domain: name, Archived: archived, Texts: texts})
 	if err != nil {
 		// Feste Strings und ein geprüfter Name; Marshal kann hier nicht scheitern
 		panic(err)

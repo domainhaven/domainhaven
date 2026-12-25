@@ -96,6 +96,7 @@ type messages struct {
 	ArchiveAccount        string // %s: Anzahl Domains
 	ArchiveAccountLabel   string // %s: Anzahl Domains, %s: Konto
 	ArchiveAccountConfirm string // %s: Anzahl Domains, %s: Konto
+	ArchiveAccountDone    string // %s: Anzahl Domains
 	DaysLeft              string // %s: Anzahl Tage
 
 	// Domains und ihre Unterseiten
@@ -343,6 +344,7 @@ var enGB = messages{
 	HintNotConfigured:     "This account is no longer configured, for example because a variable was renamed. DomainHaven keeps its %s from the last successful sync. Set it up again on the <a href=\"?page=%s\">Registrars page</a>, or archive the domains you no longer have, all at once here or one by one on their pages.",
 	ArchiveAccount:        "Archive %s",
 	ArchiveAccountLabel:   "Archive %s of the account %s",
+	ArchiveAccountDone:    "%s archived.",
 	ArchiveAccountConfirm: "Archive %s of the account %s? Archived domains are hidden from lists and reminders and stay archived even if you set the account up again. You can restore each one on its page.",
 	DaysLeft:              "%s left",
 
@@ -671,6 +673,8 @@ var enGB = messages{
 		ArchiveLead:    "Archive: hide this domain from lists and reminders. You can restore it at any time.",
 		ArchivedNote:   "<strong>Archived on %s.</strong> This domain is hidden from the overview, the deadlines and the statistics, and DomainHaven keeps its data and price history as they are. Restore it to show it again.",
 		LostNote:       "<strong>Archived by the sync on %s:</strong> its registrar account was synced and no longer lists this domain, for example after a transfer. If the registrar lists it again, the next sync restores it.",
+		ArchiveDone:    "Domain archived.",
+		RestoreDone:    "Domain restored.",
 		Archive: archiveUI{
 			Archive:     "Archive domain",
 			Restore:     "Restore domain",
@@ -934,6 +938,7 @@ type detailUI struct {
 	HintArchive, HintRestore            string
 	ArchivedNote                        string // %s: Zeitpunkt des Archivierens
 	LostNote                            string // %s: Zeitpunkt, zu dem der Sync die Domain archiviert hat
+	ArchiveDone, RestoreDone            string
 	Archive                             archiveUI
 	Tools                               map[string]string
 	StatusCodes                         map[string]string
@@ -971,6 +976,7 @@ type historyUI struct {
 type archiveUI struct {
 	Archive     string `json:"archive"`
 	Restore     string `json:"restore"`
+	Done        string `json:"done"` // Meldung nach dem Neuladen
 	Saving      string `json:"saving"`
 	Unreachable string `json:"unreachable"`
 	Failed      string `json:"failed"`
@@ -1185,6 +1191,7 @@ type archiveAccountUI struct {
 	Button      string `json:"button"`
 	Label       string `json:"label"`
 	Confirm     string `json:"confirm"`
+	Done        string `json:"done"`
 	Saving      string `json:"saving"`
 	Unreachable string `json:"unreachable"`
 	Failed      string `json:"failed"`

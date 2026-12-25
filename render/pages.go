@@ -714,6 +714,7 @@ func writeArchiveAccount(b *bytes.Buffer, st model.AccountStatus, domains []mode
 		Button:      fmt.Sprintf(msg.ArchiveAccount, countDomains(n)),
 		Label:       fmt.Sprintf(msg.ArchiveAccountLabel, countDomains(n), accountName(st)),
 		Confirm:     fmt.Sprintf(msg.ArchiveAccountConfirm, countDomains(n), accountName(st)),
+		Done:        fmt.Sprintf(msg.ArchiveAccountDone, countDomains(n)),
 		Saving:      t.Saving,
 		Unreachable: t.Unreachable,
 		Failed:      t.Failed,

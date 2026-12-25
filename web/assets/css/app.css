@@ -1980,10 +1980,6 @@ td:has(br) {
   font-size: var(--dh-text-s);
 }
 
-.dh-archive-status:empty {
-  display: none;
-}
-
 .dh-keylink-row {
   display: flex;
   flex-wrap: wrap;
