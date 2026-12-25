@@ -39,10 +39,10 @@ func TestServeLogsEveryChangeAtTheDefaultLogLevel(t *testing.T) {
 	}{
 		{"/api/accounts", `{"id": "hetzner", "adapter": "manual", "label": "Hetzner"}`, http.StatusCreated},
 		{"/api/accounts/hetzner", `{"adapter": "manual", "label": "Hetzner Online"}`, http.StatusOK},
-		{"/api/domains/lookup", `{"domain": "example.com"}`, http.StatusOK},
-		{"/api/domains", `{"domain": "example.com", "account": "Hetzner"}`, http.StatusCreated},
-		{"/api/domains/example.com/archive", `{}`, http.StatusOK},
-		{"/api/domains/example.com/restore", `{}`, http.StatusOK},
+		{"/api/domains/lookup", `{"domain": "example-com.test"}`, http.StatusOK},
+		{"/api/domains", `{"domain": "example-com.test", "account": "Hetzner"}`, http.StatusCreated},
+		{"/api/domains/example-com.test/archive", `{}`, http.StatusOK},
+		{"/api/domains/example-com.test/restore", `{}`, http.StatusOK},
 		{"/api/calendar/reset", `{}`, http.StatusOK},
 		{"/api/accounts/hetzner/delete", `{}`, http.StatusOK},
 		// Eine abgelehnte Änderung steht als Fehlschlag im Log

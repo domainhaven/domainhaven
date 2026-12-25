@@ -15,7 +15,7 @@ import (
 
 func TestDomainNameTLDSetsTheEndingApart(t *testing.T) {
 	cases := map[string]string{
-		"example.com":       `<span class="dh-sld">example</span><span class="dh-tld">&#46;com</span>`,
+		"example-com.test":  `<span class="dh-sld">example&#45;com</span><span class="dh-tld">&#46;test</span>`,
 		"shop.example.co":   `<span class="dh-sld">shop&#46;example</span><span class="dh-tld">&#46;co</span>`,
 		"xn--mnchen-3ya.de": `<span class="dh-sld">münchen</span><span class="dh-tld">&#46;de</span>`,
 		"localhost":         `localhost`,

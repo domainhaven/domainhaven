@@ -61,7 +61,7 @@ func TestBuildWritesAValidCalendarFrame(t *testing.T) {
 }
 
 func TestBuildHasNoVersionInformation(t *testing.T) {
-	feed := string(Build([]model.Domain{{Name: "example.com", Expires: at("2027-01-15T12:00:00Z"), Source: model.SourceRegistrar}}, Options{Now: stamp}))
+	feed := string(Build([]model.Domain{{Name: "example-com.test", Expires: at("2027-01-15T12:00:00Z"), Source: model.SourceRegistrar}}, Options{Now: stamp}))
 	for _, bad := range []string{"dev", "edge", "0.1", "commit"} {
 		if strings.Contains(strings.ToLower(feed), bad) {
 			t.Errorf("feed contains %q:\n%s", bad, feed)
@@ -107,15 +107,15 @@ func TestBuildWritesOneAllDayEventPerActiveDomain(t *testing.T) {
 
 func TestBuildKeepsTheUIDWhenTheExpiryDateChanges(t *testing.T) {
 	// Arrange
-	before := []model.Domain{{Name: "example.com", Source: model.SourceRegistrar, Expires: at("2027-01-15T00:00:00Z")}}
-	after := []model.Domain{{Name: "example.com", Source: model.SourceRegistrar, Expires: at("2028-01-15T00:00:00Z")}}
+	before := []model.Domain{{Name: "example-com.test", Source: model.SourceRegistrar, Expires: at("2027-01-15T00:00:00Z")}}
+	after := []model.Domain{{Name: "example-com.test", Source: model.SourceRegistrar, Expires: at("2028-01-15T00:00:00Z")}}
 
 	// Act
 	a := events(t, Build(before, Options{Now: stamp}))[0]
 	b := events(t, Build(after, Options{Now: stamp}))[0]
 
 	// Assert
-	uid := "UID:expiry-example.com@domainhaven\r\n"
+	uid := "UID:expiry-example-com.test@domainhaven\r\n"
 	if !strings.Contains(a, uid) || !strings.Contains(b, uid) {
 		t.Errorf("UID differs:\n%s\n%s", a, b)
 	}
@@ -126,8 +126,8 @@ func TestBuildKeepsTheUIDWhenTheExpiryDateChanges(t *testing.T) {
 
 func TestBuildTakesTheEarliestExpiryPerName(t *testing.T) {
 	domains := []model.Domain{
-		{Name: "example.com", Account: "a", Source: model.SourceRegistrar, Expires: at("2027-03-01T00:00:00Z")},
-		{Name: "example.com", Account: "b", Source: model.SourceRegistrar, Expires: at("2027-02-01T00:00:00Z")},
+		{Name: "example-com.test", Account: "a", Source: model.SourceRegistrar, Expires: at("2027-03-01T00:00:00Z")},
+		{Name: "example-com.test", Account: "b", Source: model.SourceRegistrar, Expires: at("2027-02-01T00:00:00Z")},
 	}
 	got := events(t, Build(domains, Options{Now: stamp}))
 	if len(got) != 1 || !strings.Contains(got[0], "DTSTART;VALUE=DATE:20270201") || !strings.Contains(got[0], "Registrar account: b.") {
@@ -145,7 +145,7 @@ func TestBuildShowsUnicodeNamesAndKeepsPunycodeInTheUID(t *testing.T) {
 
 func TestBuildAddsAnAlarmPerReminderDayAt9(t *testing.T) {
 	// Arrange
-	domains := []model.Domain{{Name: "example.com", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
+	domains := []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
 
 	// Act
 	got := events(t, Build(domains, Options{Days: []int{30, 1, 0}, Now: stamp}))[0]
@@ -155,9 +155,9 @@ func TestBuildAddsAnAlarmPerReminderDayAt9(t *testing.T) {
 		t.Errorf("got %d alarms, want 3:\n%s", n, got)
 	}
 	for _, want := range []string{
-		"DESCRIPTION:example.com expires in 30 days\r\nTRIGGER:-P29DT15H\r\n",
-		"DESCRIPTION:example.com expires tomorrow\r\nTRIGGER:-P0DT15H\r\n",
-		"DESCRIPTION:example.com expires today\r\nTRIGGER:PT9H\r\n",
+		"DESCRIPTION:example-com.test expires in 30 days\r\nTRIGGER:-P29DT15H\r\n",
+		"DESCRIPTION:example-com.test expires tomorrow\r\nTRIGGER:-P0DT15H\r\n",
+		"DESCRIPTION:example-com.test expires today\r\nTRIGGER:PT9H\r\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("event lacks %q:\n%s", want, got)
@@ -166,19 +166,19 @@ func TestBuildAddsAnAlarmPerReminderDayAt9(t *testing.T) {
 }
 
 func TestBuildWithoutReminderDaysHasNoAlarms(t *testing.T) {
-	domains := []model.Domain{{Name: "example.com", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
+	domains := []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
 	if got := string(Build(domains, Options{Days: []int{}, Now: stamp})); strings.Contains(got, "VALARM") {
 		t.Errorf("feed has alarms:\n%s", got)
 	}
 }
 
 func TestBuildLinksTheDetailPageWithABaseURL(t *testing.T) {
-	domains := []model.Domain{{Name: "example.com", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
+	domains := []model.Domain{{Name: "example-com.test", Source: model.SourceManual, Expires: at("2027-01-15T00:00:00Z")}}
 
-	with := events(t, Build(domains, Options{BaseURL: "https://dh.example.net/app/", Now: stamp}))[0]
+	with := events(t, Build(domains, Options{BaseURL: "https://dh.portfolio.test/app/", Now: stamp}))[0]
 	without := events(t, Build(domains, Options{Now: stamp}))[0]
 
-	if !strings.Contains(with, "URL:https://dh.example.net/app/?page=domain-example.com\r\n") {
+	if !strings.Contains(with, "URL:https://dh.portfolio.test/app/?page=domain-example-com.test\r\n") {
 		t.Errorf("event lacks link:\n%s", with)
 	}
 	if strings.Contains(without, "URL:") {

@@ -70,8 +70,10 @@ func newClient(t *testing.T, responses map[string]*http.Response) (*Client, *fak
 	return New(Options{HTTP: h, CacheDir: t.TempDir(), Now: func() time.Time { return fixedNow }}), servers
 }
 
-const exampleURL = "https://rdap.registry.test/com/v1/domain/example.com"
+const exampleURL = "https://rdap.registry.test/com/v1/domain/example-com.test"
 
+// .org, .kg, .xx und .de bleiben echte Endungen: Die Fixture ordnet ihnen
+// je einen eigenen Fall des Bootstraps zu (HTTPS-Vorzug, kein Server).
 func TestBootstrapUsesHTTPSServersAndTheLongestMatch(t *testing.T) {
 	// Arrange
 	b, err := ParseBootstrap(fixture(t, "dns.json"))
@@ -79,13 +81,13 @@ func TestBootstrapUsesHTTPSServersAndTheLongestMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]string{
-		"example.com":     "https://rdap.registry.test/com/v1/",
-		"example.net":     "https://rdap.registry.test/com/v1/",
-		"beispiel.org":    "https://rdap.org-registry.test/",
-		"foo.example.org": "https://rdap.second-level.test/",
-		"example.kg":      "",
-		"example.xx":      "",
-		"example.de":      "",
+		"example-com.test": "https://rdap.registry.test/com/v1/",
+		"example-net.test": "https://rdap.registry.test/com/v1/",
+		"beispiel.org":     "https://rdap.org-registry.test/",
+		"foo.second.test":  "https://rdap.second-level.test/",
+		"example.kg":       "",
+		"example.xx":       "",
+		"example.de":       "",
 	}
 	for name, want := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -116,10 +118,10 @@ func TestParseBootstrapRejectsAFileWithoutServices(t *testing.T) {
 
 func TestDomainReadsDatesStatusRegistrarAndNameservers(t *testing.T) {
 	// Arrange
-	c, _ := newClient(t, map[string]*http.Response{exampleURL: ok(fixture(t, "domain-example.com.json"))})
+	c, _ := newClient(t, map[string]*http.Response{exampleURL: ok(fixture(t, "domain-example-com.test.json"))})
 
 	// Act
-	r, err := c.Domain(context.Background(), "example.com")
+	r, err := c.Domain(context.Background(), "example-com.test")
 
 	// Assert
 	if err != nil {
@@ -169,7 +171,7 @@ func TestDomainNeverPutsAnUnvalidatedNameIntoAURL(t *testing.T) {
 	// Arrange
 	c, servers := newClient(t, nil)
 
-	for _, name := range []string{"https://evil.test/x.com", "../../x.com", "EXAMPLE.COM", "a.com?x=1", "münchen.de"} {
+	for _, name := range []string{"https://evil.test/x.com", "../../x.com", "EXAMPLE-COM.TEST", "a.com?x=1", "münchen.de"} {
 		t.Run(name, func(t *testing.T) {
 			// Act
 			_, err := c.Domain(context.Background(), name)
@@ -188,7 +190,7 @@ func TestDomainNeverPutsAnUnvalidatedNameIntoAURL(t *testing.T) {
 func TestDomainRejectsAnAnswerForAnotherDomain(t *testing.T) {
 	// Arrange
 	c, _ := newClient(t, map[string]*http.Response{
-		"https://rdap.registry.test/com/v1/domain/other.com": ok(fixture(t, "domain-example.com.json")),
+		"https://rdap.registry.test/com/v1/domain/other.com": ok(fixture(t, "domain-example-com.test.json")),
 	})
 
 	// Act
@@ -203,11 +205,11 @@ func TestDomainRejectsAnAnswerForAnotherDomain(t *testing.T) {
 func TestDomainDoesNotFollowRedirectsToOtherHosts(t *testing.T) {
 	// Arrange
 	redirect := &http.Response{StatusCode: http.StatusFound, Body: io.NopCloser(strings.NewReader("")),
-		Header: http.Header{"Location": {"https://evil.test/domain/example.com"}}}
+		Header: http.Header{"Location": {"https://evil.test/domain/example-com.test"}}}
 	c, servers := newClient(t, map[string]*http.Response{exampleURL: redirect})
 
 	// Act
-	_, err := c.Domain(context.Background(), "example.com")
+	_, err := c.Domain(context.Background(), "example-com.test")
 
 	// Assert
 	if !errors.Is(err, registrar.ErrHostNotAllowed) {
@@ -222,13 +224,13 @@ func TestDomainDoesNotFollowRedirectsToOtherHosts(t *testing.T) {
 
 func TestDomainAnswersARepeatedQueryFromMemory(t *testing.T) {
 	// Arrange
-	c, servers := newClient(t, map[string]*http.Response{exampleURL: ok(fixture(t, "domain-example.com.json"))})
-	if _, err := c.Domain(context.Background(), "example.com"); err != nil {
+	c, servers := newClient(t, map[string]*http.Response{exampleURL: ok(fixture(t, "domain-example-com.test.json"))})
+	if _, err := c.Domain(context.Background(), "example-com.test"); err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	_, err := c.Domain(context.Background(), "example.com")
+	_, err := c.Domain(context.Background(), "example-com.test")
 
 	// Assert
 	if err != nil || len(servers.requests()) != 2 {
@@ -238,8 +240,8 @@ func TestDomainAnswersARepeatedQueryFromMemory(t *testing.T) {
 
 func TestParseIgnoresOtherObjectsAndBrokenDates(t *testing.T) {
 	// Act
-	_, wrongClass := Parse([]byte(`{"objectClassName": "entity"}`), "example.com")
-	r, err := Parse([]byte(`{"objectClassName": "domain", "events": [{"eventAction": "expiration", "eventDate": "soon"}]}`), "example.com")
+	_, wrongClass := Parse([]byte(`{"objectClassName": "entity"}`), "example-com.test")
+	r, err := Parse([]byte(`{"objectClassName": "domain", "events": [{"eventAction": "expiration", "eventDate": "soon"}]}`), "example-com.test")
 
 	// Assert
 	if wrongClass == nil {
@@ -254,7 +256,7 @@ func TestDomainLogsServerStatusDurationAndCacheHitsAtDebug(t *testing.T) {
 	// Arrange
 	servers := &fakeServers{responses: map[string]*http.Response{
 		BootstrapURL: ok(fixture(t, "dns.json")),
-		exampleURL:   ok(fixture(t, "domain-example.com.json")),
+		exampleURL:   ok(fixture(t, "domain-example-com.test.json")),
 	}}
 	logs := &strings.Builder{}
 	c := New(Options{
@@ -263,8 +265,8 @@ func TestDomainLogsServerStatusDurationAndCacheHitsAtDebug(t *testing.T) {
 	})
 
 	// Act
-	_, first := c.Domain(context.Background(), "example.com")
-	_, second := c.Domain(context.Background(), "example.com")
+	_, first := c.Domain(context.Background(), "example-com.test")
+	_, second := c.Domain(context.Background(), "example-com.test")
 
 	// Assert
 	if first != nil || second != nil {
@@ -273,8 +275,8 @@ func TestDomainLogsServerStatusDurationAndCacheHitsAtDebug(t *testing.T) {
 	out := logs.String()
 	for _, want := range []string{
 		`msg="reference data downloaded" source="RDAP bootstrap"`,
-		`msg="rdap request" domain=example.com server=rdap.registry.test status=200 duration_ms=`,
-		`msg="rdap cache hit" domain=example.com server=rdap.registry.test`,
+		`msg="rdap request" domain=example-com.test server=rdap.registry.test status=200 duration_ms=`,
+		`msg="rdap cache hit" domain=example-com.test server=rdap.registry.test`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log lacks %q:\n%s", want, out)
@@ -290,13 +292,13 @@ func TestDomainPausesAServerAfterTooManyRequests(t *testing.T) {
 	}}
 	now := fixedNow
 	c := New(Options{HTTP: registrar.NewHTTPWith(servers, 5*time.Second, 0), CacheDir: t.TempDir(), Now: func() time.Time { return now }})
-	_, first := c.Domain(context.Background(), "example.com")
+	_, first := c.Domain(context.Background(), "example-com.test")
 
 	// Act
-	_, paused := c.Domain(context.Background(), "example.com")
+	_, paused := c.Domain(context.Background(), "example-com.test")
 	requestsWhilePaused := len(servers.requests())
 	now = now.Add(121 * time.Second)
-	_, _ = c.Domain(context.Background(), "example.com")
+	_, _ = c.Domain(context.Background(), "example-com.test")
 
 	// Assert
 	if !errors.Is(first, ErrRateLimited) || !errors.Is(paused, ErrRateLimited) {

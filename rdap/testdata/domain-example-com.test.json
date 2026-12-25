@@ -1,9 +1,9 @@
 {
   "objectClassName": "domain",
   "handle": "2336799_DOMAIN_COM-VRSN",
-  "ldhName": "EXAMPLE.COM",
+  "ldhName": "EXAMPLE-COM.TEST",
   "links": [
-    {"rel": "related", "href": "https://rdap.registrar.test/domain/EXAMPLE.COM", "type": "application/rdap+json"}
+    {"rel": "related", "href": "https://rdap.registrar.test/domain/EXAMPLE-COM.TEST", "type": "application/rdap+json"}
   ],
   "status": ["client delete prohibited", "client transfer prohibited", "client update prohibited", "client transfer prohibited"],
   "entities": [

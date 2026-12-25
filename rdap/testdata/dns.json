@@ -2,9 +2,9 @@
   "description": "Test fixture in the format of https://data.iana.org/rdap/dns.json",
   "publication": "2026-11-20T23:00:03Z",
   "services": [
-    [["com", "net"], ["https://rdap.registry.test/com/v1/"]],
+    [["com", "net", "test"], ["https://rdap.registry.test/com/v1/"]],
     [["org"], ["http://rdap.plain.test/", "https://rdap.org-registry.test"]],
-    [["example.org"], ["https://rdap.second-level.test/"]],
+    [["second.test"], ["https://rdap.second-level.test/"]],
     [["kg"], ["http://rdap.only-http.test/"]],
     [["xx"], ["https://user:pass@rdap.userinfo.test/"]]
   ],

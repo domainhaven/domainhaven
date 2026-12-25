@@ -108,8 +108,8 @@ func TestServeFollowsTheSchemeOfTheBaseURL(t *testing.T) {
 		hsts    bool
 		warn    bool
 	}{
-		"https":              {"https://domains.example.org", true, false},
-		"http outside":       {"http://domains.example.org:8080", false, true},
+		"https":              {"https://domains.portfolio.test", true, false},
+		"http outside":       {"http://domains.portfolio.test:8080", false, true},
 		"http local network": {"http://192.168.1.20:8080", false, false},
 		"not set":            {"", false, false},
 	}

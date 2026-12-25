@@ -9,13 +9,13 @@ func TestDeadlineForCountsStartedDays(t *testing.T) {
 	// Arrange
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	expires := now.Add(36 * time.Hour)
-	d := Domain{Name: "example.org", Expires: &expires}
+	d := Domain{Name: "example-org.test", Expires: &expires}
 
 	// Act
 	deadline, ok := DeadlineFor(d, now)
 
 	// Assert
-	if !ok || deadline.DaysLeft != 2 || deadline.Domain != "example.org" {
+	if !ok || deadline.DaysLeft != 2 || deadline.Domain != "example-org.test" {
 		t.Fatalf("deadline = %+v, ok = %v", deadline, ok)
 	}
 }
@@ -36,7 +36,7 @@ func TestDeadlineForExpiredDomainIsNegative(t *testing.T) {
 
 func TestDeadlineForWithoutExpiry(t *testing.T) {
 	// Act
-	_, ok := DeadlineFor(Domain{Name: "example.org"}, time.Now())
+	_, ok := DeadlineFor(Domain{Name: "example-org.test"}, time.Now())
 
 	// Assert
 	if ok {

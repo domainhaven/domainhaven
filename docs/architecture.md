@@ -351,11 +351,11 @@ from `domains.json` so that they are not part of `GET /api/domains`:
 {
   "schema_version": 1,
   "domains": {
-    "example.org": {
+    "portfolio.example": {
       "checked_at": "2026-12-03T08:00:00Z",
       "last_success": "2026-12-03T08:00:00Z",
-      "server": "rdap.publicinterestregistry.org",
-      "nameservers": ["ns1.example.net"],
+      "server": "rdap.registry.example",
+      "nameservers": ["ns1.hosting.example"],
       "contacts": [{"role": "registrant", "country": "GB", "redacted": ["name", "email"]}]
     }
   }
@@ -441,8 +441,8 @@ else happens (package `domainname`):
    therefore not supported yet.
 2. The name must be exactly one label below a public suffix of the ICANN
    section of the [public suffix list](https://publicsuffix.org/). `co.uk`
-   is refused as a public suffix, `www.example.com` as a subdomain (with a
-   hint to enter `example.com`), unknown top-level domains as typos.
+   is refused as a public suffix, `www.portfolio.example` as a subdomain (with a
+   hint to enter `portfolio.example`), unknown top-level domains as typos.
 3. The list is loaded from `https://publicsuffix.org/list/public_suffix_list.dat`
    at most once a week and kept in `/data/cache/public_suffix_list.dat`.
    Until it has been loaded once, the look-up and the save answer `503`.
