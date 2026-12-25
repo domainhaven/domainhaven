@@ -54,11 +54,11 @@ func calendarFeed(c Calendar, auth Authenticator, guard *signInGuard, log *slog.
 			http.Error(w, internalMessage(r, http.StatusText(http.StatusInternalServerError), err), http.StatusInternalServerError)
 			return
 		}
-		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 		w.Header().Set("Content-Disposition", `inline; filename="domainhaven.ics"`)
-		// Der Link enthält das Token; kein Cache soll die Antwort aufheben
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(body)
+		// Der Link enthält das Token; kein Cache soll die Antwort aufheben.
+		// Kalender-Apps, die ihre Kopie des Feeds behalten, fragen mit dem
+		// ETag nach und bekommen 304.
+		newContent("text/calendar; charset=utf-8", body).serve(w, r, cacheNever)
 	})
 	withAuth := requireAuth(auth, guard, feed)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

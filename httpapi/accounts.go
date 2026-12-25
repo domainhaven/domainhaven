@@ -32,9 +32,9 @@ type accountErrorBody struct {
 
 // listAccounts beantwortet GET /api/accounts: Konten mit den Namen der
 // Variablen und ob sie gesetzt sind, nie mit Werten.
-func listAccounts(a Accounts) http.Handler {
+func listAccounts(a Accounts, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, a.List(r.Context()))
+		serveJSON(w, r, log, a.List(r.Context()))
 	})
 }
 

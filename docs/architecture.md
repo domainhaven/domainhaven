@@ -557,6 +557,51 @@ list with the matching filter. The tests sit outside the
 How the page scripts use the page is checked by hand in the browser (see
 [Ideas](#ideas) for end-to-end tests).
 
+### Transfer size
+
+`content.serve` in `httpapi/content.go` sends the files of the UI, the
+generated pages, the calendar feed and the JSON of `GET /api/domains`,
+`/api/accounts`, `/api/notices` and `/api/summary`:
+
+- **`ETag`:** strong, from the SHA-256 of the content. A request whose
+  `If-None-Match` names it gets `304` without a body, after the same sign-in
+  as the content itself.
+- **gzip:** text of 256 bytes or more, when the client accepts it, with
+  `Vary: Accept-Encoding` and an `ETag` of its own (`…-gzip`). WOFF2 is
+  compressed already and is sent as it is. Hash and gzip version of a UI file
+  are made once, at its first request (`uiCache`); generated pages and JSON
+  are compressed per request, about 5 ms for 830 KB.
+- **`Cache-Control`:** `private, no-cache` for the files of the UI: the
+  browser keeps them and asks with the `ETag`, shared caches do not store
+  them. Everything from the portfolio stays `no-store` (see
+  [Security and hardening](#security-and-hardening)), so the browser loads it
+  again on every page view, compressed. Its `ETag` is for clients that keep a
+  copy of their own, such as calendar apps.
+- **Secrets:** the calendar link and the dashboard key are sent uncompressed
+  and without an `ETag`, so their length tells nothing about their content.
+
+Budget for one page view:
+
+| Part | Budget | On 25 December 2026 |
+|------|--------|---------------------|
+| HTML, CSS, scripts, header, footer, menu and icon, gzip | 110 KiB; `TestFirstPageViewStaysWithinTheByteBudget` fails above it | 95 KiB |
+| Fonts | 640 KiB, four files; no further font file | 619 KiB |
+| Page data with 1 000 domains, gzip | 50 KiB | 31 KiB (*Domains* with notices) |
+| Repeat visit with 1 000 domains, headers included | 75 KiB | 49 KiB |
+
+Measured with Chrome over HTTP/1.1, headers included, 1 000 domains:
+
+| Page | First visit before | First visit now | Repeat visit before | Repeat visit now |
+|------|--------------------|-----------------|---------------------|------------------|
+| *Domains* | 1,798 KB | 783 KB | 1,797 KB | 50 KB |
+| *Overview* | 1,380 KB | 769 KB | 1,379 KB | 36 KB |
+
+The fonts are the unchanged files of their releases, not subsets. Subsetting
+needs a tool that the project does not have (fontTools). A trial brought them
+from 633 KB to 220 KB with Latin-1 and the symbols of the UI, and to 380 KB
+with extended Latin, Greek and Cyrillic, which internationalised domain
+names use. The saving counts for the first visit only.
+
 ### Registrar accounts from the UI
 
 `accounts.Service` validates the form on the server, writes `config.json`
@@ -784,7 +829,10 @@ with the standard library in `calendar/`:
   expiry date in UTC, `DTEND` the day after. `UID` is
   `expiry-<punycode name>@domainhaven` and stays the same when the date
   changes, so calendar apps move the event instead of adding a second one.
-  `DTSTAMP` is the time of the request. `SUMMARY` shows the name in Unicode;
+  `DTSTAMP` is the time this instance first sent the feed with its current
+  content, not the time of the request, so an unchanged portfolio gives the
+  same bytes and a calendar app that sends the `ETag` gets `304`.
+  `SUMMARY` shows the name in Unicode;
   `DESCRIPTION` is the text of the ntfy reminder (`render.NotifyText`);
   `URL` links the detail page when `base_url` is set; `TRANSP:TRANSPARENT`
   keeps the day free. Events are sorted by date and name, so the feed is the
@@ -868,7 +916,7 @@ numbers match the UI:
 Every field is always present: objects and lists are empty rather than
 missing, and values without data are `null`, so a dashboard that maps a
 path such as `sync.failed` never meets a missing key. The answer carries
-`Cache-Control: no-store`.
+`Cache-Control: no-store` and an `ETag`.
 
 ```
 dashboard --GET /api/summary, Authorization: Bearer …--> httpapi.summaryHandler --CheckKey--> accesskey.File (summary.json)
@@ -1103,7 +1151,7 @@ their own.
 | `render/` | JSON to Markdown, with escaping of all external data |
 | `accounts/` | Registrar accounts from the UI: validation, writing `config.json` atomically, reloading the accounts without a restart |
 | `sync/` | Job interface, scheduler, idempotent sync, `Repo` for every change to `domains.json` |
-| `httpapi/` | Routes, Basic Auth middleware, the host check, the limit of concurrent requests, the client address for the log, security headers |
+| `httpapi/` | Routes, Basic Auth middleware, the host check, the limit of concurrent requests, the client address for the log, security headers, `ETag` and gzip |
 | `audit/` | Audit emitter interface; default implementation uses `slog` |
 | `logsafe/` | Neutralises line breaks and control characters in external values before they are logged |
 | `update/` | Build information of the binary (version, commit, date), the age of a build without a version number, a SemVer comparator and the daily check for a newer release on GitHub |
@@ -1904,7 +1952,8 @@ interface keeps the door open for it.
   (`config.Config.PlainHTTPHost`). The API and the pages under `pages/`,
   which hold the portfolio, notes and RDAP contacts, are sent with
   `Cache-Control: no-store`, so the browser keeps no copy on disk; scripts,
-  styles and fonts with `no-cache`.
+  styles and fonts with `private, no-cache` and an `ETag` (see
+  [Transfer size](#transfer-size)).
 - **Registrar responses.** Every client limits the size of a response;
   INWX also limits all pages of `domain.list` together (8 MiB each), well
   below the memory limit of the container in `compose.yaml`.
