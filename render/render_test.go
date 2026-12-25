@@ -523,3 +523,18 @@ func TestOverviewNeverListsADomainAsBothNeedingALookAndGood(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryPageHasOneVisibleTitleBelowTheCommandLine(t *testing.T) {
+	t.Parallel()
+	// Act
+	pages := Pages(sampleDataset(), fixedNow)
+	pages["add-domain"] = AddDomainPage()
+
+	// Assert
+	for name, content := range pages {
+		page := string(content)
+		if strings.Count(page, "<h1") != 1 || strings.Contains(page, "<h1 ") || strings.Index(page, "<h1>") < strings.Index(page, "dh-command") {
+			t.Errorf("%s: want one visible h1 below the command line:\n%s", name, page)
+		}
+	}
+}

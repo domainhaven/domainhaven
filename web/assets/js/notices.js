@@ -30,7 +30,13 @@
 			return;
 		}
 		var text = noticesCore.noticeCount(state.texts, state.notices.length);
-		el.textContent = text;
+		// Auf schmalen Bildschirmen bleibt nur die Zahl zu sehen
+		var space = text.indexOf(' ');
+		var words = document.createElement('span');
+		words.className = 'dh-wide';
+		words.textContent = space < 0 ? '' : text.slice(space);
+		el.textContent = space < 0 ? text : text.slice(0, space);
+		el.appendChild(words);
 		el.title = core.translate(state.texts, 'countTitle');
 		el.classList.toggle('dh-header-notices-alarm', noticesCore.noticesNeedAction(state.notices));
 		el.hidden = !text;

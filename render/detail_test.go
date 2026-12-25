@@ -121,7 +121,7 @@ func TestDetailPageShowsDatesStatusAndProvenance(t *testing.T) {
 
 	// Assert
 	for _, want := range []string{
-		`<h1 class="dh-visually-hidden">late&#46;example</h1>`,
+		`<h1>late&#46;example</h1>`,
 		`<dt>Expires</dt><dd><span class="dh-mono">28 Nov 2027</span> · <span class="dh-mono">365 days left</span></dd>`,
 		`<dt>Lock</dt><dd>locked</dd>`,
 		`<dt>Auto-renew</dt><dd>yes</dd>`,

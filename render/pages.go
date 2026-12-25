@@ -19,13 +19,13 @@ import (
 // durch Text; Text erzeugt nur Entitäten und nie "<", ">" oder
 // Anführungszeichen, deshalb ist er auch in Attributen und HTML-Blöcken sicher.
 
-// writeCommand schreibt die Befehlszeile am Seitenanfang und die
-// unsichtbare Überschrift, aus der markdown-pages.js den Seitentitel nimmt.
-// Die Zeit der letzten Aktualisierung füllt updated.js (updatedPage).
+// writeCommand schreibt die Befehlszeile am Seitenanfang und darunter die
+// eine Überschrift der Seite, aus der markdown-pages.js auch den Seitentitel
+// nimmt. Die Zeit der letzten Aktualisierung füllt updated.js (updatedPage).
 func writeCommand(b *bytes.Buffer, title, command string) {
-	fmt.Fprintf(b, "<h1 class=\"dh-visually-hidden\">%s</h1>\n\n", title)
 	fmt.Fprintf(b, "<p class=\"dh-command\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">%s</span> <span class=\"dh-command-meta\" data-dh-updated></span></p>\n\n",
 		command)
+	fmt.Fprintf(b, "<h1>%s</h1>\n\n", title)
 }
 
 // Unterseiten der Domains-Ansicht; die aktuelle bekommt aria-current.

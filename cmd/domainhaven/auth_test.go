@@ -56,7 +56,7 @@ func TestServeRequiresAuthByDefault(t *testing.T) {
 	if status != http.StatusUnauthorized {
 		t.Errorf("GET /api/domains without credentials = %d, want 401", status)
 	}
-	if strings.Contains(header, "authentication is off") {
+	if strings.Contains(header, "entication is</span> off") {
 		t.Errorf("header.md shows the note although authentication is on:\n%s", header)
 	}
 }
@@ -77,7 +77,7 @@ func TestServeWithAuthOffServesWithoutCredentialsAndWarns(t *testing.T) {
 	if indexStatus != http.StatusOK || apiStatus != http.StatusOK || !strings.Contains(domains, "beispiel.test") {
 		t.Errorf("GET / = %d, GET /api/domains = %d %s", indexStatus, apiStatus, domains)
 	}
-	if !strings.Contains(header, `class="dh-header-note"`) || !strings.Contains(header, "authentication is off") {
+	if !strings.Contains(header, `class="dh-header-note"`) || !strings.Contains(header, "entication is</span> off") {
 		t.Errorf("header.md lacks the note:\n%s", header)
 	}
 	if foreignStatus != http.StatusForbidden {
