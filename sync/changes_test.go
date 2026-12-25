@@ -211,7 +211,7 @@ func TestContactChangesNameServersAndRolesOnly(t *testing.T) {
 	then, now := changeT0, changeT1
 	old := model.ContactRecord{CheckedAt: then, LastSuccess: &then, Nameservers: []string{"NS2.example-net.test", "ns1.example-net.test"},
 		Contacts: []model.Contact{{Role: "registrant", Name: "Jane Doe"}, {Role: "technical", Email: "tech@example-net.test"}}}
-	rec := model.ContactRecord{CheckedAt: now, LastSuccess: &now, Nameservers: []string{"ns1.other.net"},
+	rec := model.ContactRecord{CheckedAt: now, LastSuccess: &now, Nameservers: []string{"ns1.other.test"},
 		Contacts: []model.Contact{{Role: "registrant", Name: "Jane Doe"}, {Role: "administrative", Name: "Admin"}}}
 
 	// Act
@@ -219,7 +219,7 @@ func TestContactChangesNameServersAndRolesOnly(t *testing.T) {
 
 	// Assert
 	want := []model.Change{
-		{At: now, Event: model.ChangeUpdated, Field: "nameservers", Old: "ns1.example-net.test, ns2.example-net.test", New: "ns1.other.net"},
+		{At: now, Event: model.ChangeUpdated, Field: "nameservers", Old: "ns1.example-net.test, ns2.example-net.test", New: "ns1.other.test"},
 		{At: now, Event: model.ChangeUpdated, Field: "contacts", New: "administrative, technical"},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -259,7 +259,7 @@ func TestRunRecordsChangedNameServersFromTheContactsCache(t *testing.T) {
 	if _, err := s.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	answer.Nameservers = []string{"ns1.other.net"}
+	answer.Nameservers = []string{"ns1.other.test"}
 	lookup.mu.Lock()
 	lookup.results["a.example"] = answer
 	lookup.mu.Unlock()
@@ -275,7 +275,7 @@ func TestRunRecordsChangedNameServersFromTheContactsCache(t *testing.T) {
 	}
 	saved, _ := s.Repo.Load(context.Background())
 	got := saved.Changes["a.example"]
-	if len(got) != 1 || got[0].Field != model.ChangeFieldNameservers || got[0].Old != "ns1.example-net.test" || got[0].New != "ns1.other.net" {
+	if len(got) != 1 || got[0].Field != model.ChangeFieldNameservers || got[0].Old != "ns1.example-net.test" || got[0].New != "ns1.other.test" {
 		t.Errorf("changes = %+v", got)
 	}
 }

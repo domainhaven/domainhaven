@@ -590,13 +590,13 @@ func TestListDomainsKeepsDomainsWhenPricesFail(t *testing.T) {
 func TestTLDCandidatesCoverMultiLabelSuffixes(t *testing.T) {
 	t.Parallel()
 	// Arrange
-	domains := []model.Domain{{Name: "shop.example.co.uk"}, {Name: "example.de"}}
+	domains := []model.Domain{{Name: "shop.example.co.uk"}, {Name: "example.test"}}
 
 	// Act
 	got := tldCandidates(domains)
 
 	// Assert
-	want := []string{"co.uk", "de", "example.co.uk", "uk"}
+	want := []string{"co.uk", "example.co.uk", "test", "uk"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

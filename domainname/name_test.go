@@ -56,13 +56,13 @@ func TestToASCIINormalisesAcceptedNames(t *testing.T) {
 	cases := []struct{ input, ascii, unicode string }{
 		{"Example-Com.TEST", "example-com.test", "example-com.test"},
 		{"  example-org.test.  ", "example-org.test", "example-org.test"},
-		{"münchen.de", "xn--mnchen-3ya.de", "münchen.de"},
-		{"MÜNCHEN.DE", "xn--mnchen-3ya.de", "münchen.de"},
-		{"straße.de", "xn--strae-oqa.de", "straße.de"},
-		{"xn--mnchen-3ya.de", "xn--mnchen-3ya.de", "münchen.de"},
-		{"XN--MNCHEN-3YA.DE", "xn--mnchen-3ya.de", "münchen.de"},
-		{"Café.com", "xn--caf-dma.com", "café.com"},
-		{"beispiel。de", "beispiel.de", "beispiel.de"},
+		{"münchen.test", "xn--mnchen-3ya.test", "münchen.test"},
+		{"MÜNCHEN.TEST", "xn--mnchen-3ya.test", "münchen.test"},
+		{"straße.test", "xn--strae-oqa.test", "straße.test"},
+		{"xn--mnchen-3ya.test", "xn--mnchen-3ya.test", "münchen.test"},
+		{"XN--MNCHEN-3YA.TEST", "xn--mnchen-3ya.test", "münchen.test"},
+		{"Café.test", "xn--caf-dma.test", "café.test"},
+		{"beispiel。test", "beispiel.test", "beispiel.test"},
 		{"a-b.co.uk", "a-b.co.uk", "a-b.co.uk"},
 	}
 	for _, c := range cases {
@@ -87,25 +87,25 @@ func TestToASCIIRejectsWhatItCannotHandleCorrectly(t *testing.T) {
 		"path":                    "example-com.test/path",
 		"port":                    "example-com.test:443",
 		"user":                    "user@example-com.test",
-		"empty label":             "example..com",
-		"underscore":              "ex_ample.com",
-		"space inside":            "ex ample.com",
+		"empty label":             "example..test",
+		"underscore":              "ex_ample.test",
+		"space inside":            "ex ample.test",
 		"leading hyphen":          "-example-com.test",
-		"trailing hyphen":         "example-.com",
-		"reserved hyphens":        "ab--cd.com",
+		"trailing hyphen":         "example-.test",
+		"reserved hyphens":        "ab--cd.test",
 		"numeric tld":             "192.0.2.1",
-		"long label":              strings.Repeat("a", 64) + ".com",
+		"long label":              strings.Repeat("a", 64) + ".test",
 		"long name":               strings.Repeat("abcdefghi.", 26) + "com",
 		"cyrillic":                "пример.рф",
 		"greek":                   "παράδειγμα.gr",
-		"combining mark":          "münchen.de",
+		"combining mark":          "münchen.test",
 		"dotted capital i":        "İstanbul.tr",
-		"long s":                  "ſtadt.de",
-		"emoji":                   "😀.com",
-		"zero width joiner":       "ex\u200dample.com",
+		"long s":                  "ſtadt.test",
+		"emoji":                   "😀.test",
+		"zero width joiner":       "ex\u200dample.test",
 		"fake ace label":          "xn--example-com.test",
 		"ace label with cyrillic": "xn--e1afmkfd.xn--p1ai",
-		"ace label of ascii":      "xn--mnchen-3ya-.de",
+		"ace label of ascii":      "xn--mnchen-3ya-.test",
 	}
 	for desc, input := range cases {
 		t.Run(desc, func(t *testing.T) {
@@ -123,11 +123,11 @@ func TestToASCIIRejectsWhatItCannotHandleCorrectly(t *testing.T) {
 func TestToUnicodeKeepsForeignScriptsInPunycode(t *testing.T) {
 	t.Parallel()
 	// Act
-	latin := ToUnicode("xn--mnchen-3ya.de")
+	latin := ToUnicode("xn--mnchen-3ya.test")
 	cyrillic := ToUnicode("xn--e1afmkfd.xn--p1ai")
 
 	// Assert
-	if latin != "münchen.de" {
+	if latin != "münchen.test" {
 		t.Errorf("latin = %q", latin)
 	}
 	if cyrillic != "xn--e1afmkfd.xn--p1ai" {
@@ -153,7 +153,7 @@ func loadSuffixList(t *testing.T) *SuffixList {
 func TestRegistrableAcceptsOneLabelBelowAPublicSuffix(t *testing.T) {
 	t.Parallel()
 	l := loadSuffixList(t)
-	for _, input := range []string{"example-com.test", "beispiel.de", "example.co.uk", "example.uk", "city.kawasaki.jp", "foo.bar.kawasaki.jp", "münchen.de"} {
+	for _, input := range []string{"example-com.test", "beispiel.test", "example.co.uk", "example.uk", "city.kawasaki.jp", "foo.bar.kawasaki.jp", "münchen.test"} {
 		t.Run(input, func(t *testing.T) {
 			// Arrange
 			name, err := ToASCII(input)
@@ -207,13 +207,13 @@ func TestRegistrableNamesTheRegistrableDomainOfASubdomain(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	l := loadSuffixList(t)
-	name, _ := ToASCII("shop.münchen.de")
+	name, _ := ToASCII("shop.münchen.test")
 
 	// Act
 	err := l.Registrable(name)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "enter münchen.de instead") {
+	if err == nil || !strings.Contains(err.Error(), "enter münchen.test instead") {
 		t.Errorf("err = %v", err)
 	}
 }

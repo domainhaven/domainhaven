@@ -186,8 +186,8 @@ func TestFillSkipsTopLevelDomainsWithoutRDAPQuietly(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	var logs bytes.Buffer
-	lookup := &fakeRDAP{errs: map[string]error{"beispiel.de": rdap.ErrNoServer}}
-	s, st := newFillSyncer(t, []model.Domain{{Name: "beispiel.de", Status: "ok"}}, lookup)
+	lookup := &fakeRDAP{errs: map[string]error{"beispiel.test": rdap.ErrNoServer}}
+	s, st := newFillSyncer(t, []model.Domain{{Name: "beispiel.test", Status: "ok"}}, lookup)
 	s.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	// Act
@@ -197,7 +197,7 @@ func TestFillSkipsTopLevelDomainsWithoutRDAPQuietly(t *testing.T) {
 	if err != nil || res.Failed() != 0 {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
-	if d := loadDomain(t, st, "beispiel.de"); d.FilledFrom != nil || d.RDAPCheckedAt != nil || d.Created != nil {
+	if d := loadDomain(t, st, "beispiel.test"); d.FilledFrom != nil || d.RDAPCheckedAt != nil || d.Created != nil {
 		t.Errorf("domain changed: %+v", d)
 	}
 	if strings.Contains(logs.String(), "rdap") {

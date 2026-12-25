@@ -25,7 +25,7 @@ func FuzzParseResponses(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Add(list, detail)
-	f.Add([]byte(`["BÜCHER.de","XN--BCHER-KVA.DE.",1,null,{"a":1},"<b>.de"]`),
+	f.Add([]byte(`["BÜCHER.test","XN--BCHER-KVA.TEST.",1,null,{"a":1},"<b>.de"]`),
 		[]byte(`{"expirationDate":"2030-01-02","renewalState":"automatic_renew","state":"ok\u0000\u202e","suspensionState":"suspended","transferLockStatus":true}`))
 	f.Add([]byte(`[]`), []byte(`{"expirationDate":"0001-01-01T00:00:00Z","state":["x"]}`))
 	r := &Reader{log: slog.New(slog.DiscardHandler)}
