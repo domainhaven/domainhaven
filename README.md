@@ -961,20 +961,20 @@ registration date, so such a gap stays empty. `DOMAINHAVEN_RDAP_ENABLED=false`
 After each sync, DomainHaven writes `domains.json` and these pages:
 
 - **Overview** (home page): one sentence such as "3 domains need a look.",
-  then the dashboard: `// expiry` is one bar with the domains grouped by
-  expiry (expired, within 30 days, in 31–90 days, after 90 days) and the
-  count of each group as text; expired and within 30 days link to the
-  filtered **by expiry** list, and domains without a known expiry date are
-  counted in a quiet note below. `// next 12 months` is a timeline with a
-  mark for each expiry, a line for today and the number of expiries per
-  month, and `// next to expire` lists the next five domains with a link to
-  their detail pages. Archived domains are left out. Below the dashboard
-  follow the sync state of each registrar, then `// needs attention` with every
-  domain that is expired, due within 30 days, being transferred, unlocked or has
-  no known expiry date, each with a hint what to do at the registrar. Domains without a
-  finding are collapsed under `// all good`. Last, `// recent changes`
-  lists what changed in the last 30 days (see
-  [Change history](#change-history)).
+  then `// needs a look`: one row for every failed registrar sync and every
+  domain that is expired, due within 30 days, being transferred, unlocked
+  or has no known expiry date, each with a hint what to do at the registrar, and the
+  [notices](#notifications) with a **Dismiss** button. Each domain appears
+  once. Below it, the domains without a finding as one collapsed line, the
+  sync state as one line with a link to the registrars, and the dashboard:
+  `// expiry` is one bar with the domains grouped by expiry (expired, within
+  30 days, in 31–90 days, after 90 days) and the count of each group as
+  text; expired and within 30 days link to the filtered **by expiry** list,
+  and domains without a known expiry date are counted in a quiet note
+  below. `// next 12 months` is a timeline with a mark for each expiry, a
+  line for today and the number of expiries per month. Archived domains are
+  left out. Last, `// recent changes` lists what changed in the last 30
+  days (see [Change history](#change-history)).
 - **Domains** (`?page=domains`): all domains with expiry date, days left,
   lock status, auto-renew, registrar status, renewal cost and the source of
   each row (`API`, `manual` or `manual, RDAP`). Its tabs lead to
@@ -991,11 +991,13 @@ After each sync, DomainHaven writes `domains.json` and these pages:
   table per domain with registration date, age, expiry and the renewal price
   now, when the domain was added and at its last renewal. Prices come from
   the INWX API and from domains entered by hand; IONOS and OVHcloud return
-  none. The page says how many are known. At the end, `// dashboard widget`
-  holds the key for dashboards (see [Homepage dashboard](#homepage-dashboard)).
+  none. The page says how many are known. A link leads to the
+  key for dashboards on the Registrars page.
 - **Registrars** (`?page=registrars`): the accounts, their origin
   (`config.json` or detected) and their sync state, one page per account
-  (`?page=account-<id>`), and the configured accounts with the form to add,
+  (`?page=account-<id>`), the key for dashboards under
+  `// dashboard widget` (see [Homepage dashboard](#homepage-dashboard)), and
+  the configured accounts with the form to add,
   change, remove and adopt them (see
   [Manage accounts on the Registrars page](#manage-accounts-on-the-registrars-page)).
 - **Domain details** (`?page=domain-<name>`, for example
@@ -1128,7 +1130,7 @@ The step-by-step guide is [docs/notifications.md](docs/notifications.md):
 setting up ntfy on ntfy.sh or your own server, choosing a topic and a token,
 the events, the notices in the UI and who sees them, and troubleshooting.
 
-**In the UI.** The overview lists notices under `// notices` when a domain
+**In the UI.** The overview lists notices under `// needs a look` when a domain
 is about to expire, a registrar sync failed, a new version is out or a
 security notice covers the running version, and the header shows how many
 there are. **Dismiss** hides a notice until something new happens, for
@@ -1233,8 +1235,8 @@ the registrar account or "Entered by hand", whether auto-renew is on and,
 with `DOMAINHAVEN_BASE_URL` set, a link to the domain's page. Archived
 domains are left out.
 
-**Subscribe.** Open **Deadlines** (on the domains page, *by expiry*) and
-scroll to **// calendar**. The first time, choose *Create link*. *Copy link* copies the subscription link, and
+**Subscribe.** Open **Deadlines** (on the domains page, *by expiry*);
+**// calendar** sits above the list. The first time, choose *Create link*. *Copy link* copies the subscription link, and
 *Open in calendar app* hands it to the calendar app of your system
 (`webcal://`). In Google Calendar, add it under *Other calendars → From
 URL*. Calendar apps fetch the feed again every few hours; DomainHaven
@@ -1263,7 +1265,7 @@ feed contains no version information.
 - With `DOMAINHAVEN_AUTH=none`, the feed is open like the rest of the UI.
 
 **New link.** If the link got out, create a new one with *Create new link*
-on the Deadlines page, or from the command line:
+on the by-expiry page, or from the command line:
 
 ```sh
 docker exec domainhaven domainhaven calendar-reset       # docker run
@@ -1271,11 +1273,12 @@ docker compose exec domainhaven domainhaven calendar-reset
 ```
 
 The old link stops working at once, also while DomainHaven runs, and a
-calendar app that still uses it gets `403 Forbidden`. Subscribe again with
-the new link from the Deadlines page; the command does not print it, so the
+calendar app that still uses it gets `403 Forbidden` (with
+`DOMAINHAVEN_AUTH=none` the feed stays open to everyone). Subscribe again with
+the new link from the by-expiry page; the command does not print it, so the
 key does not end up in a terminal log. Each new link is recorded as an
 audit line (`calendar.link_renewed`) at every log level, without the key:
-a link created on the Deadlines page in the log of the server, a link
+a link created on the by-expiry page in the log of the server, a link
 created with the command in the output of the command.
 
 ## Homepage dashboard
@@ -1289,8 +1292,8 @@ fetches them on its own server, not in the browser.
 
 **Access.** There are two ways for the dashboard to sign in:
 
-- **With the dashboard key (recommended).** Open **Stats** and scroll to
-  **// dashboard widget**; the first time, choose *Create key*. *Copy key*
+- **With the dashboard key (recommended).** Open **Registrars** and scroll
+  to **// dashboard widget**; the first time, choose *Create key*. *Copy key*
   copies it. The dashboard sends it in the header
   `Authorization: Bearer <key>`. The key is 256 bits from the system's
   random source, created with *Create key* and kept in `summary.json` in the
@@ -1386,6 +1389,10 @@ cost:
               suffix: EUR
 ```
 
+As long as no renewal price is known in a currency, its row shows
+"null EUR". Leave out the last mapping until a price is known, or set the
+currency to one your prices are in.
+
 To list the accounts whose last sync failed, use a second widget with
 `display: dynamic-list`; it shows "No items found" while every sync works:
 
@@ -1407,7 +1414,7 @@ page; archived domains are left out.
 | `expired` | Domains past their expiry date |
 | `no_expiry` | Domains without a known expiry date |
 | `unlocked` | Domains with the transfer lock off |
-| `needs_attention` | Domains under `// needs attention` on the overview: expired, due within 30 days, being transferred, unlocked or without expiry date |
+| `needs_attention` | Domains under `// needs a look` on the overview: expired, due within 30 days, being transferred, unlocked or without expiry date |
 | `next_expiry` | `domain` (in Unicode), `expires` and `days_left` of the next domain to expire; `null` if there is none |
 | `sync.state` | `ok`, `failed` (at least one account failed at its last sync) or `none` (no registrar account, for example only domains entered by hand) |
 | `sync.last_attempt` | Time of the last sync; `null` before the first one |
@@ -1429,7 +1436,7 @@ page; archived domains are left out.
 ```
 
 **New key.** If the key got out, create a new one with *Create new key* on
-the stats page, or from the command line:
+the registrars page, or from the command line:
 
 ```sh
 docker exec domainhaven domainhaven summary-key-reset       # docker run
@@ -1438,7 +1445,7 @@ docker compose exec domainhaven domainhaven summary-key-reset
 
 The old key stops working at once, also while DomainHaven runs, and a
 dashboard that still sends it gets `401 Unauthorized`. Copy the new key
-from the stats page into the dashboard; the command does not print it.
+from the registrars page into the dashboard; the command does not print it.
 Each new key is recorded as an audit line (`summary.key_renewed`) at every
 log level, without the key.
 
@@ -1452,7 +1459,8 @@ by hand on the **Add domain** page:
    `www.portfolio.example`), checks the domains of each registrar account with an
    API from its last sync to see whether it already manages the domain, and
    asks RDAP what the registry knows. Nothing is saved.
-2. **Save** it with the account (for example `Hetzner`) and, if you like, the
+2. **Save** it (the form appears after the look-up and already holds the
+   name) with the account (for example `Hetzner`) and, if you like, the
    expiry date, the yearly renewal cost and notes.
 
 At every sync DomainHaven asks RDAP again and shows the registrar, status,

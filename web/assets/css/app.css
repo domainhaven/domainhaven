@@ -72,7 +72,7 @@ footer a {
 .dh-header-notices,
 .dh-tabs a,
 .dh-bucket a,
-.dh-sync-name a,
+.dh-syncline a,
 .dh-more a,
 .dh-tools a,
 .dh-row-line a,
@@ -349,29 +349,17 @@ h2 {
   font-size: var(--dh-text-s);
 }
 
-/* Sync-Stand je Registrar */
-.dh-syncs {
-  display: grid;
-  gap: 0.2rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--dh-text-m);
-}
-
-.dh-sync {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.75rem;
-}
-
-.dh-sync-name {
-  min-width: 12rem;
-}
-
-.dh-sync-time {
+/* Sync-Stand in einer Zeile unter der Liste; Fehler stehen in der Liste */
+.dh-syncline {
+  margin: 1rem 0 0;
   color: var(--dh-text-muted);
+  font-family: var(--dh-font-mono);
+  font-size: var(--dh-text-s);
+}
+
+/* "All good" folgt eingeklappt auf die Liste */
+.dh-good {
+  margin-top: 1rem;
 }
 
 /* Zeilen der Übersicht: weiß, nur Befunde bekommen eine farbige Kante */
@@ -1651,6 +1639,16 @@ footer {
     /* Platz freihalten, bis updated.js die Zeit einsetzt */
     min-height: 1.5em;
   }
+
+  /* In der Liste "// needs a look" stehen Metadaten in einer eigenen Zeile,
+     der Knopf zum Wegklicken rechts darunter, in jeder Zeile gleich */
+  .dh-attention .dh-row-meta {
+    flex-basis: 100%;
+  }
+
+  .dh-attention .dh-row-meta + .dh-notice-dismiss {
+    margin-left: auto;
+  }
 }
 
 /* Statistik auf Handybreite: Beschriftung und Wert in einer Zeile, der
@@ -1912,10 +1910,8 @@ td:has(br) {
   color: var(--dh-bar-alarm);
 }
 
-/* Hinweise in der Übersicht: Zeilen wie unter "// needs attention" */
-.dh-notices {
-  margin-bottom: 1.5rem;
-}
+/* Hinweise in der Liste "// needs a look": eigene Zeilen oder ein Knopf an
+   der Zeile ihrer Domain */
 
 .dh-notice .dh-row-line {
   align-items: center;
@@ -1939,6 +1935,11 @@ td:has(br) {
   border: 1px solid var(--dh-border-strong);
   border-radius: var(--dh-radius-small);
   cursor: pointer;
+}
+
+/* Neben den Metadaten einer Zeile schiebt schon die Metadaten-Spalte nach rechts */
+.dh-row-meta + .dh-notice-dismiss {
+  margin-left: 0;
 }
 
 .dh-notice-dismiss:hover {
@@ -2017,4 +2018,54 @@ td:has(br) {
   gap: 0 2rem;
   padding-left: 0;
   list-style: none;
+}
+
+/* Eingeklappte Erklärungen unter dem einleitenden Satz */
+.dh-about {
+  max-width: 52rem;
+  margin: -1rem 0 1.25rem;
+  color: var(--dh-text-muted);
+}
+
+.dh-about p {
+  margin: 0.4rem 0 0;
+}
+
+/* Einträge von Hand: Werte unter der Zeile */
+.dh-row .dh-collapsed table {
+  margin-top: 0.4rem;
+}
+
+.dh-row .dh-collapsed th {
+  text-align: left;
+}
+
+/* Registrars: eine Breite für Text, Tabelle und Formular */
+main:has([data-dh-accounts]) > :not(h1, .dh-command) {
+  max-width: 52rem;
+}
+
+main:has([data-dh-accounts]) .dh-accounts form,
+main:has([data-dh-accounts]) .dh-accounts .dh-result {
+  max-width: 100%;
+}
+
+/* Kontoseite auf Handybreite: Zeilen (Domain, Tage) statt der Tabelle */
+.dh-narrow-rows {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  main:has(.dh-narrow-rows) .mdp-table:has([data-dh-row]) {
+    display: none;
+  }
+
+  .dh-narrow-rows {
+    display: grid;
+  }
+}
+
+/* Zweiter Schritt von "Add domain": erst nach der Abfrage (add-domain.js) */
+main form[hidden] {
+  display: none;
 }

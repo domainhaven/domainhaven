@@ -69,6 +69,35 @@
 		return null;
 	}
 
+	// Speichern ist der zweite Schritt: Formular und Überschrift erscheinen
+	// erst nach der Abfrage. Die Domain steht dann schon darin und wird nicht
+	// noch einmal gefragt; ihr Feld bleibt verborgen.
+	function showSaveStep(domain) {
+		var form = saveForm();
+		if (!form) {
+			return;
+		}
+		var field = form.elements.namedItem('domain');
+		field.value = domain === null ? '' : domain;
+		[field, form.querySelector('label[for="' + field.id + '"]')].forEach(function (node) {
+			if (node) {
+				node.hidden = true;
+			}
+		});
+		var heading = form.previousElementSibling;
+		while (heading && heading.tagName !== 'H2') {
+			heading = heading.previousElementSibling;
+		}
+		var open = domain !== null;
+		form.hidden = !open;
+		if (heading) {
+			heading.hidden = !open;
+		}
+		if (open) {
+			form.elements.namedItem('account').focus();
+		}
+	}
+
 	function lookup(form, data) {
 		var box = resultBox(form);
 		box.classList.remove('dh-result-error');
@@ -80,12 +109,7 @@
 				return;
 			}
 			showLookup(box, res.data);
-			var target = saveForm();
-			var field = target && target.elements.namedItem('domain');
-			var prefill = lookupCore.lookupPrefill(res.data);
-			if (field && prefill !== null) {
-				field.value = prefill;
-			}
+			showSaveStep(lookupCore.lookupPrefill(res.data));
 		});
 	}
 
@@ -104,8 +128,23 @@
 			link.href = '?page=manual';
 			box.appendChild(link);
 			form.reset();
+			form.hidden = true;
 		});
 	}
+
+	document.addEventListener('mdp:rendered', function (event) {
+		if (event.detail && event.detail.region === 'main' && document.querySelector('main [data-dh-add]')) {
+			showSaveStep(null);
+		}
+	});
+
+	// Eine geänderte Eingabe macht die Abfrage hinfällig
+	document.addEventListener('input', function (event) {
+		var form = event.target.form;
+		if (form && document.querySelector('main [data-dh-add]') && !form.elements.namedItem('account')) {
+			showSaveStep(null);
+		}
+	});
 
 	document.addEventListener('mdp:form-submit', function (event) {
 		var form = event.target;

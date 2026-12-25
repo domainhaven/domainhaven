@@ -13,8 +13,8 @@ colours:
   JetBrains Mono; sentences are set in Inter.
 - Each page opens with a command-style line, for example
   `$ domainhaven status`, followed by a one-sentence summary.
-- Sections are introduced by comment-style labels such as `// needs attention`
-  and `// all good`.
+- Sections are introduced by comment-style labels such as `// needs a look`
+  and `// expiry`.
 - Data is shown in rows, lists and tables. There is no grid of cards or tiles.
 - The keyboard works throughout: `/` focuses the filter, `j` and `k` move
   between rows, `Enter` opens the details, `Esc` goes back. A footer bar lists
@@ -106,7 +106,7 @@ From left to right:
    data sits on the command line of each page (`updated …`), filled in by
    `updated.js`; when it cannot be loaded, the place stays empty.
 5. Only when there are notices: after *add domain*, the counter
-   `● 2 notices`, a link to `// notices` on the overview. Text in Sand with
+   `● 2 notices`, a link to `// needs a look` on the overview. Text in Sand with
    the dot in Beacon; when a notice needs action (expired, due soon, failed
    sync, security), text and dot take `--dh-bar-alarm`. No outline: it is a
    count, not a warning about the instance.
@@ -123,17 +123,18 @@ with four items it needs no menu yet.
 
 | View | Content | Status |
 | --- | --- | --- |
-| Overview | One-sentence summary, `// notices` when there are any (see below), the dashboard (see below), sync state per registrar, `// needs attention` rows (expired, due soon), `// all good` collapsed. Also domains being transferred, unlocked domains, domains without an expiry date and failed syncs, each with a hint | built |
+| Overview | One-sentence summary, then `// needs a look`: one row per failed sync and per domain that needs action (expired, due soon, transfer in progress, unlocked, no expiry date), each with a hint, and the notices (see below). Then the domains that are fine as one collapsed line, the sync state as one line, the dashboard (see below) and `// recent changes`. Each domain appears once | built |
 | Domains | List of all domains: name with the top-level domain set apart, registrar and account, expiry date, days-left badge, lock, auto-renew, status, cost per year, source; search, filter and sort, as a table or a compact list (see below). Tabs lead to the same domains by expiry and to the domains entered by hand | built |
-| Domains: calendar | Below the by-expiry list, `// calendar` with the subscription link for calendar apps (iCal feed, one all-day event per expiry date with reminders), a *Copy link* button, *Open in calendar app* and *Create new link*; before the first link there is only *Create link* | built |
+| Domains: calendar | Above the by-expiry list, `// calendar` with the subscription link for calendar apps (iCal feed, one all-day event per expiry date with reminders), a *Copy link* button, *Open in calendar app* and *Create new link*; before the first link there is only *Create link* | built |
 | Domains: export | Export as CSV and JSON | planned |
 | Domain detail | Summary (expiry, lock, auto-renew, account, next step), registration dates, status codes with explanations, name servers, prices, one source note per section, `// history` (every recorded change and price, newest first, before → after), notes, contacts from RDAP, links to external check tools (see below), and `// archive` with a plain button to archive or restore the domain; an archived domain says so in a muted note at the top, not in the alarm colour | built |
 | Domain detail: monitoring | Status headline, security hints first, then SSL, DNS (A/AAAA, MX, SPF, DMARC, DNSSEC, CAA) and change history | planned |
 | Security | All SSL and DNS findings across all domains, sorted by urgency, then a matrix per domain (certificate, TLS version, DNSSEC, SPF, DMARC, CAA) | planned |
 | Stats | One-sentence summary, expiries per month for the next 12 months, domains per registrar and per top-level domain, known renewal cost per year, lock and auto-renew shares, registration dates by decade, a collapsed table per domain (registration date, age, expiry, cost) | built |
-| Stats: dashboard widget | At the end of the stats page, `// dashboard widget` with the key for dashboards such as Homepage, *Copy key* and *Create new key*; before the first key there is only *Create key*. The same field and buttons as the calendar link, without *Open* | built |
+| Registrars: dashboard widget | At the end of the registrars page (the stats page links to it), `// dashboard widget` with the key for dashboards such as Homepage, *Copy key* and *Create new key*; before the first key there is only *Create key*. The same field and buttons as the calendar link, without *Open* | built |
 | Timeline | One lane per registrar with a dot for each registration date, a line for today, markers only for problem deadlines, and a log by year | planned |
-| Registrars | Accounts and their sync state; one page per account; `// configured accounts` with each referenced variable marked *set* or *not set* (alarm colour), and a form to add, change and remove accounts (variable names only, never secret values) | built |
+| Add domain | Two steps: the look-up asks for the domain; its result and then the save form appear, so the domain is asked for once | built |
+| Registrars | Accounts and their sync state; one page per account; `// configured accounts` with each referenced variable marked *set* or *not set* (alarm colour), and a form to add, change and remove accounts (variable names only, never secret values); the add form starts collapsed | built |
 
 On phone width, the compact view of the domain list (see below) shows two
 lines per domain; the table view scrolls sideways.
@@ -153,32 +154,41 @@ The same events that go to ntfy appear in the UI, with or without ntfy:
 expiry soon, sync failed, update available and security notice (see
 [Notifications](notifications.md)).
 
-- On the overview, `// notices` sits between the summary sentence and the
-  dashboard and is left out when there is nothing to report. Each notice is
-  a row like those under `// needs attention`: the title (a link to the
-  domain, the account, the release notes or the advisory), the status mark
-  and a *Dismiss* button on one line, the text in secondary text below.
+- On the overview, notices share the list `// needs a look` with the
+  overview's own rows, so nothing appears twice. A notice about a domain or
+  an account (expiry, failed sync) adds a *Dismiss* button to the row that
+  is already there; the row itself stays, because the domain still needs a
+  look. Every other notice (update, security, an expiry reminder for a
+  domain that is not due within 30 days yet) gets a row of its own: the
+  title (a link to the domain, the account, the release notes or the
+  advisory), the status mark and a *Dismiss* button on one line, the text
+  in secondary text below. Rows that need action come first, information
+  last. On phone width the date and account of a row take their own line,
+  with *Dismiss* on the right below them.
 - Emphasis rule: expired, failed syncs and security notices get the alarm
   edge and `✕ needs a look`; due soon gets the Beacon edge and
   `▲ due soon`; an update hint has no coloured edge and a muted
-  `i for your information`. Order: alarm, due soon, information.
+  `i for your information`.
 - Below the rows, *Dismiss all* (from two notices on) and one muted line
   that says when a dismissed notice comes back. Errors appear in a polite
   live region below.
-- The header counter (see [Top bar](#top-bar)) and the section come from
-  `GET /api/notices`, loaded once per page by `notices.js`; the generated
-  pages carry only the empty, hidden section. Texts come from
-  `render/strings.go` with the response. Without JavaScript nothing shows;
-  the overview's own rows still list what needs a look.
+- The header counter (see [Top bar](#top-bar)) and the buttons and rows of
+  the notices come from `GET /api/notices`, loaded once per page by
+  `notices.js`; each generated row carries the start of the id of its
+  notice (`data-dh-notice`). Texts come from `render/strings.go` with the
+  response. Without JavaScript the list shows the overview's own rows
+  without *Dismiss*. When nothing needs a look, the list is hidden: the
+  summary sentence already says that all domains are fine.
 - Without sign-in in `prod`, the server leaves out update and security
   notices altogether (see
   [Who sees which notices](notifications.md#who-sees-which-notices)).
 
 ## Dashboard
 
-The overview is the home page, so the dashboard sits on it, between the
-summary sentence and the sync state, instead of on a page of its own. It
-has three sections, all rows and lines, no tiles:
+The overview is the home page, so the dashboard sits on it, below the list
+of what needs a look and the lines for the domains that are fine and the
+sync state, instead of on a page of its own. It has two sections, all rows
+and lines, no tiles:
 
 - `// expiry`: one horizontal bar of all domains with a known expiry date,
   split into expired (alarm red), within 30 days (Beacon), in 31–90 days
@@ -194,11 +204,8 @@ has three sections, all rows and lines, no tiles:
   when marks are close; a dark line marks today. Marks take the colour of
   their group. Under the strip, each month shows its count and its name;
   months with a domain due within 30 days carry `▲` on Beacon. A note
-  counts the expiries after the twelfth month and links to the stats.
-- `// next to expire`: the next five domains that have not expired, as
-  plain rows with date, days left and account; a domain due within 30 days
-  gets the Beacon edge and the `▲ n days left` mark. A link leads to the
-  full *by expiry* list.
+  counts the expiries after the twelfth month and links to the stats. A
+  link below leads to the full *by expiry* list.
 
 The thresholds are named constants in `render/dashboard.go`
 (`ImminentDays` = `SoonDays` = 30, `ComingDays` = 90). Archived domains are
@@ -212,6 +219,14 @@ the last 30 days in the same plain rows as `// history`, each with the domain
 name (a link to its detail page while it is in the portfolio), the change and
 the date. It is left out when nothing changed, and it shows no prices: the
 first sync records a price for every domain.
+
+## Pages beyond the lists
+
+Each page opens with one short sentence; longer explanations sit in a closed
+disclosure below it. *Entered by hand* is a row list (domain, account,
+expiry, days left, RDAP result) with the other values in a closed *details*
+block per row. On phone width the account page shows its domains as rows
+(domain, days badge) instead of the table.
 
 ## Search, filter and sort
 
@@ -347,8 +362,8 @@ progress counts as needing a look. Then follow sections with comment labels:
   `locked`"), and on the right in Fog the date and, where it matters, the
   account. A muted note above says since when DomainHaven keeps track. A
   change is information, not a finding, so the rows get no colour, edge or
-  glyph, even when a lock was turned off; the overview's `// needs
-  attention` already marks that.
+  glyph, even when a lock was turned off; the overview's `// needs a
+  look` already marks that.
 
 The detail tables are HTML tables with the class `dh-detail-table`, because
 Markdown tables cannot carry a class. On phone width they become stacked

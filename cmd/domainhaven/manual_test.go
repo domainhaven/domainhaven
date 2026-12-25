@@ -203,7 +203,7 @@ func TestServeLooksUpAndAddsAManualDomainOffline(t *testing.T) {
 	if addStatus != http.StatusCreated || againStatus != http.StatusConflict {
 		t.Errorf("add = %d %s, again = %d", addStatus, addBody, againStatus)
 	}
-	for _, want := range []string{`dh-domain-heading">example&#45;com&#46;test`, "Example Registrar GmbH &#60;script&#62;", "(RDAP) |", "&#8364;9&#46;90", "Billing yearly"} {
+	for _, want := range []string{`class="dh-domain"><a href="?page=domain-example-com.test">example&#45;com&#46;test`, "Example Registrar GmbH &#60;script&#62;", " (RDAP)</span>", "&#8364;9&#46;90", "Billing yearly"} {
 		if !strings.Contains(manualPage, want) {
 			t.Errorf("manual page lacks %q:\n%s", want, manualPage)
 		}
@@ -244,7 +244,7 @@ func TestServeWithoutSyncRendersTheStoredData(t *testing.T) {
 	stop()
 
 	// Assert
-	if !strings.Contains(manualPage, `dh-domain-heading">beispiel&#46;de`) || !strings.Contains(manualPage, "not checked yet") {
+	if !strings.Contains(manualPage, `class="dh-domain"><a href="?page=domain-beispiel.de">beispiel&#46;de`) || !strings.Contains(manualPage, "not checked yet") {
 		t.Errorf("manual page:\n%s", manualPage)
 	}
 	if syncStatus == http.StatusAccepted {

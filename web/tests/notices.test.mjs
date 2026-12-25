@@ -118,3 +118,41 @@ describe('dismissBody', () => {
 		assert.deepEqual(notices.dismissBody(['a', 'b']), { ids: ['a', 'b'] });
 	});
 });
+
+describe('placeNotices', () => {
+	test('puts each notice on the first free row its id starts with', () => {
+		// Arrange
+		const keys = ['sync:inwx-main:', 'expiry:gone.example:', 'expiry:gone.example:', 'expiry:soon.example:', ''];
+		const list = [
+			{ id: 'expiry:gone.example:2026-11-20:expired', level: 'alarm' },
+			{ id: 'sync:inwx-main:never', level: 'alarm' },
+			{ id: 'expiry:gone.example:2026-11-21:expired', level: 'alarm' },
+		];
+
+		// Act
+		const placed = notices.placeNotices(list, keys);
+
+		// Assert
+		assert.deepEqual(placed.matched, [list[1], list[0], list[2], null, null]);
+		assert.deepEqual(placed.before, []);
+		assert.deepEqual(placed.after, []);
+	});
+
+	test('lists notices without a row first when they need action, else last', () => {
+		// Arrange
+		const list = [
+			{ id: 'update:0.2.0', level: 'info' },
+			{ id: 'security:GHSA-aaaa-bbbb-cccc', level: 'alarm' },
+			{ id: 'expiry:later.example:2027-02-24:60', level: 'soon' },
+			{ id: 'sync:inwx-mainly:never', level: 'alarm' },
+		];
+
+		// Act
+		const placed = notices.placeNotices(list, ['sync:inwx-main:']);
+
+		// Assert
+		assert.deepEqual(placed.matched, [null]);
+		assert.deepEqual(placed.before, [list[1], list[3]]);
+		assert.deepEqual(placed.after, [list[0], list[2]]);
+	});
+});
