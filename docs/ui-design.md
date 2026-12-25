@@ -313,7 +313,7 @@ sort by (all escaped like any other value). `web/assets/js/domain-list.js`
 builds the controls from that with DOM APIs only; no inline script or style,
 so the Content Security Policy stays as it is. The texts live in
 `render/strings.go` (`ListUI`). Search, filter, sort and the address state
-are plain functions in `web/assets/js/core.js`, tested with `node --test`
+are plain functions in `web/assets/js/core-list.js`, tested with `node --test`
 (see [architecture.md](architecture.md#ui)).
 
 ## Domain detail

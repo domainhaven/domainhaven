@@ -30,7 +30,7 @@ func FooterPage() []byte {
 
 // AddDomainPage ist pages/add-domain.md mit den beiden Formularen aus
 // showdown-forms. Aus den Beschriftungen bildet showdown-forms die
-// Feldnamen, die core.js liest (domain, account, expires, renewal_cost,
+// Feldnamen, die core-forms.js liest (domain, account, expires, renewal_cost,
 // currency, notes); add-domain.js bekommt seine Texte als JSON.
 func AddDomainPage() []byte {
 	a := msg.AddDomain

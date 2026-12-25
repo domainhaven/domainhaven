@@ -1,7 +1,7 @@
-// Tests für Suche, Filter, Sortierung und URL-Zustand der Domainliste (core.js)
+// Tests für Suche, Filter, Sortierung und URL-Zustand der Domainliste (core-list.js)
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import core from '../assets/js/core.js';
+import core from '../assets/js/core-list.js';
 
 const list = core.list;
 

@@ -501,7 +501,7 @@ func FailureHint(err error) string {
 	var netErr net.Error
 	switch {
 	case errors.Is(err, registrar.ErrWaitTooLong):
-		return "the registrar limits the number of requests; the next sync tries again. If it keeps happening, set a longer sync_interval"
+		return "the registrar limits the number of requests; the next sync tries again. If it keeps happening, set a longer sync_interval (DOMAINHAVEN_SYNC_INTERVAL)"
 	case errors.Is(err, registrar.ErrTimeLimit):
 		return "the registrar answered too slowly or asked for long pauses; the next sync tries again. DOMAINHAVEN_LOG_LEVEL=debug logs the duration of every request"
 	case errors.Is(err, context.DeadlineExceeded):

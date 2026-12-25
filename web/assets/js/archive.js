@@ -3,27 +3,12 @@
 // Zustand und Texte aus render/strings.go als JSON). Das Skript setzt den
 // Knopf ein, schickt POST /api/domains/{name}/archive oder /restore und lädt
 // die Seite danach neu, weil der Server sie dabei neu erzeugt. Pfad und
-// Texte baut core.js; Antworten kommen nur über textContent in die Seite.
+// Texte baut core-widgets.js; Antworten kommen nur über textContent in die Seite.
 (function () {
 	'use strict';
 
 	var core = window.DomainHavenCore;
 	var archiveCore = core.archive;
-
-	function post(path) {
-		return fetch(core.apiUrl(path, location), {
-			method: 'POST',
-			credentials: 'same-origin',
-			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-			body: '{}',
-		}).then(function (response) {
-			return response.json().catch(function () {
-				return {};
-			}).then(function (data) {
-				return { ok: response.ok, status: response.status, data: data };
-			});
-		});
-	}
 
 	function setup(root) {
 		var data = archiveCore.parseArchive(root.getAttribute('data-dh-archive'));
@@ -43,12 +28,12 @@
 		button.addEventListener('click', function () {
 			button.disabled = true;
 			status.textContent = core.translate(texts, 'saving');
-			post(archiveCore.archivePath(data.domain, data.archived)).then(function (res) {
+			core.request('POST', archiveCore.archivePath(data.domain, data.archived), {}).then(function (res) {
 				if (res.ok) {
 					location.reload();
 					return;
 				}
-				status.textContent = archiveCore.archiveError(texts, res);
+				status.textContent = core.responseError(texts, res);
 				button.disabled = false;
 			}, function () {
 				status.textContent = core.translate(texts, 'unreachable');

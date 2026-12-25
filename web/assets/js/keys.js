@@ -5,7 +5,7 @@
 // Die generierten Seiten enthalten nur ein leeres Element mit den Texten aus
 // render/strings.go als JSON im Attribut. Den Wert holt das Skript über die
 // API, damit der Schlüssel nicht in den erzeugten Seiten steht; ein POST
-// erzeugt einen neuen. Antworten prüft core.js; Texte kommen nur über
+// erzeugt einen neuen. Antworten prüft core-widgets.js; Texte kommen nur über
 // textContent und value in die Seite.
 (function () {
 	'use strict';
@@ -34,18 +34,7 @@
 	];
 
 	function request(kind, method) {
-		var init = { method: method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
-		if (method === 'POST') {
-			init.headers['Content-Type'] = 'application/json';
-			init.body = '{}';
-		}
-		return fetch(core.apiUrl(method === 'POST' ? kind.reset : kind.get, location), init).then(function (response) {
-			return response.json().catch(function () {
-				return {};
-			}).then(function (data) {
-				return { ok: response.ok, status: response.status, data: data };
-			});
-		});
+		return method === 'POST' ? core.request('POST', kind.reset, {}) : core.request('GET', kind.get);
 	}
 
 	function button(label) {
@@ -126,7 +115,7 @@
 		function show(res) {
 			var value = res.ok ? kind.value(res.data) : null;
 			if (!value) {
-				status.textContent = core.archive.archiveError(texts, res);
+				status.textContent = core.responseError(texts, res);
 				return false;
 			}
 			input.value = value;
