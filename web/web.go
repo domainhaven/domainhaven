@@ -1,5 +1,6 @@
 // Package web enthält die Oberfläche (markdown-pages.js und Markdown-Seiten),
-// eingebettet in das Binary.
+// eingebettet in das Binary. header.md, footer.md und pages/add-domain.md
+// kommen aus render, damit alle Texte dort stehen.
 package web
 
 import (
@@ -10,18 +11,27 @@ import (
 	"path"
 	"slices"
 	"time"
+
+	"github.com/domainhaven/domainhaven/render"
 )
 
-//go:embed index.html header.md footer.md menu.json pages assets lib
+//go:embed index.html 404.md menu.json pages assets lib
 var files embed.FS
 
-// FS liefert die eingebetteten Dateien mit index.html an der Wurzel.
-func FS() fs.FS { return files }
+// FS liefert die Dateien der Oberfläche mit index.html an der Wurzel.
+func FS() fs.FS {
+	var ui fs.FS = files
+	ui = overlay{base: ui, name: headerFile, content: render.HeaderPage}
+	ui = overlay{base: ui, name: footerFile, content: render.FooterPage}
+	return overlay{base: ui, name: addDomainFile, content: render.AddDomainPage}
+}
 
-// Kopf- und Fußleiste, die markdown-pages.js auf jeder Seite zeigt.
+// Kopf- und Fußleiste, die markdown-pages.js auf jeder Seite zeigt, und die
+// Seite "Add domain".
 const (
-	headerFile = "header.md"
-	footerFile = "footer.md"
+	headerFile    = "header.md"
+	footerFile    = "footer.md"
+	addDomainFile = "pages/" + render.PageAddDomain + ".md"
 )
 
 // WithHeaderNote liefert base mit note am Ende der Kopfzeile. note ist HTML
