@@ -55,6 +55,8 @@ Contrast ratios are WCAG 2.x.
 | Text and keys in the top bar | Sand, Light Fog, Light Lagoon | `#F6F4EF`, `#9FB0BA`, `#4FB8C1` | 6.35:1 or more on Deep Sea |
 | Due soon (fill under Deep Sea text, left edge) | Beacon | `#E8A33D` | 6.90:1 with Deep Sea text |
 | Expired, failed, alarm (text and left edge) | Alarm red | `#B42318` | 6.57:1 on white |
+| Focus ring on the top bar and footer bar | Light Lagoon | `#4FB8C1` | 6.35:1 on Deep Sea, 7.31:1 on the dark-mode bar |
+| Focus ring elsewhere | Lagoon (dark mode: Light Lagoon) | `#0E7C86` | 4.95:1 on white |
 
 Beacon is never used as text on a light background, only as a fill, a line or
 on Deep Sea (brand rule). Status is never shown by colour alone: every status
@@ -74,6 +76,18 @@ text. Alarm red on Deep Sea is too dark, so dark mode uses `#FF9B91`
 
 Both typefaces are self-hosted under the SIL Open Font License. No external
 font service is used.
+
+### Sizes and targets
+
+Text uses four sizes from `tokens.css`, and none is below 12 px:
+`--dh-text-xs` (12 px), `--dh-text-s` (14 px), `--dh-text-m` (16 px) and
+`--dh-text-l` (20 px). Domain names and code are set at 0.94 of the
+surrounding size, an optical correction for the monospace face, so they are
+13 px or larger. Where twelve month columns get too narrow, month and year
+run vertically instead of shrinking.
+
+Controls and links are at least `--dh-target` high: 24 px, and 44 px with a
+coarse pointer (touch). For a checkbox the whole label is the target.
 
 ## Top bar
 
