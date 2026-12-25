@@ -31,6 +31,15 @@ type messages struct {
 	FooterCommitTitle  string // title des Commit-Links
 	FooterCommitDated  string // title des Commit-Links; %s: Datum des Commits
 
+	// Kopfzeile und Fußleiste
+	SkipLink      string
+	HomeLabel     string // aria-label des Logos
+	AddDomainLink string
+	FooterNote    string
+
+	// Seite "Add domain"
+	AddDomain addDomainUI
+
 	// Übersicht
 	OverviewTitle    string
 	NeedLook         string // %s: Anzahl Domains, z. B. "3 domains"
@@ -213,6 +222,30 @@ var enGB = messages{
 	FooterReleaseTitle: "Release notes of this version",
 	FooterCommitTitle:  "Commit of this build",
 	FooterCommitDated:  "Commit of this build, %s",
+
+	SkipLink:      "Skip to content",
+	HomeLabel:     "DomainHaven overview",
+	AddDomainLink: "add domain",
+	FooterNote:    "DomainHaven brings your domains from everywhere to a safe haven.",
+
+	AddDomain: addDomainUI{
+		Title:         "Add domain",
+		Intro:         "Add a domain from a registrar without an API, for example Hetzner. DomainHaven stores it in <code>domains.json</code> and checks it through RDAP at every sync. Domains of your registrar accounts with an API are added by the sync; you do not need to add them here.",
+		SectionLookup: "// 1. look up",
+		LookupLead:    "Checks the name, looks at the domains of each registrar account with an API from its last sync to see whether it manages the domain, and asks RDAP what the registry knows. Nothing is saved. Unicode names such as <code>münchen.de</code> are converted to punycode.",
+		SectionSave:   "// 2. save",
+		SaveLead:      "<em>Account</em> is where the domain is registered, for example <code>Hetzner</code>. <em>Expires</em> is only needed where RDAP has no expiry date, for example for <code>.de</code> and <code>.eu</code>; a date from RDAP takes precedence. <em>Renewal cost</em> is the yearly price, for example <code>12.50</code>.",
+		FieldDomain:   "Domain", FieldAccount: "Account", FieldExpires: "Expires",
+		FieldRenewal: "Renewal cost", FieldCurrency: "Currency", FieldNotes: "Notes",
+		LookUp: "Look up", Save: "Save domain",
+		Script: addScriptUI{
+			LookingUp:   "Looking up …",
+			Saving:      "Saving …",
+			Saved:       "Saved {name}. The pages are updated.",
+			ShowManual:  "Show the manual domains",
+			Unreachable: "The server could not be reached.",
+		},
+	},
 
 	OverviewTitle:    "Overview",
 	NeedLook:         "%s need a look.",
@@ -595,6 +628,29 @@ var enGB = messages{
 			"transferperiod":           "The domain was transferred recently.",
 		},
 	},
+}
+
+// addDomainUI sind die Texte der Seite "Add domain". Wie messages HTML; die
+// Beschriftungen der Felder bilden über showdown-forms die Feldnamen, die
+// core.js liest, und dürfen deshalb nur mit core.js zusammen wechseln.
+type addDomainUI struct {
+	Title, Intro                            string
+	SectionLookup, LookupLead               string
+	SectionSave, SaveLead                   string
+	FieldDomain, FieldAccount, FieldExpires string
+	FieldRenewal, FieldCurrency, FieldNotes string
+	LookUp, Save                            string
+	Script                                  addScriptUI
+}
+
+// addScriptUI sind die Texte, die add-domain.js als JSON im Attribut
+// data-dh-add bekommt; Klartext, kein HTML. {name} setzt das Skript ein.
+type addScriptUI struct {
+	LookingUp   string `json:"lookingUp"`
+	Saving      string `json:"saving"`
+	Saved       string `json:"saved"`
+	ShowManual  string `json:"showManual"`
+	Unreachable string `json:"unreachable"`
 }
 
 // accountsUI sind die Texte des Formulars für Konten. registrars.js baut

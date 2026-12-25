@@ -32,6 +32,7 @@
   --dh-bar-accent: var(--dh-leuchtfeuer); /* nur auf Tiefsee: Cursor, aktive Seite */
   --dh-bar-link: var(--dh-lagune-hell);  /* 6.4:1 */
   --dh-bar-alarm: #FF9B91;               /* 7.3:1, nur für Warnungen in der Leiste */
+  --dh-bar-focus: var(--dh-lagune-hell); /* Fokusring, 6.3:1 auf Tiefsee, 7.3:1 auf der dunklen Leiste */
 
   /* Status: nur was Handlung braucht, bekommt Farbe */
   --dh-alarm: var(--dh-alarmrot);        /* Text und Linie, 6.6:1 auf Weiß */
@@ -48,6 +49,22 @@
 
   --dh-radius: 8px;
   --dh-radius-small: 4px;
+
+  /* Schriftgrößen: vier Stufen, keine unter 12 px */
+  --dh-text-xs: 0.75rem;  /* Fußleiste, Jahres- und Spaltenangaben */
+  --dh-text-s: 0.875rem;  /* Nebentexte, Tabellen */
+  --dh-text-m: 1rem;      /* Fließtext, Bedienelemente */
+  --dh-text-l: 1.25rem;   /* Zusammenfassung, Überschriften */
+
+  /* Mindesthöhe und -breite der Klickziele (WCAG 2.5.8) */
+  --dh-target: 1.5rem;
+}
+
+/* Grober Zeiger (Finger): größere Klickziele */
+@media (pointer: coarse) {
+  :root {
+    --dh-target: 2.75rem;
+  }
 }
 
 /* Rollen, dunkel: Tiefsee wird Grund, Sand Text, Leuchtfeuer darf Text sein */
@@ -71,24 +88,4 @@
     --dh-tip: var(--dh-lagune-hell);
     --dh-later-fill: var(--dh-lagune);
   }
-}
-
-:root[data-theme="dark"] {
-  --dh-bg: var(--dh-tiefsee);
-  --dh-surface: var(--dh-tiefsee-2);
-  --dh-surface-2: #163F55;
-  --dh-text: var(--dh-sand);
-  --dh-text-muted: var(--dh-nebel-hell);
-  --dh-link: var(--dh-lagune-hell);
-  --dh-label: var(--dh-lagune-hell);
-  --dh-accent: var(--dh-lagune-hell);
-  --dh-border: #23495E;
-  --dh-border-strong: #2F5A70;
-  --dh-bar: #071E2B;
-  --dh-bar-border: #1D4A5E;
-  --dh-bar-muted: var(--dh-nebel-hell);
-  --dh-alarm: #FF9B91;
-  --dh-soon-line: var(--dh-leuchtfeuer);
-  --dh-tip: var(--dh-lagune-hell);
-  --dh-later-fill: var(--dh-lagune);
 }

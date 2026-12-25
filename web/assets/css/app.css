@@ -19,7 +19,7 @@ body {
   background: var(--dh-bg);
   color: var(--dh-text);
   font-family: var(--dh-font-sans);
-  font-size: 1rem;
+  font-size: var(--dh-text-m);
   line-height: 1.55;
   overflow-wrap: break-word;
 }
@@ -37,6 +37,59 @@ a {
   outline: 3px solid var(--dh-accent);
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+/* Auf den Tiefsee-Leisten reicht Lagune nur knapp (3:1), deshalb heller */
+header :focus-visible,
+footer :focus-visible {
+  outline-color: var(--dh-bar-focus);
+}
+
+/* Klickziele mindestens --dh-target hoch (tokens.css: 24 px, bei grobem
+   Zeiger 44 px). Feste Größe bekommen Bedienelemente und eigenständige
+   Links; Links im Fließtext wachsen nur nach innen (padding), ohne das
+   Zeilenraster zu verschieben. */
+button,
+select,
+textarea,
+input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) {
+  min-width: var(--dh-target);
+  min-height: var(--dh-target);
+}
+
+main a,
+footer a {
+  padding-block: calc((var(--dh-target) - 1em) / 2);
+}
+
+.brand {
+  min-height: var(--dh-target);
+}
+
+/* inline-block statt Flex: Leerzeichen in "+ add domain" und Ellipsen
+   in Tabellenzellen bleiben erhalten */
+.dh-header-action,
+.dh-header-notices,
+.dh-tabs a,
+.dh-bucket a,
+.dh-sync-name a,
+.dh-more a,
+.dh-tools a,
+.dh-row-line a,
+td a,
+.footer-build a {
+  display: inline-block;
+  min-width: var(--dh-target);
+  min-height: var(--dh-target);
+  padding-block: calc((var(--dh-target) - 1.55em) / 2);
+}
+
+.skip-link:focus {
+  min-height: var(--dh-target);
+}
+
+summary {
+  padding-block: calc((var(--dh-target) - 1.55em) / 2);
 }
 
 .dh-visually-hidden {
@@ -83,7 +136,7 @@ header {
   gap: 0.25rem 2rem;
   min-height: 3.25rem;
   font-family: var(--dh-font-mono);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
 }
 
 .brand {
@@ -95,7 +148,7 @@ header {
   padding: 6px 6px 6px 0;
   color: var(--dh-bar-text);
   font-weight: 600;
-  font-size: 1rem;
+  font-size: var(--dh-text-m);
   text-decoration: none;
 }
 
@@ -145,7 +198,10 @@ header {
 }
 
 .mdp-menu-main a {
-  display: block;
+  display: flex;
+  align-items: center;
+  min-width: var(--dh-target);
+  min-height: var(--dh-target);
   padding: 0.95rem 0 0.8rem;
   color: var(--dh-bar-muted);
   text-decoration: none;
@@ -198,7 +254,14 @@ header {
   .mdp-menu-main {
     order: 3;
     width: 100%;
-    overflow-x: auto;
+  }
+
+  /* Umbrechen statt scrollen: sonst ist "registrars" bei 320 px samt
+     Fokusring angeschnitten */
+  .mdp-menu-main ul {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: 0.5rem;
   }
 
   .mdp-menu-main a {
@@ -221,7 +284,7 @@ main {
   gap: 0.25rem 0.6rem;
   margin: 0 0 0.5rem;
   font-family: var(--dh-font-mono);
-  font-size: 0.95rem;
+  font-size: var(--dh-text-m);
 }
 
 .dh-prompt {
@@ -236,12 +299,12 @@ main {
 .dh-command-meta {
   margin-left: auto;
   color: var(--dh-text-muted);
-  font-size: 0.85rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-summary {
   margin: 0 0 2rem;
-  font-size: 1.25rem;
+  font-size: var(--dh-text-l);
   line-height: 1.4;
 }
 
@@ -258,7 +321,7 @@ main {
 
 h2 {
   margin: 2rem 0 0.75rem;
-  font-size: 1.15rem;
+  font-size: var(--dh-text-l);
 }
 
 /* Abschnittslabels im Kommentarstil */
@@ -266,13 +329,13 @@ h2 {
   margin: 2rem 0 0.6rem;
   color: var(--dh-label);
   font-family: var(--dh-font-mono);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
   font-weight: 600;
 }
 
 .dh-domain-heading {
   font-family: var(--dh-font-mono);
-  font-size: 1.05rem;
+  font-size: var(--dh-text-m);
 }
 
 .dh-empty {
@@ -283,7 +346,7 @@ h2 {
 .dh-more {
   margin-top: 1rem;
   font-family: var(--dh-font-mono);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
 }
 
 /* Sync-Stand je Registrar */
@@ -293,7 +356,7 @@ h2 {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.95rem;
+  font-size: var(--dh-text-m);
 }
 
 .dh-sync {
@@ -314,6 +377,8 @@ h2 {
 /* Zeilen der Übersicht: weiß, nur Befunde bekommen eine farbige Kante */
 .dh-rows {
   display: grid;
+  /* Lange Variablennamen brechen um, statt die Zeile zu verbreitern */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
   margin: 0;
   padding: 0;
@@ -348,27 +413,27 @@ h2 {
 }
 
 .dh-row .dh-domain {
-  font-size: 1rem;
+  font-size: var(--dh-text-m);
   font-weight: 600;
 }
 
 .dh-row-meta {
   margin-left: auto;
   color: var(--dh-text-muted);
-  font-size: 0.92rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-hint {
   margin: 0.3rem 0 0;
   color: var(--dh-text-muted);
-  font-size: 0.92rem;
+  font-size: var(--dh-text-s);
 }
 
 /* Statusmarken: Zeichen und Wort, Farbe nur für Handlungsbedarf */
 .dh-mark {
   display: inline-block;
   font-family: var(--dh-font-mono);
-  font-size: 0.85rem;
+  font-size: var(--dh-text-s);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -391,7 +456,7 @@ h2 {
 /* Herkunftsmarke an Werten, die nicht vom Registrar stammen: leise, ohne Farbe */
 .dh-from {
   font-family: var(--dh-font-mono);
-  font-size: 0.75rem;
+  font-size: var(--dh-text-xs);
   color: var(--dh-text-muted);
   white-space: nowrap;
   cursor: help;
@@ -424,15 +489,15 @@ h2 {
 .dh-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 1.25rem;
+  gap: 0 1rem;
   margin: 0 0 1.25rem;
   font-family: var(--dh-font-mono);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
   border-bottom: 1px solid var(--dh-border);
 }
 
 .dh-tabs a {
-  padding: 0.4rem 0;
+  padding: max(0.4rem, calc((var(--dh-target) - 1.55em) / 2)) 0;
   color: var(--dh-text-muted);
   text-decoration: none;
   border-bottom: 2px solid transparent;
@@ -454,7 +519,7 @@ table {
   border-collapse: collapse;
   background: var(--dh-surface);
   border: 1px solid var(--dh-border);
-  font-size: 0.95rem;
+  font-size: var(--dh-text-s);
 }
 
 th,
@@ -468,7 +533,7 @@ td {
 th {
   color: var(--dh-text-muted);
   font-family: var(--dh-font-mono);
-  font-size: 0.8rem;
+  font-size: var(--dh-text-xs);
   font-weight: 600;
   white-space: nowrap;
   background: var(--dh-surface-2);
@@ -521,8 +586,8 @@ thead:has(th:empty:first-child + th:empty:last-child) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: max(2rem, var(--dh-target));
+  height: max(2rem, var(--dh-target));
   margin: 0;
   padding: 0;
   border: 1px solid var(--dh-border-strong);
@@ -674,7 +739,7 @@ dialog.mdp-enlarge-dialog::backdrop {
 .mdp-enlarge-caption {
   max-width: calc(100vw - 4.5rem);
   margin: 0.75rem auto 0;
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
   text-align: center;
   color: var(--dh-text-muted);
 }
@@ -693,6 +758,7 @@ dialog.mdp-enlarge-dialog::backdrop {
 
 .dh-list-controls {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   margin: 0 0 1rem;
   padding: 0.9rem 1rem;
@@ -710,7 +776,7 @@ dialog.mdp-enlarge-dialog::backdrop {
 .dh-list-field label,
 .dh-list-status legend {
   font-family: var(--dh-font-mono);
-  font-size: 0.8rem;
+  font-size: var(--dh-text-xs);
   font-weight: 600;
   color: var(--dh-text-muted);
 }
@@ -724,7 +790,7 @@ dialog.mdp-enlarge-dialog::backdrop {
   width: 100%;
   font: inherit;
   font-family: var(--dh-font-mono);
-  font-size: 0.95rem;
+  font-size: var(--dh-text-m);
   padding: 0.4rem 0.6rem;
   color: var(--dh-text);
   background: var(--dh-surface);
@@ -756,10 +822,11 @@ dialog.mdp-enlarge-dialog::backdrop {
 }
 
 .dh-list-status label {
+  min-height: var(--dh-target);
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.95rem;
+  font-size: var(--dh-text-m);
   cursor: pointer;
 }
 
@@ -779,7 +846,7 @@ dialog.mdp-enlarge-dialog::backdrop {
 
 .dh-list-count {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
 }
 
 /* Sortierbare Spaltenköpfe: der ganze Kopf ist der Knopf */
@@ -838,7 +905,7 @@ a.dh-domain:hover .dh-tld {
 /* Registrar und daneben leise das Konto */
 .dh-registrar-account {
   color: var(--dh-text-muted);
-  font-size: 0.85rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-registrar-account a {
@@ -855,7 +922,7 @@ a.dh-domain:hover .dh-tld {
    Farbfeld wie die Legende des Dashboards, der Text bleibt normal. */
 .dh-days {
   font-family: var(--dh-font-mono);
-  font-size: 0.85rem;
+  font-size: var(--dh-text-s);
   white-space: nowrap;
 }
 
@@ -992,7 +1059,7 @@ table.dh-view-compact:not([hidden]),
 .dh-view-compact td[data-dh-col="price"],
 .dh-view-compact td[data-dh-col="lock"] {
   color: var(--dh-text-muted);
-  font-size: 0.85rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-view-compact td[data-dh-col="account"] {
@@ -1070,7 +1137,7 @@ main form {
 main form label {
   margin-top: 0.5rem;
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: var(--dh-text-m);
 }
 
 main form input,
@@ -1078,7 +1145,7 @@ main form select,
 main form textarea {
   font: inherit;
   font-family: var(--dh-font-mono);
-  font-size: 0.95rem;
+  font-size: var(--dh-text-m);
   padding: 0.45rem 0.6rem;
   color: var(--dh-text);
   background: var(--dh-surface);
@@ -1159,7 +1226,7 @@ main form button:disabled {
   grid-template-columns: max-content 1fr;
   gap: 0.15rem 1rem;
   margin: 0.45rem 0 0;
-  font-size: 0.92rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-secrets dt {
@@ -1185,7 +1252,7 @@ main form button:disabled {
   padding: 0;
   font: inherit;
   font-family: var(--dh-font-mono);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
   color: var(--dh-label);
   background: none;
   border: 0;
@@ -1200,21 +1267,21 @@ main form button:disabled {
 
 .dh-account-form h3 {
   margin: 1.25rem 0 0.5rem;
-  font-size: 1rem;
+  font-size: var(--dh-text-m);
 }
 
 main form .dh-field-hint,
 .dh-field-hint {
   margin: 0.1rem 0 0;
   color: var(--dh-text-muted);
-  font-size: 0.88rem;
+  font-size: var(--dh-text-s);
   font-weight: normal;
 }
 
 .dh-field-error {
   margin: 0;
   color: var(--dh-alarm);
-  font-size: 0.88rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-field-error:empty {
@@ -1302,14 +1369,14 @@ main form button.dh-button-secondary {
 .dh-bar-note {
   grid-column: 2 / -1;
   color: var(--dh-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-chart-note {
   max-width: 52rem;
   margin: 0.4rem 0 1rem;
   color: var(--dh-text-muted);
-  font-size: 0.92rem;
+  font-size: var(--dh-text-s);
 }
 
 /* Abläufe je Monat: eine Spalte pro Monat, Text bleibt HTML in voller Größe */
@@ -1334,7 +1401,7 @@ main form button.dh-button-secondary {
 
 .dh-month-value {
   min-height: 1.6rem;
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
   font-weight: 600;
 }
 
@@ -1357,7 +1424,7 @@ main form button.dh-button-secondary {
 
 .dh-month-label {
   margin-top: 0.3rem;
-  font-size: 0.85rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-month-problem .dh-month-label {
@@ -1367,7 +1434,7 @@ main form button.dh-button-secondary {
 
 .dh-month-year {
   color: var(--dh-text-muted);
-  font-size: 0.75rem;
+  font-size: var(--dh-text-xs);
 }
 
 .dh-chart-table {
@@ -1411,7 +1478,7 @@ main form button.dh-button-secondary {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.92rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-bucket-empty {
@@ -1453,7 +1520,7 @@ main form button.dh-button-secondary {
 /* Zahl über dem Monat; im DOM steht der Monat zuerst, für Screenreader */
 .dh-timeline-count {
   order: -1;
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
   font-weight: 600;
 }
 
@@ -1467,13 +1534,13 @@ main form button.dh-button-secondary {
 }
 
 .dh-timeline-label {
-  font-size: 0.85rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-timeline-year {
   display: block;
   color: var(--dh-text-muted);
-  font-size: 0.75rem;
+  font-size: var(--dh-text-xs);
 }
 
 .dh-rows-plain .dh-row-soon {
@@ -1496,7 +1563,7 @@ footer {
   padding-bottom: 0.7rem;
   color: var(--dh-bar-muted);
   font-family: var(--dh-font-mono);
-  font-size: 0.8rem;
+  font-size: var(--dh-text-xs);
 }
 
 /* Hinweis links, Version rechts; schmal untereinander */
@@ -1594,25 +1661,12 @@ footer {
     grid-column: span 2;
   }
 
-  .dh-month-label {
-    font-size: 0.7rem;
-  }
-
-  .dh-month-value {
-    font-size: 0.8rem;
-  }
-
-  .dh-month-year {
-    font-size: 0.65rem;
-  }
-
+  .dh-month-label,
+  .dh-month-value,
   .dh-timeline-label,
-  .dh-timeline-year {
-    font-size: 0.65rem;
-  }
-
-  .dh-timeline-count {
-    font-size: 0.75rem;
+  .dh-timeline-count,
+  .dh-timeline-count .dh-mark {
+    font-size: var(--dh-text-xs);
   }
 
   .dh-timeline-months {
@@ -1625,8 +1679,36 @@ footer {
 
   .dh-timeline-count .dh-mark {
     padding: 0 0.05rem;
-    font-size: 0.65rem;
     letter-spacing: -0.04em;
+  }
+}
+
+/* Schmaler als ein Jahr in zwölf Spalten Platz hat: Monat und Jahr stehen
+   senkrecht, statt unter 12 px zu schrumpfen */
+@media (max-width: 30rem) {
+  .dh-timeline-label,
+  .dh-month-label,
+  .dh-month-year {
+    writing-mode: vertical-rl;
+  }
+
+  .dh-timeline-month,
+  .dh-month {
+    align-items: center;
+  }
+
+  .dh-timeline-year {
+    display: inline;
+    margin-block: 0;
+    margin-inline-start: 0.4em;
+  }
+
+  .dh-month-year {
+    margin-top: 0.4em;
+  }
+
+  .dh-month-problem {
+    grid-column: auto;
   }
 }
 
@@ -1644,7 +1726,7 @@ a.dh-domain:hover {
 .dh-detail-name {
   color: var(--dh-text);
   font-family: var(--dh-font-mono);
-  font-size: 1.25rem;
+  font-size: var(--dh-text-l);
   font-weight: 600;
 }
 
@@ -1695,13 +1777,13 @@ td:has(br) {
 
   .dh-detail-table td:first-child {
     color: var(--dh-text-muted);
-    font-size: 0.85rem;
+    font-size: var(--dh-text-s);
   }
 
   .dh-detail-table td[data-label]::before {
     content: attr(data-label) ": ";
     color: var(--dh-text-muted);
-    font-size: 0.85rem;
+    font-size: var(--dh-text-s);
   }
 }
 
@@ -1729,7 +1811,7 @@ td:has(br) {
 .dh-archive-status {
   margin: 0.5rem 0 0;
   color: var(--dh-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-archive-status:empty {
@@ -1750,7 +1832,7 @@ td:has(br) {
   min-width: 0;
   padding: 0.45rem 0.6rem;
   font-family: var(--dh-font-mono);
-  font-size: 0.85rem;
+  font-size: var(--dh-text-s);
   color: var(--dh-text);
   background: var(--dh-surface);
   border: 1px solid var(--dh-border-strong);
@@ -1758,6 +1840,9 @@ td:has(br) {
 }
 
 .dh-keylink-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--dh-target);
   padding: 0.45rem 1rem;
   font: inherit;
   font-weight: 600;
@@ -1781,7 +1866,7 @@ td:has(br) {
 .dh-keylink-status {
   margin: 0.5rem 0 0;
   color: var(--dh-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-keylink-status:empty {
@@ -1831,7 +1916,7 @@ td:has(br) {
   margin-left: auto;
   padding: 0.2rem 0.7rem;
   font: inherit;
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
   color: var(--dh-text);
   background: transparent;
   border: 1px solid var(--dh-border-strong);
@@ -1863,7 +1948,7 @@ td:has(br) {
 .dh-notice-hint,
 .dh-notice-status {
   color: var(--dh-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--dh-text-s);
 }
 
 .dh-notice-status {

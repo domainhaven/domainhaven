@@ -11,6 +11,7 @@ import (
 func TestEmbeddedUIContainsRequiredFiles(t *testing.T) {
 	files := []string{
 		"index.html", "header.md", "footer.md", "menu.json",
+		"404.md", "pages/add-domain.md",
 		"pages/overview.md", "pages/domains.md", "pages/registrars.md", "pages/deadlines.md", "pages/manual.md", "pages/stats.md",
 		"assets/js/config.js", "assets/js/core.js", "assets/js/domain-list.js", "assets/js/archive.js", "assets/js/updated.js", "assets/css/tokens.css", "assets/css/app.css", "assets/css/fonts.css",
 		"assets/fonts/inter/InterVariable.woff2", "assets/fonts/inter/LICENSE.txt",
@@ -133,5 +134,17 @@ func TestWithFooterAndHeaderNoteStack(t *testing.T) {
 	footer, _ := fs.ReadFile(ui, "footer.md")
 	if !strings.Contains(string(header), "<span>note</span>") || !strings.Contains(string(footer), "<p>build</p>") {
 		t.Fatalf("header = %s\nfooter = %s", header, footer)
+	}
+}
+
+func TestNotFoundPageLinksToTheOverviewAndTheDomainList(t *testing.T) {
+	page, err := fs.ReadFile(FS(), "404.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<a href=".">overview</a>`, `<a href="?page=domains">domain list</a>`} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("404.md lacks %q:\n%s", want, page)
+		}
 	}
 }

@@ -133,7 +133,7 @@ func proxyLogFixture(t *testing.T, trusted []netip.Prefix, limit, waiting int) (
 	}
 	requests := newRequestLimit(limit, log)
 	for _, e := range []*eventLog{guard.failed, guard.refused, guard.tokens, requests.busy} {
-		e.afterFunc = func(time.Duration, func()) {}
+		e.afterFunc = func(time.Duration, func()) func() { return func() {} }
 	}
 	h, err := newHandler(Options{
 		Store: stubStore{ds: model.NewDataset()}, Auth: auth, UI: testUI(),

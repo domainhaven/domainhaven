@@ -31,7 +31,7 @@ const (
 	PageDeadlines     = "deadlines"
 	PageManual        = "manual"
 	PageStats         = "stats"
-	PageAddDomain     = "add-domain" // eingebettet in web/, nicht erzeugt
+	PageAddDomain     = "add-domain" // hängt nicht vom Bestand ab, siehe static.go
 	accountPagePrefix = "account-"
 	// updatedPage enthält nur den Text "updated …"; updated.js setzt ihn in
 	// die Befehlszeile jeder Seite. Stünde die Zeit in den Seiten selbst,

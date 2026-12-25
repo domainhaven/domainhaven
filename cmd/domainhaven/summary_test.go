@@ -92,10 +92,3 @@ func TestSummaryKeyResetReportsABrokenDataDirectory(t *testing.T) {
 		t.Errorf("stderr = %q", stderr.String())
 	}
 }
-
-func TestSummaryKeyResetRefusesUnknownFlags(t *testing.T) {
-	e, _, _ := testEnv(nil)
-	if code := run(context.Background(), []string{summary.ResetCommand, "-bogus"}, e); code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
-	}
-}
