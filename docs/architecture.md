@@ -97,14 +97,20 @@ Every subcommand uses the same codes:
 
 ### Sync
 
-One sync works through the accounts one after the other, first those from
+One sync covers the accounts in a fixed order, first those from
 `config.json`, then the detected ones (see [Detected accounts](#detected-accounts)):
 
 1. Load the current `domains.json`.
-2. For each account, create its reader through the adapter registry. This
-   resolves the account's secrets afresh, so a rotated secret file takes
-   effect at the next sync. Each account has a time limit that grows
-   with its work (see [Time limits](#time-limits)).
+2. Fetch the accounts, up to four at the same time. For each account, create
+   its reader through the adapter registry. This resolves the account's
+   secrets afresh, so a rotated secret file takes effect at the next sync.
+   Request pacing and the time limit stay per account (see
+   [Time limits](#time-limits)), so a registrar gets no more requests per
+   account than with one account after the other. When all fetches have
+   ended, the results are logged and merged in the order of the accounts,
+   so neither the audit log nor `domains.json` depends on which account
+   finished first. Stopping the sync stops every fetch, and the sync
+   returns only after all of them have ended.
 3. Replace the account's registrar records with the fresh list. If the
    account fails (missing secret, wrong password, timeout, API error), its
    error is recorded in the account status, and its records from the last
