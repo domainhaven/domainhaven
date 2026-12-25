@@ -87,6 +87,7 @@ func newSlowSyncer(t *testing.T, dir string, ids ...string) (*Syncer, *slowAccou
 }
 
 func TestAccountsAreFetchedConcurrentlyWithTheSequentialResult(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange
 		ids := []string{"a", "b", "c", "d"}
@@ -135,6 +136,7 @@ func TestAccountsAreFetchedConcurrentlyWithTheSequentialResult(t *testing.T) {
 }
 
 func TestConcurrentFetchGivesTheSameFileAsTheSequentialOne(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange
 		ids := []string{"a", "b", "c", "d", "e", "f"}
@@ -160,6 +162,7 @@ func TestConcurrentFetchGivesTheSameFileAsTheSequentialOne(t *testing.T) {
 }
 
 func TestConcurrentFetchIsBounded(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange: zehn Konten zu je einer Minute
 		ids := make([]string, 10)
@@ -190,6 +193,7 @@ func TestConcurrentFetchIsBounded(t *testing.T) {
 }
 
 func TestCancelledSyncStopsAllFetches(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Arrange: mehr Konten als gleichzeitig laufen dürfen
 		s, fake, _ := newSlowSyncer(t, t.TempDir(), "a", "b", "c", "d", "e", "f")
