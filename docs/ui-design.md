@@ -421,6 +421,24 @@ the label and value share a line and the bar sits below. Every figure is
 shown as text, and the month chart has a table with the same numbers under
 *Show as table*.
 
+## Accessibility
+
+The target is WCAG 2.2 AA. Every page has `lang="en-GB"`, a title ending in
+`| DomainHaven`, the landmarks banner, main menu, main and footer, a skip
+link as the first tab stop, one `h1` and no skipped heading levels. Every
+control has a name; icon buttons carry `aria-label`. The focus ring is a
+3px outline (it survives forced colours), never hidden behind the top bar.
+Pages reflow at 320 px and at 200 % zoom without sideways scrolling; wide
+tables scroll inside their own frame and can be enlarged in a dialog
+(Escape closes it, focus goes back to its button). Results, counts and
+errors are announced through `role="status"` regions that exist before
+their first text; confirmations use the browser's own dialog. Charts are
+hidden from screen readers and come with a table.
+
+`e2e/accessibility.spec.mjs` checks the parts that are cheap to check on
+every page in three browsers. A screen reader pass with NVDA or VoiceOver
+is not automated.
+
 ## Tone of the UI copy
 
 - British English (en-GB). All strings are kept in one place so that a

@@ -135,6 +135,9 @@
 
 	document.addEventListener('mdp:rendered', function (event) {
 		if (event.detail && event.detail.region === 'main' && document.querySelector('main [data-dh-add]')) {
+			// Ergebnisbereiche gleich anlegen: Screenreader melden eine
+			// Statuszeile nur, wenn sie vor ihrem Text da war (#136)
+			document.querySelectorAll('main form').forEach(resultBox);
 			showSaveStep(null);
 		}
 	});
