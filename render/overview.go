@@ -22,6 +22,7 @@ const (
 	findingNone finding = iota
 	findingExpired
 	findingSoon
+	findingTransfer
 	findingUnlocked
 	findingUnknown
 )
@@ -38,20 +39,36 @@ func classify(d model.Domain, now time.Time) overviewRow {
 	dl, ok := model.DeadlineFor(d, now)
 	row := overviewRow{domain: d, deadline: dl, known: ok}
 	switch {
+	case ok && dl.DaysLeft < 0:
+		row.finding = findingExpired
+	case ok && dl.DaysLeft <= SoonDays:
+		row.finding = findingSoon
+	case transferInProgress(d):
+		row.finding = findingTransfer
 	case !ok:
 		row.finding = findingUnknown
-	case dl.DaysLeft < 0:
-		row.finding = findingExpired
-	case dl.DaysLeft <= SoonDays:
-		row.finding = findingSoon
 	case d.Locked != nil && !*d.Locked:
 		row.finding = findingUnlocked
 	}
 	return row
 }
 
-// Reihenfolge unter "needs attention": abgelaufen, bald, entsperrt, unbekannt;
-// innerhalb davon nach Frist.
+// transferStates sind die Statuscodes (statusKey) eines laufenden Transfers:
+// EPP und RDAP, INWX, IONOS und OVHcloud. transferperiod heißt dagegen, dass
+// er abgeschlossen ist.
+var transferStates = []string{"pendingtransfer", "transferpending", "transferoutinprogress", "outgoingtransfer"}
+
+// transferInProgress meldet, ob der Status von d einen laufenden Transfer
+// nennt.
+func transferInProgress(d model.Domain) bool {
+	status, _ := domainStatus(d)
+	return slices.ContainsFunc(statusCodes(status), func(c string) bool {
+		return slices.Contains(transferStates, statusKey(c))
+	})
+}
+
+// Reihenfolge unter "needs a look": abgelaufen, bald, Transfer, entsperrt,
+// unbekannt; innerhalb davon nach Frist.
 func compareRows(a, b overviewRow) int {
 	if a.finding != b.finding && a.finding != findingNone && b.finding != findingNone {
 		return cmp.Compare(a.finding, b.finding)
@@ -110,69 +127,102 @@ func overview(ds model.Dataset, now time.Time) []byte {
 		b.WriteString(msg.AllFine)
 	}
 	b.WriteString("</p>\n\n")
-	writeNotices(&b)
+
+	writeAttention(&b, attention, failed, ds.Accounts)
+	writeGood(&b, good, ds.Accounts)
+	writeSyncLine(&b, ds.Accounts, failed)
+	fmt.Fprintf(&b, "<p class=\"dh-more\">"+msg.ShowTable+"</p>\n\n", PageDomains)
 
 	if len(ds.Domains) > 0 {
-		writeDashboard(&b, ds.Domains, ds.Accounts, now)
+		writeDashboard(&b, ds.Domains, now)
 	}
-
-	// Sync-Stand je Registrar; Fehler zählen zu dem, was Handlung braucht.
-	if len(ds.Accounts) > 0 {
-		fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n", msg.SectionSyncs)
-		b.WriteString("<ul class=\"dh-syncs\">\n")
-		for _, st := range ds.Accounts {
-			if st.Error != "" {
-				fmt.Fprintf(&b, "<li class=\"dh-sync dh-sync-failed\"><span class=\"dh-sync-name\">%s</span> %s <span class=\"dh-sync-time\">%s</span></li>\n",
-					accountLink(st), mark("problem", "✕", msg.TagSyncFailed), fmt.Sprintf(msg.SyncFailedAt, lastSuccess(st)))
-			} else {
-				fmt.Fprintf(&b, "<li class=\"dh-sync\"><span class=\"dh-sync-name\">%s</span> <span class=\"dh-sync-time\">%s</span></li>\n",
-					accountLink(st), fmt.Sprintf(msg.SyncedAt, lastSuccess(st)))
-			}
-		}
-		b.WriteString("</ul>\n\n")
-	}
-
-	// Braucht einen Blick
-	fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n", msg.SectionAttention)
-	if len(attention)+len(failed) == 0 {
-		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n\n", msg.NothingToDo)
-	} else {
-		b.WriteString("<ul class=\"dh-rows\">\n")
-		for _, st := range failed {
-			fmt.Fprintf(&b, "<li class=\"dh-row dh-row-problem\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s</div><p class=\"dh-hint\">%s</p></li>\n",
-				accountLink(st), mark("problem", "✕", msg.TagSyncFailed), fmt.Sprintf(msg.HintSyncFailed, Text(st.Error)))
-		}
-		for _, row := range attention {
-			writeAttentionRow(&b, row, ds.Accounts)
-		}
-		b.WriteString("</ul>\n\n")
-	}
-
-	// Alles in Ordnung, eingeklappt und ohne Hervorhebung
-	fmt.Fprintf(&b, "<h2 class=\"dh-label\">%s</h2>\n", msg.SectionGood)
-	if len(good) == 0 {
-		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NothingGood)
-	} else {
-		next := good[0]
-		b.WriteString("<details class=\"dh-collapsed\"><summary>")
-		fmt.Fprintf(&b, msg.GoodSummary, countDomains(len(good)), Text(DisplayName(next.domain.Name)), mono(date(&next.deadline.Expires)))
-		b.WriteString("</summary>\n<ul class=\"dh-rows dh-rows-plain\">\n")
-		for _, row := range good {
-			fmt.Fprintf(&b, "<li class=\"dh-row\"><div class=\"dh-row-line\">%s<span class=\"dh-row-meta\">%s · %s · %s</span></div></li>\n",
-				domainLink(row.domain.Name), mono(date(&row.deadline.Expires)),
-				mono(fmt.Sprintf(msg.DaysLeft, countDays(row.deadline.DaysLeft))), accountRef(row.domain.Account, ds.Accounts))
-		}
-		b.WriteString("</ul>\n</details>\n")
-	}
-	fmt.Fprintf(&b, "<p class=\"dh-more\">"+msg.ShowTable+"</p>\n", PageDomains)
 	writeRecentChanges(&b, ds, now)
 	return b.Bytes()
 }
 
-func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.AccountStatus) {
+// NoticesID ist die Sprungmarke der Liste, die einen Blick braucht; der
+// Zähler der Hinweise in der Kopfzeile führt dorthin.
+const NoticesID = "notices"
+
+// writeAttention schreibt die eine Liste dessen, was einen Blick braucht:
+// fehlgeschlagene Syncs und Domains mit Befund, eine Zeile je Konto oder
+// Domain. notices.js holt die Hinweise über GET /api/notices, hängt an die
+// Zeile eines Hinweises (data-dh-notice ist der Anfang seiner Kennung) den
+// Knopf zum Wegklicken und fügt Hinweise ohne eigene Zeile hinzu, etwa ein
+// Update. Die Seite selbst enthält keinen Hinweis: welche eine Anfrage sehen
+// darf, entscheidet allein der Server bei jedem Abruf.
+func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts []model.AccountStatus) {
+	// Ohne Zeilen bleibt der Abschnitt versteckt, bis notices.js Hinweise
+	// einfügt; dass alles in Ordnung ist, sagt schon der Satz darüber
+	hidden := ""
+	if len(attention)+len(failed) == 0 {
+		hidden = " hidden"
+	}
+	fmt.Fprintf(b, "<section class=\"dh-attention\" data-dh-notices%s>\n<h2 class=\"dh-label\" id=\"%s\">%s</h2>\n", hidden, NoticesID, msg.SectionAttention)
+	b.WriteString("<ul class=\"dh-rows\" data-dh-attention>\n")
+	for _, st := range failed {
+		meta := fmt.Sprintf(msg.LastSuccess, lastSuccess(st))
+		fmt.Fprintf(b, "<li class=\"dh-row dh-row-problem\" data-dh-notice=\"sync:%s:\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
+			Text(st.ID), accountLink(st), mark("problem", "✕", msg.TagSyncFailed), meta, fmt.Sprintf(msg.HintSyncFailed, Text(st.Error)))
+	}
+	for _, row := range attention {
+		writeAttentionRow(b, row, accounts)
+	}
+	b.WriteString("</ul>\n</section>\n\n")
+}
+
+// writeGood schreibt die Domains ohne Befund als eine eingeklappte Zeile,
+// ohne Hervorhebung.
+func writeGood(b *bytes.Buffer, good []overviewRow, accounts []model.AccountStatus) {
+	if len(good) == 0 {
+		return
+	}
+	next := good[0]
+	b.WriteString("<details class=\"dh-collapsed dh-good\"><summary>")
+	fmt.Fprintf(b, msg.GoodSummary, countDomains(len(good)), Text(DisplayName(next.domain.Name)), mono(date(&next.deadline.Expires)))
+	b.WriteString("</summary>\n<ul class=\"dh-rows dh-rows-plain\">\n")
+	for _, row := range good {
+		fmt.Fprintf(b, "<li class=\"dh-row\"><div class=\"dh-row-line\">%s<span class=\"dh-row-meta\">%s · %s · %s</span></div></li>\n",
+			domainLink(row.domain.Name), mono(date(&row.deadline.Expires)),
+			mono(fmt.Sprintf(msg.DaysLeft, countDays(row.deadline.DaysLeft))), accountRef(row.domain.Account, accounts))
+	}
+	b.WriteString("</ul>\n</details>\n")
+}
+
+// writeSyncLine fasst den Sync-Stand in einer Zeile zusammen. Fehlgeschlagene
+// Konten stehen mit Grund in der Liste darüber; hier zählen sie nur.
+func writeSyncLine(b *bytes.Buffer, accounts, failed []model.AccountStatus) {
+	if len(accounts) == 0 {
+		return
+	}
+	parts := []string{countAccounts(len(accounts))}
+	if len(failed) > 0 {
+		parts = append(parts, "<strong class=\"dh-alarm\">"+fmt.Sprintf(msg.SyncsFailed, len(failed))+"</strong>")
+	}
+	if oldest := oldestSuccess(accounts); oldest != nil {
+		parts = append(parts, fmt.Sprintf(msg.OldestSync, mono(dateTime(oldest))))
+	}
+	parts = append(parts, fmt.Sprintf(msg.SyncDetails, PageRegistrars))
+	fmt.Fprintf(b, "<p class=\"dh-syncline\">%s</p>\n", strings.Join(parts, " · "))
+}
+
+// oldestSuccess ist der älteste letzte Erfolg der Konten, die erfolgreich
+// abgerufen wurden; nil, wenn keines je erfolgreich war.
+func oldestSuccess(accounts []model.AccountStatus) *time.Time {
+	var oldest *time.Time
+	for _, st := range accounts {
+		if st.Error == "" && st.LastSuccess != nil && (oldest == nil || st.LastSuccess.Before(*oldest)) {
+			oldest = st.LastSuccess
+		}
+	}
+	return oldest
+}
+
+// attention ist der Befund einer Zeile: die Farbrolle, die Statusmarken und
+// der nächste Schritt. Übersicht und Detailseite nutzen denselben Text.
+func attention(row overviewRow, accounts []model.AccountStatus) (role, tag, hint string) {
 	d := row.domain
 	registrar := accountLabel(d.Account, accounts)
-	var role, tag, hint string
 	switch row.finding {
 	case findingExpired:
 		role = "problem"
@@ -191,8 +241,18 @@ func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.Accoun
 		}
 		if d.Locked != nil && !*d.Locked {
 			tag += mark("problem", "✕", msg.TagUnlocked)
-			hint += " " + fmt.Sprintf(msg.HintUnlocked, registrar)
+			// Während eines Transfers nicht zum Sperren raten
+			if !transferInProgress(d) {
+				hint += " " + fmt.Sprintf(msg.HintUnlocked, registrar)
+			}
 		}
+	case findingTransfer:
+		role = "problem"
+		tag = mark("problem", "✕", msg.TagTransfer)
+		if d.Locked != nil && !*d.Locked {
+			tag += mark("problem", "✕", msg.TagUnlocked)
+		}
+		hint = fmt.Sprintf(msg.HintTransfer, registrar)
 	case findingUnlocked:
 		role = "problem"
 		tag = mark("problem", "✕", msg.TagUnlocked)
@@ -202,6 +262,16 @@ func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.Accoun
 		tag = mark("tip", "i", msg.TagUnknown)
 		hint = fmt.Sprintf(msg.HintUnknown, PageAddDomain)
 	}
+	if (row.finding == findingExpired || row.finding == findingSoon) && transferInProgress(d) {
+		tag += mark("problem", "✕", msg.TagTransfer)
+		hint += " " + fmt.Sprintf(msg.HintTransfer, registrar)
+	}
+	return role, tag, hint
+}
+
+func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.AccountStatus) {
+	d := row.domain
+	role, tag, hint := attention(row, accounts)
 
 	var meta []string
 	if row.known {
@@ -209,8 +279,8 @@ func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.Accoun
 	}
 	meta = append(meta, accountRef(d.Account, accounts))
 
-	fmt.Fprintf(b, "<li class=\"dh-row dh-row-%s\"><div class=\"dh-row-line\">%s%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
-		role, domainLink(d.Name), tag, strings.Join(meta, " · "), hint)
+	fmt.Fprintf(b, "<li class=\"dh-row dh-row-%s\" data-dh-notice=\"expiry:%s:\"><div class=\"dh-row-line\">%s%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
+		role, Text(d.Name), domainLink(d.Name), tag, strings.Join(meta, " · "), hint)
 }
 
 func lastSuccess(st model.AccountStatus) string {
@@ -218,17 +288,4 @@ func lastSuccess(st model.AccountStatus) string {
 		return msg.SyncNever
 	}
 	return mono(dateTime(st.LastSuccess))
-}
-
-// NoticesID ist die Sprungmarke des Abschnitts mit den Hinweisen; der
-// Zähler in der Kopfzeile führt dorthin.
-const NoticesID = "notices"
-
-// writeNotices schreibt den leeren, versteckten Abschnitt für die Hinweise.
-// notices.js holt sie über GET /api/notices und zeigt den Abschnitt nur,
-// wenn es welche gibt. Die Seite selbst enthält keinen Hinweis: welche eine
-// Anfrage sehen darf, entscheidet allein der Server bei jedem Abruf.
-func writeNotices(b *bytes.Buffer) {
-	fmt.Fprintf(b, "<section class=\"dh-notices\" data-dh-notices hidden>\n<h2 class=\"dh-label\" id=\"%s\">%s</h2>\n<div class=\"dh-notice-list\"></div>\n</section>\n\n",
-		NoticesID, msg.SectionNotices)
 }

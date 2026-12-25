@@ -178,6 +178,32 @@
 		return { ids: ids };
 	}
 
+	// Verteilt die Hinweise auf die Zeilen der Liste: keys sind die
+	// Anfänge der Kennungen (data-dh-notice) in der Reihenfolge der Zeilen.
+	// Ein Hinweis gehört zur ersten freien Zeile, deren Schlüssel seine
+	// Kennung beginnt. Hinweise ohne Zeile kommen nach oben, wenn sie Handlung
+	// brauchen (alarm), sonst ans Ende.
+	function placeNotices(list, keys) {
+		var matched = keys.map(function () {
+			return null;
+		});
+		var before = [];
+		var after = [];
+		list.forEach(function (n) {
+			var i = keys.findIndex(function (key, j) {
+				return key !== '' && !matched[j] && n.id.indexOf(key) === 0;
+			});
+			if (i >= 0) {
+				matched[i] = n;
+			} else if (n.level === 'alarm') {
+				before.push(n);
+			} else {
+				after.push(n);
+			}
+		});
+		return { matched: matched, before: before, after: after };
+	}
+
 	return {
 		archive: {
 			parseArchive: parseArchive,
@@ -193,6 +219,7 @@
 			noticeCount: noticeCount,
 			noticesNeedAction: noticesNeedAction,
 			dismissBody: dismissBody,
+			placeNotices: placeNotices,
 		},
 		calendar: {
 			parseCalendarTexts: parseCalendarTexts,

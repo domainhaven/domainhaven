@@ -84,17 +84,25 @@ func detailPage(name string, records []model.Domain, ds model.Dataset, rec model
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">%s</p>\n\n", lead)
 	archivedAt, archived := archivedSince(records)
 	if archived {
-		fmt.Fprintf(&b, "<p class=\"dh-note dh-archived\">"+t.ArchivedNote+"</p>\n\n", mono(dateTime(archivedAt)))
+		fmt.Fprintf(&b, "<p class=\"dh-note dh-archived dh-prose\">"+t.ArchivedNote+"</p>\n\n", mono(dateTime(archivedAt)))
 	}
 
+	var missing []string
 	for i, d := range records {
 		if len(records) > 1 {
 			fmt.Fprintf(&b, "<h2 class=\"dh-domain-heading\">"+t.RecordHeading+"</h2>\n\n", i+1, accountLabel(d.Account, ds.Accounts))
 		}
-		writeRegistration(&b, d, ds.Accounts, rec, hasRec, now)
+		writeState(&b, d, ds.Accounts, now)
+		writeRegistration(&b, d, rec, hasRec, &missing)
+		// Bei mehreren Datensätzen gehört die Zeile zum Datensatz
+		if len(records) > 1 {
+			writeMissing(&b, missing)
+			missing = nil
+		}
 	}
-	writeNameservers(&b, records, rec, hasRec)
-	writePrices(&b, records, ds.Prices[name])
+	writeNameservers(&b, records, rec, hasRec, &missing)
+	writePrices(&b, records, ds.Prices[name], &missing)
+	writeMissing(&b, missing)
 	writeHistory(&b, ds, name)
 	writeContacts(&b, name, rec, hasRec)
 	writeCheckTools(&b, name)
@@ -139,73 +147,164 @@ func writeArchive(b *bytes.Buffer, name string, archived bool) {
 		panic(err)
 	}
 	fmt.Fprintf(b, "\n<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionArchive)
-	fmt.Fprintf(b, "<p class=\"dh-hint\">%s</p>\n\n", t.ArchiveLead)
+	fmt.Fprintf(b, "<p class=\"dh-hint dh-prose\">%s</p>\n\n", t.ArchiveLead)
 	fmt.Fprintf(b, "<div class=\"dh-archive\" data-dh-archive=\"%s\"></div>\n", Text(string(data)))
 }
 
-// writeRegistration schreibt Registrar, Daten, Status, Sperre und
-// Auto-Renew eines Datensatzes mit der Herkunft jedes Werts.
-func writeRegistration(b *bytes.Buffer, d model.Domain, accounts []model.AccountStatus, rec model.ContactRecord, hasRec bool, now time.Time) {
+// writeState schreibt die Zusammenfassung eines Datensatzes unter dem Namen:
+// Ablauf, Sperre, Auto-Renew, Konto und, wenn etwas einen Blick braucht, den
+// nächsten Schritt. Der Befund ist derselbe wie auf der Übersicht.
+func writeState(b *bytes.Buffer, d model.Domain, accounts []model.AccountStatus, now time.Time) {
 	t := msg.Detail
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionRegistration)
-	tab := newTable(t.ColItem, t.ColValue, t.ColFrom)
-
-	row := func(label, value string, src model.Source) {
-		from := "–"
-		if value != "–" {
-			from = provenance(src)
-		}
-		tab.add(label, value, from)
-	}
-	row(msg.ColAccount, accountRef(d.Account, accounts), d.Source)
-	if d.RDAP != nil && d.RDAP.Registrar != "" {
-		row(t.RowRegistrarRDAP, Text(d.RDAP.Registrar), model.SourceRDAP)
+	var facts bytes.Buffer
+	fact := func(label, value string) {
+		fmt.Fprintf(&facts, "<div><dt>%s</dt><dd>%s</dd></div>", label, value)
 	}
 
 	expires, expiresFrom := d.ExpiryDate()
-	expiry := mono(date(expires))
-	// Eine archivierte Domain braucht keinen Blick: Frist ohne Marke
-	dl, ok := model.DeadlineFor(d, now)
-	switch {
-	case ok && d.Archived() && dl.DaysLeft < 0:
-		expiry += " · " + fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft))
-	case ok && (dl.DaysLeft > SoonDays || d.Archived()):
-		expiry += " · " + mono(fmt.Sprintf(msg.DaysLeft, countDays(dl.DaysLeft)))
-	case ok:
-		expiry += " · " + daysLeft(d, now)
+	expiry := daysLeft(d, now)
+	if expires != nil {
+		// Eine archivierte Domain braucht keinen Blick: Frist ohne Marke
+		dl, _ := model.DeadlineFor(d, now)
+		left := expiry
+		switch {
+		case d.Archived() && dl.DaysLeft < 0:
+			left = fmt.Sprintf(msg.Expired, countDays(-dl.DaysLeft))
+		case d.Archived() || dl.DaysLeft > SoonDays:
+			left = mono(fmt.Sprintf(msg.DaysLeft, countDays(dl.DaysLeft)))
+		}
+		expiry = mono(date(expires)) + sourceMark(d.Source, expiresFrom) + " · " + left
 	}
-	row(msg.ColExpires, expiry, expiresFrom)
+	fact(msg.ColExpires, expiry)
+	if d.Locked != nil {
+		fact(msg.ColLock, lockText(d.Locked))
+	}
+	if d.AutoRenew != nil {
+		fact(msg.ColAutoRenew, yesNo(d.AutoRenew))
+	}
+	if d.Account != "" {
+		fact(msg.ColAccount, accountRef(d.Account, accounts))
+	}
+
+	// Eine archivierte Domain braucht keinen Blick
+	var role, next string
+	if !d.Archived() {
+		row := classify(d, now)
+		if transferInProgress(d) {
+			fact(t.RowTransfer, mark("problem", "✕", msg.TagTransfer))
+		}
+		if row.finding != findingNone {
+			role, _, next = attention(row, accounts)
+		}
+	}
+
+	class := "dh-row dh-state"
+	if role != "" {
+		class += " dh-row-" + role
+	}
+	fmt.Fprintf(b, "<div class=\"%s\"><dl class=\"dh-facts\">%s</dl>", class, facts.String())
+	if next != "" {
+		fmt.Fprintf(b, "<p class=\"dh-next dh-prose\"><strong>%s</strong> %s</p>", t.NextStep, next)
+	}
+	b.WriteString("</div>\n\n")
+}
+
+// sourceMark kennzeichnet einen Wert, der nicht aus der Hauptquelle des
+// Abschnitts (base) stammt.
+func sourceMark(base, src model.Source) string {
+	if src == "" || src == base {
+		return ""
+	}
+	label := msg.FromRDAP
+	if src == model.SourceManual {
+		label = msg.Detail.MarkManual
+	}
+	return " <span class=\"dh-from\">" + label + "</span>"
+}
+
+// writeSourceNote nennt die Quelle eines Abschnitts; marked sagt, ob darin
+// Werte aus anderer Quelle gekennzeichnet sind.
+func writeSourceNote(b *bytes.Buffer, src model.Source, marked bool) {
+	t := msg.Detail
+	name := provenance(src)
+	if name == "" {
+		return
+	}
+	format := t.SourceNote
+	if marked {
+		format = t.SourceNoteMarked
+	}
+	fmt.Fprintf(b, "<p class=\"dh-hint dh-prose\">"+format+"</p>\n\n", name)
+}
+
+// writeMissing nennt in einer Zeile, wozu nichts bekannt ist, statt leere
+// Zeilen und Abschnitte zu zeigen.
+func writeMissing(b *bytes.Buffer, missing []string) {
+	if len(missing) > 0 {
+		fmt.Fprintf(b, "<p class=\"dh-empty dh-prose dh-missing\">"+msg.Detail.Missing+"</p>\n\n", strings.Join(missing, ", "))
+	}
+}
+
+// writeRegistration schreibt die Daten eines Datensatzes, die nicht schon in
+// der Zusammenfassung stehen, die Statuscodes und bei Handeinträgen die
+// Notizen. Leere Angaben kommen in missing.
+func writeRegistration(b *bytes.Buffer, d model.Domain, rec model.ContactRecord, hasRec bool, missing *[]string) {
+	t := msg.Detail
+	tab := newTable(t.ColItem, t.ColValue)
+	marked := false
+
+	row := func(label, value string, src model.Source) {
+		m := sourceMark(d.Source, src)
+		marked = marked || m != ""
+		tab.add(label, value+m)
+	}
+	if d.RDAP != nil && d.RDAP.Registrar != "" {
+		tab.add(t.RowRegistrarRDAP, Text(d.RDAP.Registrar))
+	}
 
 	reg, regFrom := registeredFrom(d)
-	if reg != nil && regFrom == "" {
-		regFrom = d.Source
+	if reg != nil {
+		row(msg.ColRegistered, mono(date(reg)), regFrom)
+	} else {
+		*missing = append(*missing, t.MissingRegistered)
 	}
-	row(msg.ColRegistered, mono(date(reg)), regFrom)
 
-	changed, changedFrom := lastChanged(d, rec, hasRec)
-	row(t.RowLastChanged, mono(date(changed)), changedFrom)
+	if changed, changedFrom := lastChanged(d, rec, hasRec); changed != nil {
+		row(t.RowLastChanged, mono(date(changed)), changedFrom)
+	} else {
+		*missing = append(*missing, t.MissingChanged)
+	}
 
 	fetched := t.RowFetched
 	if d.Source == model.SourceManual {
 		fetched = t.RowEntered
 	}
-	row(fetched, mono(dateTime(d.FetchedAt)), d.Source)
+	if d.FetchedAt != nil {
+		tab.add(fetched, mono(dateTime(d.FetchedAt)))
+	}
 	if checked := rdapChecked(d, rec, hasRec); checked != nil {
-		row(t.RowRDAPChecked, mono(dateTime(checked)), model.SourceRDAP)
+		tab.add(t.RowRDAPChecked, mono(dateTime(checked)))
+	}
+	if d.Locked == nil {
+		*missing = append(*missing, t.MissingLock)
+	}
+	if d.AutoRenew == nil {
+		*missing = append(*missing, t.MissingAutoRenew)
 	}
 
-	lockFrom, renewFrom := d.Source, d.Source
-	row(msg.ColLock, lockText(d.Locked), lockFrom)
-	row(msg.ColAutoRenew, yesNo(d.AutoRenew), renewFrom)
-	tab.write(b)
+	if len(tab.rows) > 0 {
+		fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionRegistration)
+		tab.write(b)
+		writeSourceNote(b, d.Source, marked)
+	}
 
-	writeStatusCodes(b, d)
+	writeStatusCodes(b, d, missing)
 	if d.Source == model.SourceManual {
-		fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionNotes)
 		if strings.TrimSpace(d.Notes) == "" {
-			fmt.Fprintf(b, "<p class=\"dh-empty\">%s</p>\n\n", t.NoNotes)
+			*missing = append(*missing, t.MissingNotes)
 		} else {
-			fmt.Fprintf(b, "<p class=\"dh-notes\">%s</p>\n\n", Text(d.Notes))
+			fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionNotes)
+			fmt.Fprintf(b, "<p class=\"dh-notes dh-prose\">%s</p>\n\n", Text(d.Notes))
 		}
 	}
 }
@@ -240,7 +339,7 @@ func rdapChecked(d model.Domain, rec model.ContactRecord, hasRec bool) *time.Tim
 	return latest
 }
 
-// provenance nennt die Quelle eines Werts für die Spalte "From".
+// provenance nennt die Quelle eines Werts in den Quellenangaben.
 func provenance(src model.Source) string {
 	t := msg.Detail
 	switch src {
@@ -251,7 +350,7 @@ func provenance(src model.Source) string {
 	case model.SourceManual:
 		return t.FromManual
 	}
-	return "–"
+	return ""
 }
 
 // statusCodes zerlegt den Status in einzelne Codes; der Registrar liefert
@@ -284,33 +383,34 @@ func StatusExplanation(code string) (string, bool) {
 	return text, ok
 }
 
-func writeStatusCodes(b *bytes.Buffer, d model.Domain) {
+func writeStatusCodes(b *bytes.Buffer, d model.Domain, missing *[]string) {
 	t := msg.Detail
 	status, src := domainStatus(d)
 	if src == "" {
 		src = d.Source
 	}
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionStatus)
 	codes := statusCodes(status)
 	if len(codes) == 0 {
-		fmt.Fprintf(b, "<p class=\"dh-empty\">%s</p>\n\n", t.NoStatus)
+		*missing = append(*missing, t.MissingStatus)
 		return
 	}
-	tab := newTable(t.ColCode, t.ColMeaning, t.ColFrom)
+	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionStatus)
+	tab := newTable(t.ColCode, t.ColMeaning)
 	for _, c := range codes {
 		meaning, ok := StatusExplanation(c)
 		if !ok {
 			meaning = t.StatusUnknown
 		}
-		tab.add(mono(Text(c)), meaning, provenance(src))
+		tab.add(mono(Text(c)), meaning)
 	}
 	tab.write(b)
+	writeSourceNote(b, src, false)
 }
 
 // writeNameservers zeigt die Nameserver aus RDAP: bei manuellen Domains aus
 // ihren RDAP-Daten, sonst aus dem Kontakt-Cache. Die Registrar-APIs liefern
 // sie DomainHaven derzeit nicht.
-func writeNameservers(b *bytes.Buffer, records []model.Domain, rec model.ContactRecord, hasRec bool) {
+func writeNameservers(b *bytes.Buffer, records []model.Domain, rec model.ContactRecord, hasRec bool, missing *[]string) {
 	t := msg.Detail
 	var servers []string
 	for _, d := range records {
@@ -322,45 +422,55 @@ func writeNameservers(b *bytes.Buffer, records []model.Domain, rec model.Contact
 	if len(servers) == 0 && hasRec {
 		servers = rec.Nameservers
 	}
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionNameservers)
 	if len(servers) == 0 {
-		fmt.Fprintf(b, "<p class=\"dh-empty\">%s</p>\n\n", t.NoNameservers)
+		*missing = append(*missing, t.MissingNameservers)
 		return
 	}
-	tab := newTable(t.ColNameserver, t.ColFrom)
+	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionNameservers)
+	tab := newTable(t.ColNameserver)
 	for _, s := range servers {
-		tab.add(mono(Text(DisplayName(s))), t.FromRDAP)
+		tab.add(mono(Text(DisplayName(s))))
 	}
 	tab.write(b)
+	writeSourceNote(b, model.SourceRDAP, false)
 }
 
 // writePrices zeigt die aktuellen Preise und den Preis bei Aufnahme und
 // bei der letzten Verlängerung. Den ganzen Preisverlauf zeigt die
 // Zeitleiste (writeHistory) zusammen mit den übrigen Änderungen.
-func writePrices(b *bytes.Buffer, records []model.Domain, history []model.PriceSnapshot) {
+func writePrices(b *bytes.Buffer, records []model.Domain, history []model.PriceSnapshot, missing *[]string) {
 	t := msg.Detail
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionPrices)
-	prices := newTable(t.ColItem, t.ColValue, t.ColFrom)
+	prices := newTable(t.ColItem, t.ColValue)
+	base := records[0].Source
+	marked := false
+	add := func(label, value string, src model.Source) {
+		m := sourceMark(base, src)
+		marked = marked || m != ""
+		prices.add(label, value+m)
+	}
 	for _, d := range records {
 		for _, p := range d.CurrentPrices() {
 			src := model.SourceRegistrar
 			if p.Kind == model.PriceRenewal && d.Cost != nil {
 				src = model.SourceManual
 			}
-			prices.add(priceKind(p.Kind), mono(Text(Money(p.Amount, p.Currency))+vatNote(p.VAT)), provenance(src))
+			add(priceKind(p.Kind), mono(Text(Money(p.Amount, p.Currency))+vatNote(p.VAT)), src)
 		}
 	}
 	summary := model.SummarizePrices(history)
-	prices.add(msg.ColPriceAdded, snapshotText(summary.Added), snapshotFrom(summary.Added))
-	prices.add(msg.ColPriceRenewed, snapshotText(summary.LastRenewal), snapshotFrom(summary.LastRenewal))
-	prices.write(b)
-}
-
-func snapshotFrom(s *model.PriceSnapshot) string {
-	if s == nil {
-		return "–"
+	if s := summary.Added; s != nil {
+		add(msg.ColPriceAdded, snapshotText(s), s.Source)
 	}
-	return provenance(s.Source)
+	if s := summary.LastRenewal; s != nil {
+		add(msg.ColPriceRenewed, snapshotText(s), s.Source)
+	}
+	if len(prices.rows) == 0 {
+		*missing = append(*missing, t.MissingPrices)
+		return
+	}
+	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionPrices)
+	prices.write(b)
+	writeSourceNote(b, base, marked)
 }
 
 func priceKind(k model.PriceKind) string {
@@ -375,24 +485,25 @@ func priceKind(k model.PriceKind) string {
 // geschwärzt kennzeichnet oder ohne Inhalt nennt, heißt "redacted".
 func writeContacts(b *bytes.Buffer, name string, rec model.ContactRecord, hasRec bool) {
 	t := msg.Detail
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionContacts)
 	ending := tld(name)
+	// Diese Texte erklären sich selbst und brauchen keine Überschrift
 	if text, ok := t.ContactsRegistry[ending]; ok {
-		fmt.Fprintf(b, "<p class=\"dh-note\">%s</p>\n\n", text)
+		fmt.Fprintf(b, "<p class=\"dh-empty dh-prose dh-missing\">%s</p>\n\n", text)
 		return
 	}
+	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionContacts)
 	switch {
 	case !hasRec:
-		fmt.Fprintf(b, "<p class=\"dh-empty\">%s</p>\n\n", t.ContactsNotChecked)
+		fmt.Fprintf(b, "<p class=\"dh-empty dh-prose\">%s</p>\n\n", t.ContactsNotChecked)
 		return
 	case rec.NoService:
-		fmt.Fprintf(b, "<p class=\"dh-note\">"+t.ContactsNoService+"</p>\n\n", Text(DisplayName(ending)))
+		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">"+t.ContactsNoService+"</p>\n\n", Text(DisplayName(ending)))
 		return
 	case rec.NotFound:
-		fmt.Fprintf(b, "<p class=\"dh-note\">%s</p>\n\n", t.ContactsNotFound)
+		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.ContactsNotFound)
 		return
 	case rec.LastSuccess == nil:
-		fmt.Fprintf(b, "<p class=\"dh-note\">"+t.ContactsFailed+"</p>\n\n", Text(rec.Error))
+		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">"+t.ContactsFailed+"</p>\n\n", Text(rec.Error))
 		return
 	}
 
@@ -407,13 +518,13 @@ func writeContacts(b *bytes.Buffer, name string, rec model.ContactRecord, hasRec
 	}
 	tab.write(b)
 	if published == 0 {
-		fmt.Fprintf(b, "<p class=\"dh-note\">%s</p>\n\n", t.ContactsNoneShown)
+		fmt.Fprintf(b, "<p class=\"dh-note dh-prose\">%s</p>\n\n", t.ContactsNoneShown)
 	}
 	meta := fmt.Sprintf(t.ContactsFrom, mono(Text(rec.Server)), mono(dateTime(rec.LastSuccess)))
 	if rec.Error != "" {
 		meta += " " + fmt.Sprintf(t.ContactsLastFailed, Text(rec.Error))
 	}
-	fmt.Fprintf(b, "<p class=\"dh-hint\">%s %s</p>\n\n", meta, t.ContactsPrivacy)
+	fmt.Fprintf(b, "<p class=\"dh-hint dh-prose\">%s %s</p>\n\n", meta, t.ContactsPrivacy)
 }
 
 // contactCell ist der Inhalt einer Zeile der Kontakttabelle.
@@ -471,7 +582,7 @@ var checkTools = []checkTool{
 func writeCheckTools(b *bytes.Buffer, name string) {
 	t := msg.Detail
 	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n\n", t.SectionTools)
-	fmt.Fprintf(b, "<p class=\"dh-hint\">%s</p>\n\n", t.ToolsLead)
+	fmt.Fprintf(b, "<p class=\"dh-hint dh-prose\">%s</p>\n\n", t.ToolsLead)
 	b.WriteString("<ul class=\"dh-tools\">")
 	for _, tool := range checkTools {
 		fmt.Fprintf(b, "<li><a href=\"%s\" rel=\"noopener noreferrer\">%s</a> <span class=\"dh-muted\">%s</span></li>",
