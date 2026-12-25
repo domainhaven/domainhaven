@@ -65,7 +65,7 @@ func domainsPage(ds model.Dataset) []byte {
 	if archived > 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-hint\">"+msg.ArchivedHidden+"</p>\n\n", countDomains(archived))
 	}
-	writeFailures(&b, ds.Accounts)
+	writeFailures(&b, ds.Accounts, nil)
 	if len(ds.Domains) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoDomainsYet)
 	} else {
@@ -80,7 +80,7 @@ func registrarsPage(ds model.Dataset) []byte {
 	writeCommand(&b, msg.RegistrarsTitle, "domainhaven registrars")
 	fmt.Fprintf(&b, "<p class=\"dh-lead\">"+msg.RegistrarsLead+"</p>\n\n", countAccounts(len(ds.Accounts)))
 	writeDisclosure(&b, msg.RegistrarsAbout, fmt.Sprintf(msg.RegistrarsMore, PageManual))
-	writeFailures(&b, ds.Accounts)
+	writeFailures(&b, ds.Accounts, ds.Domains)
 	if len(ds.Accounts) == 0 {
 		fmt.Fprintf(&b, "<p class=\"dh-empty\">%s</p>\n", msg.NoAccounts)
 	} else {
@@ -339,7 +339,9 @@ func writeDisclosure(b *bytes.Buffer, summary, body string) {
 	fmt.Fprintf(b, "<details class=\"dh-collapsed dh-about\"><summary>%s</summary><p>%s</p></details>\n\n", summary, body)
 }
 
-func writeFailures(b *bytes.Buffer, accounts []model.AccountStatus) {
+// writeFailures schreibt je fehlgeschlagenem Konto einen Hinweis; mit domains
+// folgt einem nicht mehr konfigurierten der Knopf zum Archivieren.
+func writeFailures(b *bytes.Buffer, accounts []model.AccountStatus, domains []model.Domain) {
 	for _, st := range accounts {
 		text := msg.SyncFailedFor
 		if st.NotConfigured {
@@ -348,6 +350,8 @@ func writeFailures(b *bytes.Buffer, accounts []model.AccountStatus) {
 		if st.Error != "" {
 			fmt.Fprintf(b, "<p class=\"dh-alert dh-alert-problem\">"+text+"</p>\n\n",
 				Text(accountName(st)), accountAnchor(st, msg.AccountDetails))
+			writeArchiveAccount(b, st, domains)
+			b.WriteString("\n")
 		}
 	}
 }
@@ -685,3 +689,38 @@ func ActiveDataset(ds model.Dataset) model.Dataset {
 
 // AccountPage ist der Seitenname eines Kontos.
 func AccountPage(id string) string { return accountPagePrefix + id }
+
+// archiveAccountData ist der Inhalt von data-dh-archive-account; archive.js
+// baut daraus den Knopf. Die Texte nennen Anzahl und Konto schon.
+type archiveAccountData struct {
+	Account string           `json:"account"`
+	Texts   archiveAccountUI `json:"texts"`
+}
+
+// writeArchiveAccount schreibt für ein nicht mehr konfiguriertes Konto die
+// Stelle des Knopfs, solange es noch aktive Domains unter domains hat.
+func writeArchiveAccount(b *bytes.Buffer, st model.AccountStatus, domains []model.Domain) {
+	n := 0
+	for _, d := range domains {
+		if d.Source == model.SourceRegistrar && d.Account == st.ID && !d.Archived() {
+			n++
+		}
+	}
+	if !st.NotConfigured || n == 0 {
+		return
+	}
+	t := msg.Detail.Archive
+	data, err := json.Marshal(archiveAccountData{Account: st.ID, Texts: archiveAccountUI{
+		Button:      fmt.Sprintf(msg.ArchiveAccount, countDomains(n)),
+		Label:       fmt.Sprintf(msg.ArchiveAccountLabel, countDomains(n), accountName(st)),
+		Confirm:     fmt.Sprintf(msg.ArchiveAccountConfirm, countDomains(n), accountName(st)),
+		Saving:      t.Saving,
+		Unreachable: t.Unreachable,
+		Failed:      t.Failed,
+	}})
+	if err != nil {
+		// Nur Strings; Marshal kann nicht scheitern
+		panic(err)
+	}
+	fmt.Fprintf(b, "<div class=\"dh-archive\" data-dh-archive-account=\"%s\"></div>\n", Text(string(data)))
+}

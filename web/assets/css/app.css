@@ -2213,3 +2213,9 @@ main:has([data-dh-accounts]) .dh-accounts .dh-result {
 main form[hidden] {
   display: none;
 }
+
+/* Knopf zum Archivieren aller Domains eines Kontos, unter dem Hinweis */
+.dh-attention .dh-archive,
+.dh-alert + .dh-archive {
+  margin: 0.5rem 0 1rem;
+}

@@ -966,8 +966,13 @@ as usual. A sync never empties your list because of one account:
   was renamed or an account was removed on the Registrars page: its domains
   stay, and the overview lists the account under `// needs a look` as
   *not configured*. Set it up again under the same id and the next sync
-  brings its domains back to normal, without duplicates; or archive the
-  domains you no longer have.
+  brings its domains back to normal, without duplicates. Or remove them all at
+  once: **Archive N domains** on the account's row in the overview or on the
+  Registrars page archives every domain of this account after a confirmation,
+  and the change history records it. They count as archived by you: they stay
+  archived even if you set the account up again, and you can restore each one
+  on its page. The same through the API, only for an account that is no longer
+  configured: `POST /api/accounts/{id}/archive` with `{}` as the body.
 - **The account no longer lists a domain:** the domain moves to the archive
   (see [Archive domains](#archive-domains)), with the date in its history,
   and its detail page says the sync archived it. If the registrar lists it

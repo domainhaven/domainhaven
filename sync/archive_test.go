@@ -258,3 +258,95 @@ func TestRunAsksRDAPNothingAboutArchivedDomainsAndKeepsTheirContacts(t *testing.
 		t.Error("contacts of the active domain were not fetched")
 	}
 }
+
+// unconfiguredDataset hat ein nicht mehr konfiguriertes Konto "old" mit zwei
+// aktiven und einer schon archivierten Domain.
+func unconfiguredDataset(t *testing.T, st store.Store) {
+	t.Helper()
+	a, b, manual := domain("a.example"), domain("b.example"), domain("m.example")
+	a.Account, a.Source = "old", model.SourceRegistrar
+	b.Account, b.Source = "old", model.SourceRegistrar
+	manual.Account, manual.Source = "old", model.SourceManual
+	ds := model.NewDataset()
+	since := archivedAt
+	ds.HistorySince = &since
+	ds.Domains = []model.Domain{a, b, manual, archivedRegistrarDomain("gone.example", "old")}
+	ds.Accounts = []model.AccountStatus{{ID: "old", NotConfigured: true, Error: NotConfiguredError, Domains: 3}}
+	if err := st.Save(context.Background(), ds); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestArchiveAccountArchivesItsActiveDomainsAndRecordsTheHistory(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	st := store.NewJSONFile(t.TempDir())
+	unconfiguredDataset(t, st)
+	rec := &recordingAudit{}
+	archiver := &Archiver{Repo: &Repo{Store: st}, Audit: rec, Accounts: registrar.NewAccountSet(nil), Now: func() time.Time { return fixedNow }}
+
+	// Act
+	res, err := archiver.ArchiveAccount(context.Background(), "old")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Account != "old" || res.Domains != 2 {
+		t.Errorf("result = %+v", res)
+	}
+	ds, _ := st.Load(context.Background())
+	if len(ds.Accounts) != 0 {
+		t.Errorf("accounts = %+v", ds.Accounts)
+	}
+	for _, d := range ds.Domains {
+		if d.Archived() == (d.Source == model.SourceManual) || d.LostAt != nil {
+			t.Errorf("%s archived = %v, lost = %v", d.Name, d.ArchivedAt, d.LostAt)
+		}
+	}
+	for _, name := range []string{"a.example", "b.example"} {
+		if h := ds.Changes[name]; len(h) != 1 || h[0].Event != model.ChangeArchived {
+			t.Errorf("history of %s = %+v", name, h)
+		}
+	}
+	if len(rec.events) != 1 || rec.events[0].Action != "account.archive" || rec.events[0].Outcome != "success" || rec.events[0].Account != "old" {
+		t.Errorf("audit = %+v", rec.events)
+	}
+}
+
+func TestArchiveAccountRefusesConfiguredAndUnknownAccounts(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		id   string
+		want error
+	}{
+		"configured again, not synced yet": {"old", ErrAccountConfigured},
+		"unknown":                          {"nope", ErrNoUnconfiguredAccount},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			st := store.NewJSONFile(t.TempDir())
+			unconfiguredDataset(t, st)
+			accounts := registrar.NewAccountSet([]model.RegistrarAccount{{ID: "old", Adapter: "inwx"}})
+			rec := &recordingAudit{}
+			archiver := &Archiver{Repo: &Repo{Store: st}, Audit: rec, Accounts: accounts}
+
+			// Act
+			_, err := archiver.ArchiveAccount(context.Background(), c.id)
+
+			// Assert
+			if !errors.Is(err, c.want) {
+				t.Errorf("err = %v, want %v", err, c.want)
+			}
+			ds, _ := st.Load(context.Background())
+			if len(ds.Accounts) != 1 || ds.Domains[0].Archived() {
+				t.Errorf("data changed: %+v", ds)
+			}
+			if len(rec.events) != 1 || rec.events[0].Outcome != "failure" {
+				t.Errorf("audit = %+v", rec.events)
+			}
+		})
+	}
+}

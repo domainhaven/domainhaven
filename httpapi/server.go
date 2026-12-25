@@ -102,6 +102,7 @@ func newHandler(o Options, guard *signInGuard, limit *requestLimit) (http.Handle
 	if o.Archive != nil {
 		protected.Handle("POST /api/domains/{name}/archive", archiveDomain(o.Archive, true, o.Logger))
 		protected.Handle("POST /api/domains/{name}/restore", archiveDomain(o.Archive, false, o.Logger))
+		protected.Handle("POST /api/accounts/{id}/archive", archiveAccount(o.Archive, o.Logger))
 	}
 	if o.Accounts != nil {
 		protected.Handle("GET /api/accounts", listAccounts(o.Accounts, o.Logger))

@@ -77,23 +77,26 @@ type messages struct {
 	NextAll          string // %s: Link-Ziel der Fristen-Seite
 
 	// Gründe und Hinweise auf der Übersicht
-	TagExpired        string // %s: Anzahl Tage, z. B. "8 days"
-	TagSoon           string // %s: Anzahl Tage
-	TagUnlocked       string
-	TagUnknown        string
-	TagSyncFailed     string
-	TagNotConfigured  string
-	TagTransfer       string
-	HintTransfer      string // %s: Registrar
-	HintExpired       string // %s: Datum, %s: Registrar
-	HintSoonOff       string // %s: Registrar
-	HintSoonOn        string
-	HintSoonManual    string // %s: Registrar
-	HintUnlocked      string // %s: Registrar
-	HintUnknown       string // %s: Link-Ziel der Seite "Add domain"
-	HintSyncFailed    string // %s: Fehlermeldung
-	HintNotConfigured string // %s: Anzahl Domains, %s: Link-Ziel der Seite Registrars
-	DaysLeft          string // %s: Anzahl Tage
+	TagExpired            string // %s: Anzahl Tage, z. B. "8 days"
+	TagSoon               string // %s: Anzahl Tage
+	TagUnlocked           string
+	TagUnknown            string
+	TagSyncFailed         string
+	TagNotConfigured      string
+	TagTransfer           string
+	HintTransfer          string // %s: Registrar
+	HintExpired           string // %s: Datum, %s: Registrar
+	HintSoonOff           string // %s: Registrar
+	HintSoonOn            string
+	HintSoonManual        string // %s: Registrar
+	HintUnlocked          string // %s: Registrar
+	HintUnknown           string // %s: Link-Ziel der Seite "Add domain"
+	HintSyncFailed        string // %s: Fehlermeldung
+	HintNotConfigured     string // %s: Anzahl Domains, %s: Link-Ziel der Seite Registrars
+	ArchiveAccount        string // %s: Anzahl Domains
+	ArchiveAccountLabel   string // %s: Anzahl Domains, %s: Konto
+	ArchiveAccountConfirm string // %s: Anzahl Domains, %s: Konto
+	DaysLeft              string // %s: Anzahl Tage
 
 	// Domains und ihre Unterseiten
 	DomainsTitle                         string
@@ -322,23 +325,26 @@ var enGB = messages{
 	TimelineLater:    "Later: %d. More in the <a href=\"?page=%s\">stats</a>.",
 	NextAll:          "<a href=\"?page=%s\">All domains by expiry</a>",
 
-	TagExpired:        "expired %s ago",
-	TagSoon:           "%s left",
-	TagUnlocked:       "unlocked",
-	TagUnknown:        "no expiry date",
-	TagSyncFailed:     "sync failed",
-	TagNotConfigured:  "not configured",
-	TagTransfer:       "transfer in progress",
-	HintTransfer:      "A transfer of this domain is in progress. If you did not start it, stop it at %s.",
-	HintExpired:       "Expired on %s. Renew it at %s if you still need it.",
-	HintSoonOff:       "Auto-renew is off. Turn it on at %s or renew by hand.",
-	HintSoonOn:        "Auto-renew is on. Check that the payment method at the registrar is valid.",
-	HintSoonManual:    "Renew it at %s.",
-	HintUnlocked:      "The transfer lock is off. Turn it on at %s unless you are moving the domain.",
-	HintUnknown:       "No expiry date is known and RDAP has none. Enter it by hand on the <a href=\"?page=%s\">add domain</a> page.",
-	HintSyncFailed:    "%s The data shown is from the last successful sync.",
-	HintNotConfigured: "This account is no longer configured, for example because a variable was renamed. DomainHaven keeps its %s from the last successful sync. Set it up again on the <a href=\"?page=%s\">Registrars page</a>, or archive the domains you no longer have on their pages.",
-	DaysLeft:          "%s left",
+	TagExpired:            "expired %s ago",
+	TagSoon:               "%s left",
+	TagUnlocked:           "unlocked",
+	TagUnknown:            "no expiry date",
+	TagSyncFailed:         "sync failed",
+	TagNotConfigured:      "not configured",
+	TagTransfer:           "transfer in progress",
+	HintTransfer:          "A transfer of this domain is in progress. If you did not start it, stop it at %s.",
+	HintExpired:           "Expired on %s. Renew it at %s if you still need it.",
+	HintSoonOff:           "Auto-renew is off. Turn it on at %s or renew by hand.",
+	HintSoonOn:            "Auto-renew is on. Check that the payment method at the registrar is valid.",
+	HintSoonManual:        "Renew it at %s.",
+	HintUnlocked:          "The transfer lock is off. Turn it on at %s unless you are moving the domain.",
+	HintUnknown:           "No expiry date is known and RDAP has none. Enter it by hand on the <a href=\"?page=%s\">add domain</a> page.",
+	HintSyncFailed:        "%s The data shown is from the last successful sync.",
+	HintNotConfigured:     "This account is no longer configured, for example because a variable was renamed. DomainHaven keeps its %s from the last successful sync. Set it up again on the <a href=\"?page=%s\">Registrars page</a>, or archive the domains you no longer have, all at once here or one by one on their pages.",
+	ArchiveAccount:        "Archive %s",
+	ArchiveAccountLabel:   "Archive %s of the account %s",
+	ArchiveAccountConfirm: "Archive %s of the account %s? Archived domains are hidden from lists and reminders and stay archived even if you set the account up again. You can restore each one on its page.",
+	DaysLeft:              "%s left",
 
 	DomainsTitle:    "Domains",
 	ViewsLabel:      "Domain views",
@@ -1172,3 +1178,14 @@ var noticesEnGB = NoticesText{
 
 // Notices liefert die Texte der Hinweise in der Oberfläche.
 func Notices() NoticesText { return noticesEnGB }
+
+// archiveAccountUI sind die Texte des Knopfs, der alle Domains eines Kontos
+// archiviert (data-dh-archive-account); Klartext, kein HTML.
+type archiveAccountUI struct {
+	Button      string `json:"button"`
+	Label       string `json:"label"`
+	Confirm     string `json:"confirm"`
+	Saving      string `json:"saving"`
+	Unreachable string `json:"unreachable"`
+	Failed      string `json:"failed"`
+}

@@ -1,34 +1,39 @@
-// Detailseite: Knopf zum Archivieren und Wiederherstellen einer Domain.
-// Die generierte Seite enthält ein leeres Element mit data-dh-archive (Name,
-// Zustand und Texte aus render/strings.go als JSON). Das Skript setzt den
-// Knopf ein, schickt POST /api/domains/{name}/archive oder /restore und lädt
-// die Seite danach neu, weil der Server sie dabei neu erzeugt. Pfad und
-// Texte baut core-widgets.js; Antworten kommen nur über textContent in die Seite.
+// Knöpfe zum Archivieren: auf der Detailseite eine Domain archivieren und
+// wiederherstellen, auf Übersicht und Registrars-Seite alle Domains eines
+// nicht mehr konfigurierten Kontos archivieren. Die generierte Seite enthält
+// leere Elemente mit data-dh-archive oder data-dh-archive-account (Daten und
+// Texte aus render/strings.go als JSON). Das Skript setzt die Knöpfe ein,
+// schickt den POST und lädt die Seite danach neu, weil der Server sie dabei
+// neu erzeugt. Pfade und Texte baut core-widgets.js; Antworten kommen nur über
+// textContent in die Seite.
 (function () {
 	'use strict';
 
 	var core = window.DomainHavenCore;
 	var archiveCore = core.archive;
 
-	function setup(root) {
-		var data = archiveCore.parseArchive(root.getAttribute('data-dh-archive'));
-		if (!data) {
-			return;
-		}
-		var texts = data.texts;
+	// Knopf mit Statuszeile; ohne confirm schickt er gleich, sonst erst nach
+	// der Bestätigung
+	function addButton(root, texts, label, path, confirmText, accessibleName) {
 		var button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'dh-archive-button';
-		button.textContent = archiveCore.archiveLabel(texts, data.archived);
+		button.textContent = label;
+		if (accessibleName) {
+			button.setAttribute('aria-label', accessibleName);
+		}
 		var status = document.createElement('p');
 		status.className = 'dh-archive-status';
 		status.setAttribute('role', 'status');
 		status.setAttribute('aria-live', 'polite');
 
 		button.addEventListener('click', function () {
+			if (confirmText && !window.confirm(confirmText)) {
+				return;
+			}
 			button.disabled = true;
 			status.textContent = core.translate(texts, 'saving');
-			core.request('POST', archiveCore.archivePath(data.domain, data.archived), {}).then(
+			core.request('POST', path, {}).then(
 				function (res) {
 					if (res.ok) {
 						location.reload();
@@ -49,13 +54,31 @@
 		root.appendChild(status);
 	}
 
+	function setupDomain(root) {
+		var data = archiveCore.parseArchive(root.getAttribute('data-dh-archive'));
+		if (!data) {
+			return;
+		}
+		addButton(root, data.texts, archiveCore.archiveLabel(data.texts, data.archived), archiveCore.archivePath(data.domain, data.archived));
+	}
+
+	function setupAccount(root) {
+		var data = archiveCore.parseArchiveAccount(root.getAttribute('data-dh-archive-account'));
+		if (!data) {
+			return;
+		}
+		var texts = data.texts;
+		addButton(root, texts, texts.button, archiveCore.archiveAccountPath(data.account), texts.confirm, texts.label);
+	}
+
 	document.addEventListener('mdp:rendered', function (event) {
 		if (!event.detail || event.detail.region !== 'main') {
 			return;
 		}
-		var root = document.querySelector('main [data-dh-archive]');
-		if (root) {
-			setup(root);
+		var domain = document.querySelector('main [data-dh-archive]');
+		if (domain) {
+			setupDomain(domain);
 		}
+		document.querySelectorAll('main [data-dh-archive-account]').forEach(setupAccount);
 	});
 })();

@@ -40,6 +40,24 @@
 		return translate(texts, archived ? 'restore' : 'archive');
 	}
 
+	// Inhalt von data-dh-archive-account; null, wenn er nicht taugt
+	function parseArchiveAccount(json) {
+		var data;
+		try {
+			data = JSON.parse(json);
+		} catch (e) {
+			return null;
+		}
+		if (!data || typeof data.account !== 'string' || !data.account || !data.texts || !data.texts.button) {
+			return null;
+		}
+		return { account: data.account, texts: data.texts };
+	}
+
+	function archiveAccountPath(account) {
+		return 'api/accounts/' + encodeURIComponent(account) + '/archive';
+	}
+
 	// --- Kalender-Abo (Fristen-Seite) ---
 
 	var CALENDAR_PATH = /^calendar\.ics\?token=[A-Za-z0-9_-]{1,128}$/;
@@ -361,6 +379,8 @@
 			parseArchive: parseArchive,
 			archivePath: archivePath,
 			archiveLabel: archiveLabel,
+			parseArchiveAccount: parseArchiveAccount,
+			archiveAccountPath: archiveAccountPath,
 		},
 		notices: {
 			noticeLink: noticeLink,

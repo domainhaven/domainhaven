@@ -119,7 +119,7 @@ func overview(ds model.Dataset, now time.Time) []byte {
 
 	writeSummary(&b, summarySentence{Domains: len(attention), Fine: len(good), Accounts: len(failed)})
 
-	writeAttention(&b, attention, failed, ds.Accounts)
+	writeAttention(&b, attention, failed, ds.Accounts, ds.Domains)
 	writeGood(&b, good, ds.Accounts)
 	writeSyncLine(&b, ds.Accounts, failed)
 	fmt.Fprintf(&b, "<p class=\"dh-more\">"+msg.ShowTable+"</p>\n\n", PageDomains)
@@ -142,7 +142,7 @@ const NoticesID = "notices"
 // Knopf zum Wegklicken und fügt Hinweise ohne eigene Zeile hinzu, etwa ein
 // Update. Die Seite selbst enthält keinen Hinweis: welche eine Anfrage sehen
 // darf, entscheidet allein der Server bei jedem Abruf.
-func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts []model.AccountStatus) {
+func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts []model.AccountStatus, domains []model.Domain) {
 	// Ohne Zeilen bleibt der Abschnitt versteckt, bis notices.js Hinweise
 	// einfügt; dass alles in Ordnung ist, sagt schon der Satz darüber
 	hidden := ""
@@ -157,8 +157,10 @@ func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts [
 		if st.NotConfigured {
 			tag, hint = msg.TagNotConfigured, fmt.Sprintf(msg.HintNotConfigured, countDomains(st.Domains), PageRegistrars)
 		}
-		fmt.Fprintf(b, "<li class=\"dh-row dh-row-problem\" data-dh-notice=\"sync:%s:\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
+		fmt.Fprintf(b, "<li class=\"dh-row dh-row-problem\" data-dh-notice=\"sync:%s:\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p>",
 			Text(st.ID), accountLink(st), mark("problem", "✕", tag), meta, hint)
+		writeArchiveAccount(b, st, domains)
+		b.WriteString("</li>\n")
 	}
 	for _, row := range attention {
 		writeAttentionRow(b, row, accounts)
