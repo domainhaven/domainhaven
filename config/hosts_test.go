@@ -13,10 +13,10 @@ func TestParseAllowedHosts(t *testing.T) {
 	}{
 		"empty":             {"", nil},
 		"blank":             {" , ,", nil},
-		"one":               {"domains.example.org", []string{"domains.example.org"}},
-		"several":           {"domains.example.org, domainhaven ,dh.internal", []string{"domains.example.org", "domainhaven", "dh.internal"}},
-		"upper case":        {"Domains.Example.ORG", []string{"domains.example.org"}},
-		"final dot":         {"domains.example.org.", []string{"domains.example.org"}},
+		"one":               {"domains.portfolio.test", []string{"domains.portfolio.test"}},
+		"several":           {"domains.portfolio.test, domainhaven ,dh.internal", []string{"domains.portfolio.test", "domainhaven", "dh.internal"}},
+		"upper case":        {"Domains.Portfolio.TEST", []string{"domains.portfolio.test"}},
+		"final dot":         {"domains.portfolio.test.", []string{"domains.portfolio.test"}},
 		"duplicates":        {"a.example,A.example,a.example.", []string{"a.example"}},
 		"underscore":        {"domainhaven_app", []string{"domainhaven_app"}},
 		"digits and dashes": {"dh-01.example", []string{"dh-01.example"}},
@@ -36,15 +36,15 @@ func TestParseAllowedHosts(t *testing.T) {
 
 func TestParseAllowedHostsRefusesEverythingButNames(t *testing.T) {
 	cases := map[string]string{
-		"scheme":           "https://domains.example.org",
-		"port":             "domains.example.org:8443",
-		"path":             "domains.example.org/ui",
-		"wildcard":         "*.example.org",
-		"space":            "domains example.org",
+		"scheme":           "https://domains.portfolio.test",
+		"port":             "domains.portfolio.test:8443",
+		"path":             "domains.portfolio.test/ui",
+		"wildcard":         "*.portfolio.test",
+		"space":            "domains portfolio.test",
 		"ipv6":             "::1",
 		"ipv6 in brackets": "[::1]",
-		"leading dash":     "-domains.example.org",
-		"empty label":      "domains..example.org",
+		"leading dash":     "-domains.portfolio.test",
+		"empty label":      "domains..portfolio.test",
 		"too long":         strings.Repeat("a", 254),
 	}
 	for name, in := range cases {
@@ -72,20 +72,20 @@ func TestParseAllowedHostsReportsEveryInvalidEntry(t *testing.T) {
 
 func TestLoadReadsAllowedHostsFromTheEnvironment(t *testing.T) {
 	// Arrange
-	getenv := env(map[string]string{EnvAllowedHosts: "Domains.Example.org, domainhaven"})
+	getenv := env(map[string]string{EnvAllowedHosts: "Domains.Portfolio.test, domainhaven"})
 
 	// Act
 	cfg, err := Load("/data", getenv, files(nil))
 
 	// Assert
-	if err != nil || !slices.Equal(cfg.AllowedHosts, []string{"domains.example.org", "domainhaven"}) {
+	if err != nil || !slices.Equal(cfg.AllowedHosts, []string{"domains.portfolio.test", "domainhaven"}) {
 		t.Fatalf("AllowedHosts = %v, err = %v", cfg.AllowedHosts, err)
 	}
 }
 
 func TestLoadRefusesInvalidAllowedHosts(t *testing.T) {
 	// Arrange
-	getenv := env(map[string]string{EnvAllowedHosts: "https://domains.example.org"})
+	getenv := env(map[string]string{EnvAllowedHosts: "https://domains.portfolio.test"})
 
 	// Act
 	_, err := Load("/data", getenv, files(nil))
@@ -98,7 +98,7 @@ func TestLoadRefusesInvalidAllowedHosts(t *testing.T) {
 
 func TestLoadRefusesAllowedHostsInConfigFile(t *testing.T) {
 	// Act
-	_, err := Load("/data", env(nil), files(map[string]string{"/data/config.json": `{"allowed_hosts": "domains.example.org"}`}))
+	_, err := Load("/data", env(nil), files(map[string]string{"/data/config.json": `{"allowed_hosts": "domains.portfolio.test"}`}))
 
 	// Assert
 	if err == nil {
@@ -120,13 +120,13 @@ func TestHostNames(t *testing.T) {
 		want    []string
 	}{
 		"nothing set":          {"", nil, nil},
-		"base url":             {"https://domains.example.org", nil, []string{"domains.example.org"}},
-		"base url with port":   {"https://Domains.Example.org:8443/ui", nil, []string{"domains.example.org"}},
+		"base url":             {"https://domains.portfolio.test", nil, []string{"domains.portfolio.test"}},
+		"base url with port":   {"https://Domains.Portfolio.test:8443/ui", nil, []string{"domains.portfolio.test"}},
 		"base url ipv6":        {"http://[2001:db8::1]:8080", nil, []string{"2001:db8::1"}},
 		"allowed hosts":        {"", []string{"domainhaven"}, []string{"domainhaven"}},
-		"both":                 {"https://domains.example.org", []string{"domainhaven"}, []string{"domainhaven", "domains.example.org"}},
-		"same name in both":    {"https://domains.example.org", []string{"domains.example.org"}, []string{"domains.example.org"}},
-		"base url final dot":   {"https://domains.example.org./", nil, []string{"domains.example.org"}},
+		"both":                 {"https://domains.portfolio.test", []string{"domainhaven"}, []string{"domainhaven", "domains.portfolio.test"}},
+		"same name in both":    {"https://domains.portfolio.test", []string{"domains.portfolio.test"}, []string{"domains.portfolio.test"}},
+		"base url final dot":   {"https://domains.portfolio.test./", nil, []string{"domains.portfolio.test"}},
 		"base url from config": {"http://dh.internal:8080", []string{"a.example", "b.example"}, []string{"a.example", "b.example", "dh.internal"}},
 	}
 	for name, c := range cases {
@@ -150,8 +150,8 @@ func TestHostNamesFollowBaseURLFromEnvironmentAndConfigFile(t *testing.T) {
 		vars  map[string]string
 		files map[string]string
 	}{
-		"environment": {map[string]string{EnvBaseURL: "https://domains.example.org/"}, nil},
-		"config.json": {nil, map[string]string{"/data/config.json": `{"base_url": "https://domains.example.org"}`}},
+		"environment": {map[string]string{EnvBaseURL: "https://domains.portfolio.test/"}, nil},
+		"config.json": {nil, map[string]string{"/data/config.json": `{"base_url": "https://domains.portfolio.test"}`}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -159,13 +159,15 @@ func TestHostNamesFollowBaseURLFromEnvironmentAndConfigFile(t *testing.T) {
 			cfg, err := Load("/data", env(c.vars), files(c.files))
 
 			// Assert
-			if err != nil || !slices.Equal(cfg.HostNames(), []string{"domains.example.org"}) {
+			if err != nil || !slices.Equal(cfg.HostNames(), []string{"domains.portfolio.test"}) {
 				t.Fatalf("HostNames() = %v, err = %v", cfg.HostNames(), err)
 			}
 		})
 	}
 }
 
+// Die Namen unter .local, .lan, .home.arpa und .internal stehen bewusst da:
+// Die Prüfung erkennt an ihrer Endung das lokale Netz.
 func TestHTTPSAndPlainHTTPHost(t *testing.T) {
 	cases := map[string]struct {
 		baseURL string
@@ -173,8 +175,8 @@ func TestHTTPSAndPlainHTTPHost(t *testing.T) {
 		plain   string
 	}{
 		"not set":            {"", false, ""},
-		"https":              {"https://domains.example.org", true, ""},
-		"http public name":   {"http://domains.example.org:8080", false, "domains.example.org"},
+		"https":              {"https://domains.portfolio.test", true, ""},
+		"http public name":   {"http://domains.portfolio.test:8080", false, "domains.portfolio.test"},
 		"http public ip":     {"http://203.0.113.10", false, "203.0.113.10"},
 		"http public ipv6":   {"http://[2001:db8::1]:8080", false, "2001:db8::1"},
 		"http localhost":     {"http://localhost:8080", false, ""},
@@ -189,7 +191,7 @@ func TestHTTPSAndPlainHTTPHost(t *testing.T) {
 		"http home.arpa":     {"http://dh.home.arpa", false, ""},
 		"http internal":      {"http://dh.internal:8080", false, ""},
 		"http lan final dot": {"http://dh.lan.", false, ""},
-		"http lookalike":     {"http://local.example.org", false, "local.example.org"},
+		"http lookalike":     {"http://local.portfolio.test", false, "local.portfolio.test"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

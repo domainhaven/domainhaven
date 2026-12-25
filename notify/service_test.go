@@ -86,7 +86,7 @@ func TestExpiryReminderComesOncePerThreshold(t *testing.T) {
 	rec, st := &recorder{}, &memState{}
 	now := start
 	svc := newService(rec, st, &now)
-	ds := dataset(model.Domain{Name: "example.com", Account: "inwx-main", Source: model.SourceRegistrar, Expires: at(40), AutoRenew: boolPtr(false)})
+	ds := dataset(model.Domain{Name: "example-com.test", Account: "inwx-main", Source: model.SourceRegistrar, Expires: at(40), AutoRenew: boolPtr(false)})
 
 	// Act: von 40 Tagen bis zum Ablauf jeden Tag einmal
 	for day := range 45 {
@@ -95,13 +95,13 @@ func TestExpiryReminderComesOncePerThreshold(t *testing.T) {
 	}
 
 	// Assert
-	want := []string{"example.com expires in 30 days", "example.com expires in 14 days", "example.com expires in 7 days",
-		"example.com expires tomorrow", "example.com expired yesterday"}
+	want := []string{"example-com.test expires in 30 days", "example-com.test expires in 14 days", "example-com.test expires in 7 days",
+		"example-com.test expires tomorrow", "example-com.test expired yesterday"}
 	if got := rec.titles(); !slices.Equal(got, want) {
 		t.Fatalf("titles = %q", got)
 	}
 	first := rec.sent[0]
-	if first.Priority != PriorityDefault || first.Click != "https://dh.example/base/?page=domain-example.com" ||
+	if first.Priority != PriorityDefault || first.Click != "https://dh.example/base/?page=domain-example-com.test" ||
 		!strings.Contains(first.Body, "Registrar account: inwx-main") || !strings.Contains(first.Body, "Auto-renew is off.") ||
 		!strings.Contains(first.Body, "10 Feb 2027") {
 		t.Errorf("first = %+v", first)
@@ -119,20 +119,20 @@ func TestExpiryReminderSendsOnlyTheSmallestThresholdAfterAPause(t *testing.T) {
 	rec, st := &recorder{}, &memState{}
 	now := start
 	svc := newService(rec, st, &now)
-	ds := dataset(model.Domain{Name: "example.com", Source: model.SourceManual, Expires: at(5), AutoRenew: boolPtr(true)})
+	ds := dataset(model.Domain{Name: "example-com.test", Source: model.SourceManual, Expires: at(5), AutoRenew: boolPtr(true)})
 
 	// Act
 	svc.Observe(context.Background(), ds)
 	svc.Observe(context.Background(), ds)
 
 	// Assert
-	if got := rec.titles(); !slices.Equal(got, []string{"example.com expires in 6 days"}) {
+	if got := rec.titles(); !slices.Equal(got, []string{"example-com.test expires in 6 days"}) {
 		t.Fatalf("titles = %q", got)
 	}
 	if b := rec.sent[0].Body; !strings.Contains(b, "Entered by hand") || !strings.Contains(b, "Auto-renew is on.") {
 		t.Errorf("body = %q", b)
 	}
-	if got := st.state.Expiry["example.com"].Days; !slices.Equal(got, []int{7, 14, 30}) {
+	if got := st.state.Expiry["example-com.test"].Days; !slices.Equal(got, []int{7, 14, 30}) {
 		t.Errorf("days = %v", got)
 	}
 }
@@ -142,16 +142,16 @@ func TestExpiryReminderStartsAgainAfterARenewal(t *testing.T) {
 	rec, st := &recorder{}, &memState{}
 	now := start
 	svc := newService(rec, st, &now)
-	svc.Observe(context.Background(), dataset(model.Domain{Name: "example.com", Source: model.SourceManual, Expires: at(10)}))
+	svc.Observe(context.Background(), dataset(model.Domain{Name: "example-com.test", Source: model.SourceManual, Expires: at(10)}))
 
 	// Act: verlängert um ein Jahr, dann wieder kurz vor Ablauf
 	renewed := start.AddDate(1, 0, 10)
-	svc.Observe(context.Background(), dataset(model.Domain{Name: "example.com", Source: model.SourceManual, Expires: &renewed}))
+	svc.Observe(context.Background(), dataset(model.Domain{Name: "example-com.test", Source: model.SourceManual, Expires: &renewed}))
 	now = renewed.AddDate(0, 0, -20)
-	svc.Observe(context.Background(), dataset(model.Domain{Name: "example.com", Source: model.SourceManual, Expires: &renewed}))
+	svc.Observe(context.Background(), dataset(model.Domain{Name: "example-com.test", Source: model.SourceManual, Expires: &renewed}))
 
 	// Assert
-	if got := rec.titles(); !slices.Equal(got, []string{"example.com expires in 11 days", "example.com expires in 20 days"}) {
+	if got := rec.titles(); !slices.Equal(got, []string{"example-com.test expires in 11 days", "example-com.test expires in 20 days"}) {
 		t.Fatalf("titles = %q", got)
 	}
 }
@@ -279,7 +279,7 @@ func TestExpiryRemindersAreRetriedWhenSendingFails(t *testing.T) {
 	rec, st := &recorder{fail: true}, &memState{}
 	now := start
 	svc := newService(rec, st, &now)
-	one := dataset(model.Domain{Name: "example.com", Source: model.SourceManual, Expires: at(3)})
+	one := dataset(model.Domain{Name: "example-com.test", Source: model.SourceManual, Expires: at(3)})
 	var many []model.Domain
 	for i := range 6 {
 		many = append(many, model.Domain{Name: string(rune('a'+i)) + ".example", Source: model.SourceManual, Expires: at(3)})
@@ -292,7 +292,7 @@ func TestExpiryRemindersAreRetriedWhenSendingFails(t *testing.T) {
 	svc.Observe(context.Background(), one)
 
 	// Assert
-	if got := rec.titles(); !slices.Equal(got, []string{"example.com expires in 4 days"}) {
+	if got := rec.titles(); !slices.Equal(got, []string{"example-com.test expires in 4 days"}) {
 		t.Fatalf("titles = %q", got)
 	}
 }
@@ -305,7 +305,7 @@ func TestNoExpiryRemindersWithoutDays(t *testing.T) {
 	svc.Days = []int{}
 
 	// Act
-	svc.Observe(context.Background(), dataset(model.Domain{Name: "example.com", Source: model.SourceManual, Expires: at(1)}))
+	svc.Observe(context.Background(), dataset(model.Domain{Name: "example-com.test", Source: model.SourceManual, Expires: at(1)}))
 
 	// Assert
 	if len(rec.sent) != 0 || st.saves != 0 {
@@ -397,7 +397,7 @@ func TestServiceWithNtfyAndTheFileStore(t *testing.T) {
 	stub := newNtfyStub(t)
 	dir := t.TempDir()
 	svc := &Service{Notifier: stub.ntfy(), State: store.NewNotifyJSON(dir), Days: DefaultDays, Now: func() time.Time { return start }}
-	ds := dataset(model.Domain{Name: "example.com", Source: model.SourceManual, Expires: at(12)})
+	ds := dataset(model.Domain{Name: "example-com.test", Source: model.SourceManual, Expires: at(12)})
 
 	// Act
 	svc.Observe(context.Background(), ds)
@@ -405,7 +405,7 @@ func TestServiceWithNtfyAndTheFileStore(t *testing.T) {
 
 	// Assert
 	reqs := stub.got()
-	if len(reqs) != 1 || reqs[0].Body.Title != "example.com expires in 13 days" || reqs[0].Body.Click != "" {
+	if len(reqs) != 1 || reqs[0].Body.Title != "example-com.test expires in 13 days" || reqs[0].Body.Click != "" {
 		t.Fatalf("requests = %+v", reqs)
 	}
 }

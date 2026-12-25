@@ -188,8 +188,8 @@ func TestShortPublicTopic(t *testing.T) {
 		"15 characters":                  {Notify{NtfyURL: DefaultNtfyURL, Topic: "dh-0123456789ab"}, true},
 		"16 characters":                  {Notify{NtfyURL: DefaultNtfyURL, Topic: "dh-0123456789abc"}, false},
 		"public server in capitals":      {Notify{NtfyURL: "https://NTFY.SH", Topic: "short"}, true},
-		"own server":                     {Notify{NtfyURL: "https://ntfy.example.org", Topic: "short"}, false},
-		"own server with a similar name": {Notify{NtfyURL: "https://ntfy.sh.example.org", Topic: "short"}, false},
+		"own server":                     {Notify{NtfyURL: "https://ntfy.portfolio.test", Topic: "short"}, false},
+		"own server with a similar name": {Notify{NtfyURL: "https://ntfy.sh.portfolio.test", Topic: "short"}, false},
 	}
 	if MinPublicTopicLength != 16 {
 		t.Fatalf("MinPublicTopicLength = %d, want 16", MinPublicTopicLength)

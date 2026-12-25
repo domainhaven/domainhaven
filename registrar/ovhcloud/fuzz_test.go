@@ -20,7 +20,7 @@ func FuzzParseResponses(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	detail, err := os.ReadFile("testdata/domain.example.com.json")
+	detail, err := os.ReadFile("testdata/domain.example-com.test.json")
 	if err != nil {
 		f.Fatal(err)
 	}

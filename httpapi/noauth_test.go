@@ -51,9 +51,9 @@ func TestNoAuthKeepsThePostProtections(t *testing.T) {
 	}{
 		"cross site":     {request{path: "/api/domains", body: `{}`, noAuth: true, headers: map[string]string{"Sec-Fetch-Site": "cross-site"}}, http.StatusForbidden},
 		"foreign origin": {request{path: "/api/domains/lookup", body: `{}`, noAuth: true, headers: map[string]string{"Origin": "https://attacker.example"}}, http.StatusForbidden},
-		"form post":      {request{path: "/api/domains", body: "domain=example.com", noAuth: true, contentType: "application/x-www-form-urlencoded"}, http.StatusUnsupportedMediaType},
+		"form post":      {request{path: "/api/domains", body: "domain=example-com.test", noAuth: true, contentType: "application/x-www-form-urlencoded"}, http.StatusUnsupportedMediaType},
 		"too large":      {request{path: "/api/domains", body: `{"notes": "` + strings.Repeat("x", MaxBodyBytes) + `"}`, noAuth: true}, http.StatusRequestEntityTooLarge},
-		"same origin":    {request{path: "/api/domains/lookup", body: `{"domain":"example.com"}`, noAuth: true, headers: map[string]string{"Sec-Fetch-Site": "same-origin"}}, http.StatusOK},
+		"same origin":    {request{path: "/api/domains/lookup", body: `{"domain":"example-com.test"}`, noAuth: true, headers: map[string]string{"Sec-Fetch-Site": "same-origin"}}, http.StatusOK},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
