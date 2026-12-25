@@ -246,6 +246,7 @@ var enGB = messages{
 			Saved:       "Saved {name}. The pages are updated.",
 			ShowManual:  "Show the manual domains",
 			Unreachable: "The server could not be reached.",
+			Failed:      "Request failed (HTTP {status}).",
 		},
 	},
 
@@ -389,7 +390,7 @@ var enGB = messages{
 		AdoptTitle:    "// adopt account {id} into config.json",
 		AdoptHint:     "This account was detected from its credential variables. Saving writes it to config.json, where you can give it a label and change it later.",
 		Unreachable:   "The server could not be reached.",
-		RequestFailed: "Request failed (HTTP {status}).",
+		Failed:        "Request failed (HTTP {status}).",
 		SecretLabels: map[string]string{
 			"user": "User", "password": "Password", "totp_secret": "TOTP secret", "api_key": "API key",
 			"application_key": "Application key", "application_secret": "Application secret", "consumer_key": "Consumer key",
@@ -647,7 +648,7 @@ var enGB = messages{
 
 // addDomainUI sind die Texte der Seite "Add domain". Wie messages HTML; die
 // Beschriftungen der Felder bilden über showdown-forms die Feldnamen, die
-// core.js liest, und dürfen deshalb nur mit core.js zusammen wechseln.
+// core-forms.js liest, und dürfen deshalb nur mit core-forms.js zusammen wechseln.
 type addDomainUI struct {
 	Title, Intro                            string
 	SectionLookup, LookupLead               string
@@ -666,6 +667,7 @@ type addScriptUI struct {
 	Saved       string `json:"saved"`
 	ShowManual  string `json:"showManual"`
 	Unreachable string `json:"unreachable"`
+	Failed      string `json:"failed"`
 }
 
 // accountsUI sind die Texte des Formulars für Konten. registrars.js baut
@@ -713,7 +715,7 @@ type accountsUI struct {
 	AdoptTitle    string            `json:"adoptTitle"`
 	AdoptHint     string            `json:"adoptHint"`
 	Unreachable   string            `json:"unreachable"`
-	RequestFailed string            `json:"requestFailed"`
+	Failed        string            `json:"failed"`
 	SecretLabels  map[string]string `json:"secretLabels"`
 }
 

@@ -204,3 +204,21 @@ func TestSecretsMustBelongToTheAdapter(t *testing.T) {
 		t.Errorf("unchanged variable from config.json: err = %v", errKept)
 	}
 }
+
+func TestSecretsMustNotUseAccountSettingNames(t *testing.T) {
+	for _, ref := range []string{"DOMAINHAVEN_IONOS_WORK_LABEL", "DOMAINHAVEN_IONOS_WORK_ENDPOINT"} {
+		t.Run(ref, func(t *testing.T) {
+			// Arrange
+			s, _ := newService(t, nil)
+
+			// Act
+			_, err := s.Create(context.Background(), Input{ID: "ionos-work", Adapter: "ionos",
+				Secrets: map[string]string{"api_key": ref}})
+
+			// Assert
+			if fields := ValidationErrors(err); len(fields) != 1 || fields[0].Field != "secrets.api_key" {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}

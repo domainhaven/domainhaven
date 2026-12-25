@@ -284,7 +284,8 @@ each manual domain (package `rdap`):
 - An expiry date from RDAP takes precedence over one entered by hand. The
   pages say where each date comes from.
 
-`rdap_enabled: false` in `config.json` switches RDAP off.
+`DOMAINHAVEN_RDAP_ENABLED=false` or `rdap_enabled: false` in `config.json`
+switches RDAP off.
 
 ### Filling registrar gaps from RDAP
 
@@ -415,7 +416,7 @@ its first time. The detail page carries an empty element with
 external data); `web/assets/js/archive.js` turns it into the button, sends
 `POST /api/domains/{name}/archive` or `/restore` with `{}` as the body and
 reloads the page. The path is built and the answer read by functions in
-`core.js`.
+`core-widgets.js`.
 
 An archived record stays in `domains.json` with its data, change history and
 price history; archiving and restoring are recorded in the change history
@@ -518,7 +519,7 @@ styles or scripts.
 
 The *Add domain* page (`render.AddDomainPage`) consists of two `:::form`
 blocks of showdown-forms. The field names come from the labels, so the labels
-in `render/strings.go` and the names `core.js` reads change together. The
+in `render/strings.go` and the names `core-forms.js` reads change together. The
 forms have no `action`; the script `web/assets/js/add-domain.js` (a plain
 file, no inline script, no build step) listens for their `mdp:form-submit`
 event, sends the JSON requests and shows the answer. Its texts come as JSON
@@ -541,24 +542,43 @@ suggestion, because a referenced variable that is not set makes the sync of
 that account fail. The list marks every referenced variable as *set* or
 *not set*, the latter in the alarm colour.
 
-The logic of these scripts lives in `web/assets/js/core.js` as plain
-functions without access to the page: search, filter, sort, view and the
-address state of the domain list (`domain-list.js`; the chosen view is also
-kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a
-browser without storage keeps it for the page only), the rules of the account form
-(`registrars.js`), the texts of the lookup (`add-domain.js`) and the archive
-button (`archive.js`) and the checks of the calendar link and the dashboard
-key (`keys.js`). The page
-scripts read and change the page and call these functions. `core.js` is a
-classic script, loaded before the page scripts, that sets
-`window.DomainHavenCore`; under Node.js the same file exports the functions.
-ES modules would also pass the Content Security Policy, but they run only
-after the document is parsed and could miss the first `mdp:rendered` event.
+The logic of these scripts lives in `web/assets/js/core*.js` as plain
+functions, split by purpose:
+
+| File | Contents | Used by |
+|------|----------|---------|
+| `core.js` | texts and URLs, `request` (JSON request to the API with a time limit), `responseError`, the element helper `el`, the last-resort error message | every page script |
+| `core-list.js` | search, filter, sort, view and the address state of the domain list (the chosen view is also kept in `localStorage` under `domainhaven.list.view`, wrapped in `try`, so a browser without storage keeps it for the page only) | `domain-list.js` |
+| `core-forms.js` | the rules of the account form and the texts of the lookup | `registrars.js`, `add-domain.js` |
+| `core-widgets.js` | notices, the archive button, the checks of the calendar link and the dashboard key | `notices.js`, `archive.js`, `keys.js` |
+
+The page scripts read and change the page and call these functions. Every
+request to the API goes through `core.request`: it sends and expects JSON,
+returns `{ ok, status, data }` and gives up after 35 seconds, a little longer
+than the `WriteTimeout` of the server, so an answer of the server always
+comes first. A request that hangs or finds no server ends with the page's
+"unreachable" text and an enabled button. Error texts of a failed answer come
+from `core.responseError`: the server's `error`, otherwise the page's
+`failed` text with the HTTP status. `core.js` also listens for `error` and
+`unhandledrejection` on the window and then shows the plain message that
+`index.html` carries hidden (`data-dh-fatal`), so a failure no script catches
+does not leave the page silent.
+
+`core.js` is a classic script that sets `window.DomainHavenCore`; the three
+parts add their namespaces to it, so `index.html` loads `core.js` first.
+Under Node.js each file exports its functions. `index.html` loads every
+script with `defer`: they download while the page is parsed and run after it
+in the listed order, so none blocks rendering. markdown-pages.js renders only
+once the three libraries it loads at start are there; by then `config.js`
+has set its options and the page scripts listen for `mdp:rendered`.
+Classic scripts rather than ES modules let the same file run in the browser
+and under Node.js for the tests, without a build step.
 
 The tests in `web/tests/*.test.mjs` use the test runner and assertions built
 into Node.js (`node --test`, `node:assert`) and need no packages and no
-`package.json`. They cover every line, branch and function of `core.js`; the
-run fails below 100 %. A further test runs `node --check` on every `.js` file
+`package.json`. They cover every line, branch and function of `core*.js`,
+including the time limit of `request`; the run fails below 100 %. A further
+test runs `node --check` on every `.js` file
 under `web/`, the vendored libraries included. `dashboard.test.mjs` checks
 that the filter links of the dashboard on the overview
 (`?page=deadlines&status=…`, written by `render/dashboard.go`) open the
@@ -1677,16 +1697,17 @@ All variables start with `DOMAINHAVEN_`. A secret reference in
 
 `config.json` is optional; without it the defaults apply. Unknown keys are an
 error, so typos do not go unnoticed. Environment variables override the file:
+(booleans accept `true` or `false` only; any other value is an error at start)
 
 | Key | Variable | Default |
 |-----|----------|---------|
 | `listen_addr` | `DOMAINHAVEN_LISTEN_ADDR` | `:8080` |
 | `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `warn`; `debug` with `DOMAINHAVEN_ENV=dev` |
 | `log_format` | `DOMAINHAVEN_LOG_FORMAT` | `text`; `json` writes one JSON object per line |
-| `sync_interval` | – | `6h` (at least `1m`) |
-| `rdap_enabled` | – | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
-| `price_history` | – | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
-| `prices_with_vat` | – | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
+| `sync_interval` | `DOMAINHAVEN_SYNC_INTERVAL` | `6h` (at least `1m`); a Go duration |
+| `rdap_enabled` | `DOMAINHAVEN_RDAP_ENABLED` | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
+| `price_history` | `DOMAINHAVEN_PRICE_HISTORY` | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
+| `prices_with_vat` | `DOMAINHAVEN_PRICES_WITH_VAT` | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
 | `base_url` | `DOMAINHAVEN_BASE_URL` | none; address of the UI for links in notifications. Its host is one of the names the server answers under (see [HTTP API](#http-api)) |
 | – | `DOMAINHAVEN_ALLOWED_HOSTS` | none; more host names the server answers under, comma-separated, without scheme, port or path. Environment only; an invalid entry is an error at start |
 | – | `DOMAINHAVEN_TRUSTED_PROXIES` | none; IP addresses and CIDR networks of the reverse proxies whose `X-Forwarded-For` names the client in the log, comma-separated (see [HTTP API](#http-api)). Environment only; an invalid entry is an error at start, an entry for every address or a very large network a warning |
@@ -1696,7 +1717,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `ntfy_tags` | `DOMAINHAVEN_NTFY_TAGS` | none; comma-separated |
 | `notify_days` | `DOMAINHAVEN_NOTIFY_DAYS` | `30,14,7,1`; `none` switches expiry reminders off; also the reminders in the [calendar feed](#calendar-feed) |
 | `update_check` | `DOMAINHAVEN_UPDATE_CHECK` | `off`; `version`, `security` or `all` (`config.UpdateCheckMode`): what the daily check asks GitHub for (release images only, see [Version and update check](#version-and-update-check)); any other value, `true` and `false` included, is an error at start |
-| `accounts` | – | none |
+| `accounts` | `DOMAINHAVEN_<ADAPTER>_[<NAME>_]<SECRET>`, `_ENDPOINT`, `_LABEL` | none; see [Detected accounts](#detected-accounts) |
 
 The data directory is set with `serve -data-dir`, `DOMAINHAVEN_DATA_DIR` or
 defaults to `/data`. The sign-in for the UI and the API comes from
@@ -1798,6 +1819,7 @@ looks for variables named
 ```
 DOMAINHAVEN_<ADAPTER>_[<NAME>_]<SECRET>[_FILE]
 DOMAINHAVEN_<ADAPTER>_[<NAME>_]ENDPOINT
+DOMAINHAVEN_<ADAPTER>_[<NAME>_]LABEL
 ```
 
 and groups them by adapter and name into one account each. Each adapter
@@ -1814,7 +1836,9 @@ so `APPLICATION_SECRET` is never split at a shorter name.
 | Secrets | every required secret is referenced, also a missing one; optional ones only when set |
 | Incomplete set | stays an account. The start log has `incomplete credentials` with the missing names, and every sync fails with `secret not found: set <VAR> or <VAR>_FILE`, shown on the registrars page |
 | Endpoint | from `..._ENDPOINT`, checked by the adapter like `endpoint` in `config.json`; `_ENDPOINT_FILE` is not used |
-| Ignored | a variable under a known adapter prefix that matches no secret, a set with only an endpoint, or an id longer than 63 characters. Unless `config.json` references it, it is logged as `variable not recognised` with the most similar name that would have been detected (`Registry.Candidates`) |
+| Label | from `..._LABEL`; whitespace is collapsed, more than 64 characters or an unprintable one stops the start; `_LABEL_FILE` is not used |
+| Without an API | `DOMAINHAVEN_MANUAL_[<NAME>_]LABEL` alone makes an account with the adapter `manual` |
+| Ignored | a variable under a known adapter prefix that matches no secret, a set of an API adapter with only an endpoint or label, or an id longer than 63 characters. Unless `config.json` references it, it is logged as `variable not recognised` with the most similar name that would have been detected (`Registry.Candidates`) |
 | Values | `registrar.Detection` holds names only, never values |
 
 `Detection.Merge(configured)` joins both: first the accounts from
@@ -2139,7 +2163,7 @@ request and on pushes to `main`; it can also be started by hand
 | golangci-lint | `scripts/check.sh lint`: golangci-lint with `gosec` and the linters in [`.golangci.yml`](../.golangci.yml) |
 | Workflows (actionlint, zizmor) | `scripts/check.sh workflows`: actionlint and zizmor on `.github/`; on `main` the zizmor findings go to code scanning |
 | govulncheck | `govulncheck ./...` (pinned version) |
-| JavaScript tests | Node.js 26 (LTS) from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
+| JavaScript tests | Node.js 26 (LTS) from `actions/setup-node`, then `node --test` on `web/tests/*.test.mjs` with full coverage of `web/assets/js/core*.js` and `node --check` on every `.js` file under `web/` (see [UI](#ui)) |
 | Container image | `docker build` with the build cache of GitHub Actions, then a smoke test ([`.github/scripts/smoke-test.sh`](../.github/scripts/smoke-test.sh)): start the image with `--read-only`, `--cap-drop ALL` and the sample data from `examples/preview/` (`serve -no-sync`), check `/healthz`, `domainhaven healthcheck`, that the UI refuses requests without sign-in and serves pages with it. Then Trivy on the image and the `Dockerfile` (`scripts/check.sh image`): fixable `CRITICAL`/`HIGH` vulnerabilities or serious misconfigurations fail the job |
 
 When only documentation changed, *Format, vet, test*, *golangci-lint*,
@@ -2327,7 +2351,7 @@ sketched in [ui-design.md](ui-design.md#views).
   servers, because URLs from an RDAP answer are not requested today.
 - **End-to-end tests of the UI.** Drive the pages in a headless browser
   against `serve -no-sync` with the sample data, for example with
-  Playwright or chromedp, to cover what the unit tests of `core.js` leave
+  Playwright or chromedp, to cover what the unit tests of `core*.js` leave
   out: how the page scripts read and change the page. Recorded 3 December
   2026, not built; today this is a manual check in the browser.
 - **DNS view.** Show the DNS zones of a registrar account, for

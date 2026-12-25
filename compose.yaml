@@ -31,6 +31,20 @@ services:
       # Benachrichtigungen über ntfy, aus ohne Topic (siehe README.md, Notifications)
       DOMAINHAVEN_NTFY_TOPIC: ${DOMAINHAVEN_NTFY_TOPIC:-}
       DOMAINHAVEN_NTFY_URL: ${DOMAINHAVEN_NTFY_URL:-https://ntfy.sh}
+      # Abstand der Syncs (Standard 6h, mindestens 1m) und die Schalter für
+      # RDAP und Preise, jeweils true oder false. Leer heißt: Wert aus
+      # config.json, sonst der Standard (siehe README.md, Configuration)
+      DOMAINHAVEN_SYNC_INTERVAL: ${DOMAINHAVEN_SYNC_INTERVAL:-}
+      DOMAINHAVEN_RDAP_ENABLED: ${DOMAINHAVEN_RDAP_ENABLED:-}
+      DOMAINHAVEN_PRICE_HISTORY: ${DOMAINHAVEN_PRICE_HISTORY:-}
+      DOMAINHAVEN_PRICES_WITH_VAT: ${DOMAINHAVEN_PRICES_WITH_VAT:-}
+      # Priorität, Tags und Tage der Erinnerungen
+      DOMAINHAVEN_NTFY_PRIORITY: ${DOMAINHAVEN_NTFY_PRIORITY:-}
+      DOMAINHAVEN_NTFY_TAGS: ${DOMAINHAVEN_NTFY_TAGS:-}
+      DOMAINHAVEN_NOTIFY_DAYS: ${DOMAINHAVEN_NOTIFY_DAYS:-}
+      # Label eines Kontos; allein mit MANUAL ein Konto ohne API:
+      # DOMAINHAVEN_INWX_MAIN_LABEL: INWX
+      # DOMAINHAVEN_MANUAL_HETZNER_LABEL: Hetzner
       # Tägliche Abfrage bei GitHub: off, version, security oder all (siehe
       # README.md, Version and updates)
       DOMAINHAVEN_UPDATE_CHECK: ${DOMAINHAVEN_UPDATE_CHECK:-off}
