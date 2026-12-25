@@ -23,11 +23,11 @@ func dashboardDataset(expiries map[string]*time.Time) model.Dataset {
 func dashboardOf(t *testing.T, ds model.Dataset) string {
 	t.Helper()
 	page := string(Pages(ds, fixedNow)[PageOverview])
-	end := strings.Index(page, msg.SectionSyncs)
-	if end < 0 {
-		t.Fatalf("no registrars section:\n%s", page)
+	start := strings.Index(page, "<h2 class=\"dh-label\">"+msg.SectionExpiry)
+	if start < 0 {
+		t.Fatalf("no expiry section:\n%s", page)
 	}
-	return page[:end]
+	return page[start:]
 }
 
 func TestBucketForUsesTheNamedThresholds(t *testing.T) {
@@ -118,7 +118,7 @@ func TestDashboardLeavesOutArchivedDomains(t *testing.T) {
 	}
 }
 
-func TestDashboardWithOnlyUnknownExpiriesHasNoBarAndNoUpcoming(t *testing.T) {
+func TestDashboardWithOnlyUnknownExpiriesHasNoBar(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	ds := dashboardDataset(map[string]*time.Time{"a.example": nil})
@@ -127,7 +127,7 @@ func TestDashboardWithOnlyUnknownExpiriesHasNoBarAndNoUpcoming(t *testing.T) {
 	page := dashboardOf(t, ds)
 
 	// Assert
-	if strings.Contains(page, "dh-expiry-bar") || !strings.Contains(page, "No upcoming expiry is known.") || !strings.Contains(page, "1 domain without a known expiry date") {
+	if strings.Contains(page, "dh-expiry-bar") || !strings.Contains(page, "1 domain without a known expiry date") {
 		t.Errorf("dashboard:\n%s", page)
 	}
 }
@@ -187,42 +187,33 @@ func TestTimelineStacksExpiriesThatAreClose(t *testing.T) {
 	}
 }
 
-func TestNextExpiriesListsTheEarliestFiveWithLinks(t *testing.T) {
+func TestOverviewNamesEveryDomainOnce(t *testing.T) {
 	t.Parallel()
-	// Arrange
+	// Arrange: abgelaufen, bald, entsperrt und in Ordnung
 	ds := dashboardDataset(map[string]*time.Time{
-		"one.example": inDays(3), "two.example": inDays(40), "three.example": inDays(41),
-		"four.example": inDays(100), "five.example": inDays(300), "six.example": inDays(301),
+		"one.example": inDays(3), "two.example": inDays(40), "three.example": inDays(300),
 		"gone.example": inDays(-1),
 	})
+	for i := range ds.Domains {
+		if ds.Domains[i].Name == "two.example" {
+			ds.Domains[i].Locked = ptr(false)
+		}
+	}
 
 	// Act
-	page := dashboardOf(t, ds)
-	_, next, found := strings.Cut(page, "// next to expire")
+	page := string(Pages(ds, fixedNow)[PageOverview])
 
 	// Assert
-	if !found {
-		t.Fatalf("no next-to-expire section:\n%s", page)
-	}
-	order := []string{
-		`<li class="dh-row dh-row-soon"><div class="dh-row-line"><a class="dh-domain" href="?page=domain-one.example">one&#46;example</a><span class="dh-mark dh-mark-soon"><span aria-hidden="true">▲</span> 3 days left</span>`,
-		`<li class="dh-row"><div class="dh-row-line"><a class="dh-domain" href="?page=domain-two.example">two&#46;example</a><span class="dh-row-meta"><span class="dh-mono">`,
-		"three&#46;example", "four&#46;example", "five&#46;example",
-		`<a href="?page=deadlines">All domains by expiry</a>`,
-	}
-	last := -1
-	for _, want := range order {
-		i := strings.Index(next[last+1:], want)
-		if i < 0 {
-			t.Fatalf("%q missing or out of order:\n%s", want, next)
+	for _, name := range []string{"one.example", "two.example", "three.example", "gone.example"} {
+		if n := strings.Count(page, `href="?page=domain-`+name+`"`); n != 1 {
+			t.Errorf("%s is linked %d times, want once:\n%s", name, n, page)
 		}
-		last += 1 + i
 	}
-	if strings.Contains(next, "six&#46;example") || strings.Contains(next, "gone&#46;example") {
-		t.Errorf("list holds more than the next five upcoming:\n%s", next)
+	if strings.Contains(page, "next to expire") {
+		t.Errorf("overview still has the next-to-expire list:\n%s", page)
 	}
-	if !strings.Contains(next, "40 days left") || !strings.Contains(next, `<a href="?page=account-inwx-main">INWX</a>`) {
-		t.Errorf("meta missing:\n%s", next)
+	if !strings.Contains(dashboardOf(t, ds), `<a href="?page=deadlines">All domains by expiry</a>`) {
+		t.Errorf("dashboard lacks the link to the deadlines:\n%s", page)
 	}
 }
 

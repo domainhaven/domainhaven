@@ -12,11 +12,11 @@ import (
 	"github.com/domainhaven/domainhaven/model"
 )
 
-// Das Dashboard steht oben auf der Übersicht, der Startseite: ein Balken
-// mit den Domains nach Ablauf, eine Zeitleiste der nächsten zwölf Monate
-// und die nächsten Abläufe. Alles ist HTML, das ohne Skript lesbar ist;
-// Balken und Zeitleiste sind SVG mit Klassen statt style-Attributen (CSP),
-// und jede Zahl steht zusätzlich als Text da.
+// Das Dashboard steht auf der Übersicht, der Startseite, unter der Liste
+// dessen, was einen Blick braucht: ein Balken mit den Domains nach Ablauf
+// und eine Zeitleiste der nächsten zwölf Monate. Alles ist HTML, das ohne
+// Skript lesbar ist; Balken und Zeitleiste sind SVG mit Klassen statt
+// style-Attributen (CSP), und jede Zahl steht zusätzlich als Text da.
 
 // Grenzen der Ablaufgruppen in Tagen. Bis ImminentDays gilt eine Domain als
 // bald fällig und braucht Handlung (wie überall sonst SoonDays); bis
@@ -25,9 +25,6 @@ const (
 	ImminentDays = SoonDays
 	ComingDays   = 90
 )
-
-// dashboardNext ist die Zahl der Domains unter "// next to expire".
-const dashboardNext = 5
 
 // Zeitleiste: jede Monatsspalte ist timelineSlot Einheiten breit, ein
 // Ablauf ist ein Strich von timelineMark Einheiten. Liegen zwei Striche
@@ -136,12 +133,13 @@ func timelineX(first, t time.Time) float64 {
 	return (float64(monthIndex(first, t)) + float64(t.Sub(start))/float64(length)) * timelineSlot
 }
 
-// writeDashboard schreibt Balken, Zeitleiste und nächste Abläufe.
-func writeDashboard(b *bytes.Buffer, domains []model.Domain, accounts []model.AccountStatus, now time.Time) {
+// writeDashboard schreibt Balken und Zeitleiste. Die einzelnen Abläufe
+// stehen in der Liste darüber, unter "all good" und auf der Fristen-Seite.
+func writeDashboard(b *bytes.Buffer, domains []model.Domain, now time.Time) {
 	d := computeDashboard(domains, now)
 	writeExpiryBar(b, d)
 	writeTimeline(b, d, now)
-	writeNextExpiries(b, d, accounts)
+	fmt.Fprintf(b, "<p class=\"dh-more\">"+msg.NextAll+"</p>\n\n", PageDeadlines)
 }
 
 func writeExpiryBar(b *bytes.Buffer, d dashboard) {
@@ -277,31 +275,4 @@ func writeTimeline(b *bytes.Buffer, d dashboard, now time.Time) {
 		fmt.Fprintf(b, "<p class=\"dh-chart-note\">"+msg.TimelineLater+"</p>\n", d.Later, PageStats)
 	}
 	b.WriteString("\n")
-}
-
-func writeNextExpiries(b *bytes.Buffer, d dashboard, accounts []model.AccountStatus) {
-	fmt.Fprintf(b, "<h2 class=\"dh-label\">%s</h2>\n", msg.SectionNext)
-	if len(d.Upcoming) == 0 {
-		fmt.Fprintf(b, "<p class=\"dh-empty\">%s</p>\n\n", msg.NextNone)
-		return
-	}
-	b.WriteString("<ul class=\"dh-rows dh-rows-plain dh-next\">\n")
-	for _, row := range d.Upcoming[:min(dashboardNext, len(d.Upcoming))] {
-		dl := row.deadline
-		class, tag := "dh-row", ""
-		days := fmt.Sprintf(msg.DaysLeft, countDays(dl.DaysLeft))
-		if bucketFor(dl, true) == bucketImminent {
-			class += " dh-row-soon"
-			tag = mark("soon", "▲", days)
-		}
-		meta := []string{mono(date(&dl.Expires))}
-		if tag == "" {
-			meta = append(meta, mono(days))
-		}
-		meta = append(meta, accountRef(row.domain.Account, accounts))
-		fmt.Fprintf(b, "<li class=\"%s\"><div class=\"dh-row-line\">%s%s<span class=\"dh-row-meta\">%s</span></div></li>\n",
-			class, domainLink(row.domain.Name), tag, strings.Join(meta, " · "))
-	}
-	b.WriteString("</ul>\n")
-	fmt.Fprintf(b, "<p class=\"dh-more\">"+msg.NextAll+"</p>\n\n", PageDeadlines)
 }

@@ -191,12 +191,13 @@ func TestDecimal(t *testing.T) {
 
 var summaryKeyAttr = regexp.MustCompile(`data-dh-summary-key="([^"]*)"`)
 
-func TestStatsPageOffersTheDashboardKeyAtTheEnd(t *testing.T) {
+func TestRegistrarsPageOffersTheDashboardKeyAtTheEnd(t *testing.T) {
 	t.Parallel()
 	for name, ds := range map[string]model.Dataset{"with domains": statsDataset(), "empty": model.NewDataset()} {
 		t.Run(name, func(t *testing.T) {
 			// Act
-			page := string(Pages(ds, fixedNow)[PageStats])
+			pages := Pages(ds, fixedNow)
+			page := string(pages[PageRegistrars])
 
 			// Assert
 			section := strings.Index(page, `<h2 class="dh-label" id="widget">// dashboard widget</h2>`)
@@ -205,6 +206,9 @@ func TestStatsPageOffersTheDashboardKeyAtTheEnd(t *testing.T) {
 			}
 			if last := strings.LastIndex(page, `<h2 class="dh-label"`); last != section {
 				t.Error("widget section is not the last one")
+			}
+			if !strings.Contains(string(pages[PageStats]), `href="?page=registrars#widget"`) {
+				t.Error("stats page does not link to the widget key")
 			}
 			m := summaryKeyAttr.FindStringSubmatch(page)
 			if m == nil {
