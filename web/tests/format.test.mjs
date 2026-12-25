@@ -5,18 +5,30 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import core from '../assets/js/core.js';
+import list from '../assets/js/core-list.js';
+import forms from '../assets/js/core-forms.js';
+import widgets from '../assets/js/core-widgets.js';
 
-test('core.js sets window.DomainHavenCore when loaded as a classic script', () => {
-	// Arrange
-	const file = fileURLToPath(new URL('../assets/js/core.js', import.meta.url));
-	const source = readFileSync(file, 'utf8');
-	const window = {};
+test('the core files fill window.DomainHavenCore when loaded as classic scripts', () => {
+	// Arrange: Reihenfolge wie in index.html; addEventListener für watchErrors
+	const names = ['core.js', 'core-list.js', 'core-forms.js', 'core-widgets.js'];
+	const listeners = [];
+	const window = vm.createContext({
+		addEventListener: (type) => listeners.push(type),
+	});
 
 	// Act
-	vm.runInNewContext(source, window, { filename: file });
+	for (const name of names) {
+		const file = fileURLToPath(new URL('../assets/js/' + name, import.meta.url));
+		vm.runInContext(readFileSync(file, 'utf8'), window, { filename: file });
+	}
 
 	// Assert
-	assert.deepEqual(Object.keys(window.DomainHavenCore), Object.keys(core));
+	assert.deepEqual(Object.keys(window.DomainHavenCore), [
+		...Object.keys(core), ...Object.keys(list), ...Object.keys(forms), ...Object.keys(widgets),
+	]);
+	assert.equal(window.DomainHavenCore.list.fold('A'), 'a');
+	assert.deepEqual(listeners, ['error', 'unhandledrejection']);
 });
 
 test('fill replaces every occurrence of each placeholder', () => {

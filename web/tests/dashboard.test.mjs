@@ -1,10 +1,10 @@
 // Tests für die Links des Dashboards auf der Übersicht: Die Gruppen
 // "expired" und "within 30 days" führen auf die Fristen-Seite mit
-// vorgewähltem Filter. render/dashboard.go schreibt die Links, core.js
+// vorgewähltem Filter. render/dashboard.go schreibt die Links, core-list.js
 // liest sie; dieser Test hält beide Seiten zusammen.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import core from '../assets/js/core.js';
+import core from '../assets/js/core-list.js';
 
 const list = core.list;
 

@@ -1700,16 +1700,16 @@ Node.js, without any packages:
 ```sh
 docker run --rm -v "$PWD:/src" -w /src node:26-alpine \
   node --test --experimental-test-coverage \
-  --test-coverage-include=web/assets/js/core.js \
+  --test-coverage-include='web/assets/js/core*.js' \
   --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
   'web/tests/*.test.mjs'
 ```
 
 The logic of the pages (search, filter, sort and the address of the domain
 list, the account form, the domain lookup) lives as plain functions in
-[`web/assets/js/core.js`](web/assets/js/core.js); the page scripts only
+`web/assets/js/core*.js` ([`core.js`](web/assets/js/core.js) and its parts); the page scripts only
 connect it to the page. The tests in [`web/tests/`](web/tests/) cover every
-line and branch of `core.js`, and the run fails below that. They also run
+line and branch of these files, and the run fails below that. They also run
 `node --check` on every `.js` file under `web/`. The tests are not part of
 the binary. To run one file, put its path in place of the pattern, without
 the coverage options. CI runs the same checks.

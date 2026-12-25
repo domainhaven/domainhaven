@@ -156,11 +156,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      # Tests, node --check für jede .js-Datei unter web/ und volle Abdeckung von core.js
+      # Tests, node --check für jede .js-Datei unter web/ und volle Abdeckung von core*.js
       - name: node --test
         run: >-
           node --test --experimental-test-coverage
-          --test-coverage-include=web/assets/js/core.js
+          --test-coverage-include='web/assets/js/core*.js'
           --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
           'web/tests/*.test.mjs'
       # Jede Datei unter web/lib/ gegen Version und Prüfsumme in web/vendored.txt
