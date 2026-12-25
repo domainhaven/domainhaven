@@ -138,38 +138,39 @@
 
 	// Antwort eines Kontos: aus seinen Domains des letzten erfolgreichen
 	// Syncs (synced_at); ohne erfolgreichen Sync gibt es keine Antwort
-	function accountText(a) {
+	function accountText(texts, a) {
 		if (a.synced_at) {
-			return a.managed ? 'manages this domain; it is added by the sync' : 'does not manage this domain';
+			return translate(texts, a.managed ? 'managed' : 'notManaged');
 		}
-		return a.error ? 'not synced yet; the last sync failed: ' + a.error : 'not synced yet; the next sync fetches its domains';
+		return a.error ? translate(texts, 'syncFailed', { error: a.error }) : translate(texts, 'notSynced');
 	}
 
 	// Zeilen [Bezeichnung, Text] des Abfrageergebnisses; leere Texte zeigt
-	// die Seite nicht
-	function lookupFacts(data) {
+	// die Seite nicht. Die Texte kommen aus data-dh-add (render/strings.go).
+	function lookupFacts(texts, data) {
 		var facts = [];
 		(data.existing || []).forEach(function (e) {
-			facts.push(['Already in DomainHaven', (e.source === 'manual' ? 'entered by hand' : 'from the registrar API') + (e.account ? ', account ' + e.account : '')]);
+			var from = translate(texts, e.source === 'manual' ? 'fromManual' : 'fromApi');
+			facts.push([translate(texts, 'factExisting'), from + (e.account ? translate(texts, 'withAccount', { account: e.account }) : '')]);
 		});
 		(data.accounts || []).forEach(function (a) {
-			facts.push(['Account ' + a.label, accountText(a)]);
+			facts.push([translate(texts, 'factAccount', { label: a.label }), accountText(texts, a)]);
 		});
 		if (!data.accounts || data.accounts.length === 0) {
-			facts.push(['Registrar accounts', 'none with an API configured']);
+			facts.push([translate(texts, 'factAccounts'), translate(texts, 'noAccounts')]);
 		}
 		var rdap = data.rdap;
 		if (!rdap) {
-			facts.push(['RDAP', 'switched off']);
+			facts.push([translate(texts, 'factRdap'), translate(texts, 'rdapOff')]);
 		} else {
 			if (rdap.last_success) {
-				facts.push(['Registrar (RDAP)', rdap.registrar]);
-				facts.push(['Expires (RDAP)', day(rdap.expires) || 'not published']);
-				facts.push(['Registered (RDAP)', day(rdap.registered)]);
-				facts.push(['Status (RDAP)', (rdap.status || []).join(', ')]);
-				facts.push(['Name servers (RDAP)', (rdap.nameservers || []).join(', ')]);
+				facts.push([translate(texts, 'factRegistrar'), rdap.registrar]);
+				facts.push([translate(texts, 'factExpires'), day(rdap.expires) || translate(texts, 'notPublished')]);
+				facts.push([translate(texts, 'factRegistered'), day(rdap.registered)]);
+				facts.push([translate(texts, 'factStatus'), (rdap.status || []).join(', ')]);
+				facts.push([translate(texts, 'factNameservers'), (rdap.nameservers || []).join(', ')]);
 			}
-			facts.push(['RDAP', rdap.error || 'ok, server ' + rdap.server]);
+			facts.push([translate(texts, 'factRdap'), rdap.error || translate(texts, 'rdapOk', { server: rdap.server })]);
 		}
 		return facts.filter(function (fact) {
 			return fact[1] !== undefined && fact[1] !== null && fact[1] !== '';
