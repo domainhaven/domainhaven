@@ -52,7 +52,7 @@
 	function showLookup(box, data) {
 		box.appendChild(el('h3', lookupCore.lookupTitle(data)));
 		var facts = el('dl');
-		lookupCore.lookupFacts(data).forEach(function (fact) {
+		lookupCore.lookupFacts(pageTexts(), data).forEach(function (fact) {
 			facts.appendChild(el('dt', fact[0]));
 			facts.appendChild(el('dd', fact[1]));
 		});

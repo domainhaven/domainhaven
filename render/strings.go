@@ -37,6 +37,9 @@ type messages struct {
 	AddDomainLink string
 	FooterNote    string
 
+	// Hauptmenü der Kopfzeile (menu.json)
+	MenuOverview, MenuDomains, MenuStats, MenuRegistrars string
+
 	// Seite "Add domain"
 	AddDomain addDomainUI
 
@@ -228,10 +231,14 @@ var enGB = messages{
 	FooterCommitTitle:  "Commit of this build",
 	FooterCommitDated:  "Commit of this build, %s",
 
-	SkipLink:      "Skip to content",
-	HomeLabel:     "DomainHaven overview",
-	AddDomainLink: "add domain",
-	FooterNote:    "DomainHaven brings your domains from everywhere to a safe haven.",
+	SkipLink:       "Skip to content",
+	HomeLabel:      "DomainHaven overview",
+	AddDomainLink:  "add domain",
+	MenuOverview:   "overview",
+	MenuDomains:    "domains",
+	MenuStats:      "stats",
+	MenuRegistrars: "registrars",
+	FooterNote:     "DomainHaven brings your domains from everywhere to a safe haven.",
 
 	AddDomain: addDomainUI{
 		Title: "Add domain",
@@ -252,6 +259,27 @@ var enGB = messages{
 			ShowManual:  "Show the manual domains",
 			Unreachable: "The server could not be reached.",
 			Failed:      "Request failed (HTTP {status}).",
+
+			FactExisting:    "Already in DomainHaven",
+			FromManual:      "entered by hand",
+			FromAPI:         "from the registrar API",
+			WithAccount:     ", account {account}",
+			FactAccount:     "Account {label}",
+			Managed:         "manages this domain; it is added by the sync",
+			NotManaged:      "does not manage this domain",
+			SyncFailed:      "not synced yet; the last sync failed: {error}",
+			NotSynced:       "not synced yet; the next sync fetches its domains",
+			FactAccounts:    "Registrar accounts",
+			NoAccounts:      "none with an API configured",
+			FactRDAP:        "RDAP",
+			RDAPOff:         "switched off",
+			RDAPOK:          "ok, server {server}",
+			FactRegistrar:   "Registrar (RDAP)",
+			FactExpires:     "Expires (RDAP)",
+			NotPublished:    "not published",
+			FactRegistered:  "Registered (RDAP)",
+			FactStatus:      "Status (RDAP)",
+			FactNameservers: "Name servers (RDAP)",
 		},
 	},
 
@@ -610,6 +638,16 @@ var enGB = messages{
 		},
 		ToolsLead:      "Plain links to each service with this domain filled in. The check starts when you open the link.",
 		SectionArchive: "// archive",
+		HintNotes:      "your note",
+		HintCode:       "1 code",
+		HintCodes:      "%d codes",
+		HintServer:     "1 server",
+		HintServers:    "%d servers",
+		HintChange:     "1 change, on %s",
+		HintChanges:    "%d changes, latest %s",
+		HintNoContacts: "nothing to show",
+		HintArchive:    "hide this domain",
+		HintRestore:    "restore this domain",
 		ArchiveLead:    "Archive: hide this domain from lists and reminders. You can restore it at any time.",
 		ArchivedNote:   "<strong>Archived on %s.</strong> This domain is hidden from the overview, the deadlines and the statistics, and DomainHaven keeps its data and price history as they are. Restore it to show it again.",
 		Archive: archiveUI{
@@ -682,6 +720,29 @@ type addScriptUI struct {
 	ShowManual  string `json:"showManual"`
 	Unreachable string `json:"unreachable"`
 	Failed      string `json:"failed"`
+
+	// Ergebnis der Abfrage (core-forms.js: lookupFacts); {account},
+	// {label}, {error} und {server} setzt das Skript ein
+	FactExisting    string `json:"factExisting"`
+	FromManual      string `json:"fromManual"`
+	FromAPI         string `json:"fromApi"`
+	WithAccount     string `json:"withAccount"`
+	FactAccount     string `json:"factAccount"`
+	Managed         string `json:"managed"`
+	NotManaged      string `json:"notManaged"`
+	SyncFailed      string `json:"syncFailed"`
+	NotSynced       string `json:"notSynced"`
+	FactAccounts    string `json:"factAccounts"`
+	NoAccounts      string `json:"noAccounts"`
+	FactRDAP        string `json:"factRdap"`
+	RDAPOff         string `json:"rdapOff"`
+	RDAPOK          string `json:"rdapOk"`
+	FactRegistrar   string `json:"factRegistrar"`
+	FactExpires     string `json:"factExpires"`
+	NotPublished    string `json:"notPublished"`
+	FactRegistered  string `json:"factRegistered"`
+	FactStatus      string `json:"factStatus"`
+	FactNameservers string `json:"factNameservers"`
 }
 
 // accountsUI sind die Texte des Formulars für Konten. registrars.js baut
@@ -845,6 +906,11 @@ type detailUI struct {
 	ContactsRegistry                    map[string]string // je Endung, deren Registry keine Kontakte veröffentlicht
 	ToolsLead                           string
 	SectionArchive, ArchiveLead         string
+	HintNotes, HintCode, HintCodes      string
+	HintServer, HintServers             string
+	HintChange, HintChanges             string // %s: Datum; %d: Anzahl
+	HintNoContacts                      string
+	HintArchive, HintRestore            string
 	ArchivedNote                        string // %s: Zeitpunkt des Archivierens
 	Archive                             archiveUI
 	Tools                               map[string]string

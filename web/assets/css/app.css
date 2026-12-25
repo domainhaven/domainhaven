@@ -464,6 +464,32 @@ h2 {
   margin-bottom: 0.6rem;
 }
 
+/* Eingeklappte Abschnitte der Detailseite: Überschrift und Hinweis in einer
+   Zeile */
+.dh-section {
+  margin: 0.35rem 0;
+}
+
+.dh-section > summary {
+  min-height: 24px;
+}
+
+.dh-section > summary h2 {
+  display: inline;
+  margin: 0 0.75rem 0 0;
+}
+
+.dh-section-hint {
+  font-size: var(--dh-text-xs);
+}
+
+@media (pointer: coarse) {
+  .dh-section > summary {
+    min-height: 44px;
+    align-content: center;
+  }
+}
+
 .dh-rows-plain .dh-row {
   padding: 0.45rem 1rem;
   border-left-width: 1px;
