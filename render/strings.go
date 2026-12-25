@@ -602,6 +602,16 @@ var enGB = messages{
 		},
 		ToolsLead:      "Plain links to each service with this domain filled in. The check starts when you open the link.",
 		SectionArchive: "// archive",
+		HintNotes:      "your note",
+		HintCode:       "1 code",
+		HintCodes:      "%d codes",
+		HintServer:     "1 server",
+		HintServers:    "%d servers",
+		HintChange:     "1 change, on %s",
+		HintChanges:    "%d changes, latest %s",
+		HintNoContacts: "nothing to show",
+		HintArchive:    "hide this domain",
+		HintRestore:    "restore this domain",
 		ArchiveLead:    "Archive: hide this domain from lists and reminders. You can restore it at any time.",
 		ArchivedNote:   "<strong>Archived on %s.</strong> This domain is hidden from the overview, the deadlines and the statistics, and DomainHaven keeps its data and price history as they are. Restore it to show it again.",
 		Archive: archiveUI{
@@ -834,6 +844,11 @@ type detailUI struct {
 	ContactsRegistry                    map[string]string // je Endung, deren Registry keine Kontakte veröffentlicht
 	ToolsLead                           string
 	SectionArchive, ArchiveLead         string
+	HintNotes, HintCode, HintCodes      string
+	HintServer, HintServers             string
+	HintChange, HintChanges             string // %s: Datum; %d: Anzahl
+	HintNoContacts                      string
+	HintArchive, HintRestore            string
 	ArchivedNote                        string // %s: Zeitpunkt des Archivierens
 	Archive                             archiveUI
 	Tools                               map[string]string

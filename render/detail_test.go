@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -445,5 +447,48 @@ func TestDuplicateNamesShareOneDetailPage(t *testing.T) {
 	// Assert
 	if !strings.Contains(page, "Record 1: INWX") || !strings.Contains(page, "Record 2: Hetzner") {
 		t.Errorf("detail page does not show both records:\n%s", page)
+	}
+}
+
+func TestDetailPageCollapsesOnlySectionsThatNeedNoAction(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	locked := true
+	archivedAt := fixedNow.AddDate(0, 0, -1)
+	domain := func(name, status string, archived *time.Time) model.Domain {
+		return model.Domain{Name: name, Account: "a", Status: status, Locked: &locked, ArchivedAt: archived,
+			Expires: ptr(fixedNow.AddDate(1, 0, 0)), Source: model.SourceRegistrar}
+	}
+	ds := model.NewDataset()
+	ds.Domains = []model.Domain{
+		domain("calm.example", "active", nil),
+		domain("moving.example", "pendingTransfer", nil),
+		domain("kept.example", "active", &archivedAt),
+	}
+
+	// Act
+	pages := Pages(ds, fixedNow)
+
+	// Assert
+	open := regexp.MustCompile(`<details class="dh-collapsed dh-section" open>\n<summary><h2 class="dh-label">([^<]*)</h2>`)
+	for name, want := range map[string][]string{
+		"calm.example":   nil,
+		"moving.example": {msg.Detail.SectionStatus},
+		"kept.example":   {msg.Detail.SectionArchive},
+	} {
+		page := string(pages["domain-"+name])
+		var got []string
+		for _, m := range open.FindAllStringSubmatch(page, -1) {
+			got = append(got, m[1])
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: open sections = %v, want %v", name, got, want)
+		}
+		if !strings.Contains(page, `<span class="dh-section-hint">1 code</span>`) {
+			t.Errorf("%s lacks the status hint:\n%s", name, page)
+		}
+		if strings.Index(page, "dh-state") > strings.Index(page, "<details") {
+			t.Errorf("%s: the summary must come before the collapsed sections", name)
+		}
 	}
 }

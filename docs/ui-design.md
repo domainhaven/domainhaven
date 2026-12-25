@@ -336,7 +336,11 @@ JetBrains Mono with the Punycode form next to it in Fog. Then comes the
 summary: one plain row with expiry and days left, lock, auto-renew and
 account. When the domain needs a look, the row gets the coloured left edge of
 the overview rows and ends with *Next step:* and the same hint. A transfer in
-progress counts as needing a look. Then follow sections with comment labels:
+progress counts as needing a look. Then follow sections with comment labels,
+each folded to one line (`details`/`summary`) with the label and a short note
+of what it holds, so that a domain with little data fits on one screen. A
+section is open only when it needs action: the status codes during a transfer,
+and `// archive` for an archived domain. Sections:
 
 - `// registration`, `// status codes`, `// name servers`, `// prices`,
   `// history`, `// notes` (manual domains only),

@@ -1003,6 +1003,8 @@ After each sync, DomainHaven writes `domains.json` and these pages:
 - **Domain details** (`?page=domain-<name>`, for example
   `?page=domain-xn--mnchen-3ya.de`): one page per domain, reached by
   clicking a domain name anywhere; see [Domain details](#domain-details).
+  The summary is always visible; the sections below are folded, each with a
+  line on what it holds. Status codes open by themselves during a transfer.
   Its `// archive` section hides a domain you have let go; see
   [Archive domains](#archive-domains).
 
