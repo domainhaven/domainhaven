@@ -53,7 +53,7 @@ func summaryHandler(s Summary, auth Authenticator, guard *signInGuard, log *slog
 			writeJSON(w, http.StatusInternalServerError, errorBody{Error: internalMessage(r, "the summary could not be built; see the log", err)})
 			return
 		}
-		writeJSON(w, http.StatusOK, sum)
+		serveJSON(w, r, log, sum)
 	})
 	withAuth := requireAuth(auth, guard, serve)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

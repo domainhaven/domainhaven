@@ -674,9 +674,9 @@ func TestPagesAreNotStoredByTheBrowser(t *testing.T) {
 	cases := map[string]string{
 		"/pages/overview.md":     "no-store",
 		"/pages/about.md":        "no-store",
-		"/":                      "no-cache",
-		"/assets/js/config.js":   "no-cache",
-		"/assets/css/tokens.css": "no-cache",
+		"/":                      "private, no-cache",
+		"/assets/js/config.js":   "private, no-cache",
+		"/assets/css/tokens.css": "private, no-cache",
 	}
 	for path, want := range cases {
 		// Act

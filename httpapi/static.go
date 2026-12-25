@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // segmentPattern ist dieselbe Regel wie isSafePath in markdown-pages.js:
@@ -42,13 +44,14 @@ func safePath(urlPath string) (name string, ok bool) {
 // zuerst in pages gesucht (generierte Seiten im Datenverzeichnis) und
 // überschreiben oder ergänzen so die eingebetteten. pages darf nil sein.
 func staticFiles(ui, pages fs.FS) http.Handler {
+	cache := uiCache{files: map[string]content{}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, ok := safePath(r.URL.Path)
 		if !ok {
 			http.NotFound(w, r)
 			return
 		}
-		f, err := openFirst(name, ui, pages)
+		f, generated, err := openFirst(name, ui, pages)
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -59,38 +62,61 @@ func staticFiles(ui, pages fs.FS) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		content, ok := f.(io.ReadSeeker)
-		if !ok {
+		body, err := io.ReadAll(f)
+		if err != nil {
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 			return
 		}
-		w.Header().Set("Content-Type", contentType(name))
-		w.Header().Set("Cache-Control", cacheControl(name))
-		http.ServeContent(w, r, name, info.ModTime(), content)
+		if generated {
+			newContent(contentType(name), body).serve(w, r, cacheControl(name))
+			return
+		}
+		cache.get(name, body).serve(w, r, cacheControl(name))
 	})
 }
 
-func openFirst(name string, ui, pages fs.FS) (fs.File, error) {
-	if pages != nil && isGeneratedPage(name) {
-		f, err := pages.Open(strings.TrimPrefix(name, pagesDir+"/"))
-		if err == nil {
-			return f, nil
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-	}
-	return ui.Open(name)
+// uiCache hält je Datei der Oberfläche Prüfsumme und gzip-Fassung, damit
+// beides nur einmal entsteht. Die Zahl der Einträge ist durch die Dateien der
+// Oberfläche begrenzt.
+type uiCache struct {
+	mu    sync.Mutex
+	files map[string]content
 }
 
-// cacheControl: Seiten unter pages/ enthalten den Bestand, Notizen und
-// Kontaktdaten aus RDAP und sollen nicht im Cache des Browsers auf der
-// Platte liegen. Skripte, Stile und Schriften fragt der Browser nur nach.
+// get liefert den Eintrag zu name. Liefert die Oberfläche einen anderen
+// Inhalt als beim letzten Mal (web.WithFooter), entsteht er neu.
+func (u *uiCache) get(name string, body []byte) content {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	c, ok := u.files[name]
+	if !ok || !bytes.Equal(c.body, body) {
+		c = newContent(contentType(name), body).precompressed()
+		u.files[name] = c
+	}
+	return c
+}
+
+// openFirst öffnet name; generated ist true für eine Seite aus pages.
+func openFirst(name string, ui, pages fs.FS) (f fs.File, generated bool, err error) {
+	if pages != nil && isGeneratedPage(name) {
+		f, err = pages.Open(strings.TrimPrefix(name, pagesDir+"/"))
+		if err == nil {
+			return f, true, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil, false, err
+		}
+	}
+	f, err = ui.Open(name)
+	return f, false, err
+}
+
+// cacheControl: siehe cacheNever und cacheRevalidate.
 func cacheControl(name string) string {
 	if isGeneratedPage(name) {
-		return "no-store"
+		return cacheNever
 	}
-	return "no-cache"
+	return cacheRevalidate
 }
 
 // isGeneratedPage begrenzt das Datenverzeichnis auf Markdown direkt unter

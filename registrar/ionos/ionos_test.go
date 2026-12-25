@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -424,35 +423,6 @@ func TestDetailFailureFailsTheSync(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "HTTP 500") || !strings.Contains(err.Error(), "/v1/domainitems/{domainId}") {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestRetryWait(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
-	cases := []struct {
-		header  string
-		attempt int
-		want    time.Duration
-	}{
-		{"30", 0, 30 * time.Second},
-		{"0", 0, time.Second},
-		{now.Add(90 * time.Second).Format(http.TimeFormat), 0, 90 * time.Second},
-		{"", 0, baseBackoff},
-		{"", 2, 4 * baseBackoff},
-		{"soon", 1, 2 * baseBackoff},
-		{"3600", 0, time.Hour},
-		{"-5", 0, time.Second},
-		{"99999999999", 0, math.MaxInt32 * time.Second},
-	}
-	for _, c := range cases {
-		// Act
-		got := retryWait(c.header, now, c.attempt)
-
-		// Assert
-		if got != c.want {
-			t.Errorf("retryWait(%q, %d) = %v, want %v", c.header, c.attempt, got, c.want)
-		}
 	}
 }
 
