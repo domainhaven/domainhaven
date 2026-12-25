@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -195,9 +194,8 @@ func (r *Reader) addPrices(ctx context.Context, c *client, domains []model.Domai
 	}
 }
 
-// aceName ist ein Domainname in Punycode: nur Buchstaben, Ziffern,
-// Bindestriche und mindestens ein Punkt.
-var aceName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+// aceName prüft Namen in Punycode, siehe registrar.ACEName.
+var aceName = registrar.ACEName
 
 // parseDomain liest einen Eintrag von domain.list. Die Doku nennt das Feld
 // domain-ace, Client-Bibliotheken domainAce; beide werden gelesen. Ohne

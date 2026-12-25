@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -121,8 +120,8 @@ func hostOf(raw string) string {
 	return host
 }
 
-// asciiName ist ein Domainname in Punycode; nur solche Namen gehen in eine URL.
-var asciiName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+// asciiName prüft Namen in Punycode; nur solche Namen gehen in eine URL.
+var asciiName = registrar.ACEName
 
 // Domain fragt name (Punycode, Kleinbuchstaben) beim zuständigen RDAP-Server ab.
 func (c *Client) Domain(ctx context.Context, name string) (Result, error) {
