@@ -1,6 +1,7 @@
 package render
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -146,6 +147,51 @@ func TestEveryPageLeavesRoomForTheUpdateTime(t *testing.T) {
 	for name, content := range Pages(manualDataset(), fixedNow) {
 		if strings.Count(string(content), "data-dh-updated") != 1 {
 			t.Errorf("%s: no single place for the update time", name)
+		}
+	}
+}
+
+func TestSyncWithoutDataChangeRewritesNoDomainPage(t *testing.T) {
+	t.Parallel()
+	// Arrange: dieselben Daten, nur die Abrufzeiten sind neuer
+	at := func(ds model.Dataset, when time.Time) model.Dataset {
+		for i := range ds.Domains {
+			d := &ds.Domains[i]
+			d.FetchedAt = ptr(when)
+			// Ein Handeintrag behält seinen Zeitpunkt
+			if d.Source == model.SourceManual {
+				d.FetchedAt = ptr(fixedNow)
+			}
+			d.RDAPCheckedAt = ptr(when)
+			if d.RDAP != nil {
+				d.RDAP.CheckedAt = when
+				if d.RDAP.LastSuccess != nil {
+					d.RDAP.LastSuccess = ptr(when)
+				}
+			}
+		}
+		return ds
+	}
+	contacts := func(when time.Time) map[string]model.ContactRecord {
+		return contactsFor("late.example", model.ContactRecord{CheckedAt: when, LastSuccess: ptr(when), Server: "rdap.example"})
+	}
+	later := fixedNow.Add(8 * time.Hour)
+	dir := publishedDir(t, at(manualDataset(), fixedNow))
+
+	// Act
+	publishAt(t, dir, at(manualDataset(), later), later)
+	before := PagesWithContacts(at(manualDataset(), fixedNow), contacts(fixedNow), fixedNow)
+	after := PagesWithContacts(at(manualDataset(), later), contacts(later), later)
+
+	// Assert
+	for _, name := range changedFiles(t, dir) {
+		if strings.HasPrefix(name, domainPagePrefix) {
+			t.Errorf("rewritten without a data change: %s", name)
+		}
+	}
+	for name, content := range after {
+		if strings.HasPrefix(name, domainPagePrefix) && !bytes.Equal(content, before[name]) {
+			t.Errorf("%s differs without a data change:\n%s", name, content)
 		}
 	}
 }
