@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -102,6 +103,9 @@ func setup(ctx context.Context, name string, args []string, e env, extra func(*f
 	var detection registrar.Detection
 	if e.environ != nil {
 		detection = registry.Detect(config.EnvPrefix, e.environ())
+		if err := errors.Join(detection.Invalid...); err != nil {
+			return app{}, fmt.Errorf("config: %w", err)
+		}
 	}
 	merged := detection.Merge(cfg.Accounts)
 	logDetection(log, registry, merged)

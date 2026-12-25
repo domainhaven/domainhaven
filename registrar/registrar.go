@@ -33,7 +33,7 @@ type Deps struct {
 	Logger  *slog.Logger
 	Now     func() time.Time
 	// PricesWithVAT fragt Preise mit Mehrwertsteuer ab, wo die API das
-	// unterscheidet (prices_with_vat in config.json).
+	// unterscheidet (prices_with_vat in config.json oder DOMAINHAVEN_PRICES_WITH_VAT).
 	PricesWithVAT bool
 }
 
