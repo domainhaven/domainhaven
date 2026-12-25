@@ -68,6 +68,16 @@ DomainHaven is one Go binary, `domainhaven`, with seven subcommands:
 | `summary-key-reset` | Replaces the key for dashboards; the old key stops working at once (see [Summary for dashboards](#summary-for-dashboards)). It does not print the new key. |
 | `version` | Prints version, commit and build date. |
 
+### Exit codes
+
+Every subcommand uses the same codes:
+
+| Code | Meaning |
+|------|---------|
+| `0` | Success, or help was requested (`-h`, `--help`; the usage goes to stdout). |
+| `1` | The command failed: invalid configuration, a registrar account that did not sync, a server that does not answer. The message goes to stderr. |
+| `2` | Wrong usage: no command, an unknown command or an unknown or invalid flag. The message and the usage go to stderr. |
+
 `serve` contains:
 
 - **Scheduler.** Starts a sync when `serve` starts, then at a fixed interval
@@ -1928,7 +1938,7 @@ and therefore in the log at the `prod` default too.
 | Host check | `WARN` | `request refused: host name not allowed`: `host`, `status`, `fix`; once per refused name and for at most 16 names (see [HTTP API](#http-api)) |
 | Busy | `WARN` | `request refused: too many requests at the same time`: `remote`, `limit`, `status`, `hint`; for a request above the limit of 32 at the same time, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
 | Limits | `WARN` | `request refused: look-up quota used up` (`remote`, `path`, `status`, `retry_after_s`, `hint`) and `request refused: manual sync too soon` (`remote`, `status`, `retry_after_s`, `hint`) for a `429` from the quota of look-ups and new manual domains or the interval between manual syncs, summarised per minute like failed sign-ins (see [HTTP API](#http-api)) |
-| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a sign-in that got `429` because all places were taken. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`) |
+| Failed sign-in | `WARN` | `authentication failed`: `remote`, `path`, never the user name; `sign-in refused` (`remote`, `hint`) for a sign-in that got `429` because all places were taken. The first line of a kind is written at once, further ones are counted and written as one line per minute with `count`, `window` and `note` (`httpapi.eventLog`); what is still only counted at shutdown is written then |
 | Calendar link | `WARN`, `ERROR` | `calendar token rejected` (`remote`, `hint`) for a wrong key, never the key, summarised per minute like failed sign-ins; `check calendar token`, `calendar link`, `renew calendar link` and `build calendar` at `ERROR` with `err`. A new link is an audit line `calendar.link_renewed` |
 | Dashboard key | `WARN`, `ERROR` | `summary key rejected` (`remote`, `hint`) for a wrong bearer token on `/api/summary`, never the key, summarised per minute like failed sign-ins; `check summary key`, `summary key`, `renew summary key` and `build summary` at `ERROR` with `err`. A new key is an audit line `summary.key_renewed` |
 | Shutdown | `INFO` | `shutting down` (`reason`, `timeout`) when the context ends, for example on `SIGTERM`; `stopped` at the end |
