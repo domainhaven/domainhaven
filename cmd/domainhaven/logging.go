@@ -65,7 +65,7 @@ func logStartup(w io.Writer, log *slog.Logger, cfg config.Config, build update.B
 	}
 	logAlways(context.Background(), log, "starting", "env", string(cfg.Mode), "version", build.Version, "commit", build.Commit, "addr", addr, "data_dir", cfg.DataDir,
 		"auth", string(cfg.Auth), "accounts", len(accounts), "sync", syncOn,
-		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT,
+		"sync_interval", cfg.SyncInterval.String(), "account_time_limit", cfg.AccountTimeLimit.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT,
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat))
 	for _, a := range accounts {
 		endpoint := a.Endpoint
@@ -196,7 +196,7 @@ func logDetection(log *slog.Logger, registry *registrar.Registry, m registrar.Me
 // Dateien hinter _FILE werden dafür nicht gelesen.
 func logEffectiveConfig(log *slog.Logger, cfg config.Config, accounts []model.RegistrarAccount, getenv func(string) string) {
 	log.Debug("effective config", "env", string(cfg.Mode), "listen_addr", cfg.ListenAddr, "data_dir", cfg.DataDir,
-		"sync_interval", cfg.SyncInterval.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT, "auth", string(cfg.Auth),
+		"sync_interval", cfg.SyncInterval.String(), "account_time_limit", cfg.AccountTimeLimit.String(), "rdap", cfg.RDAPEnabled, "price_history", cfg.PriceHistory, "prices_with_vat", cfg.PricesWithVAT, "auth", string(cfg.Auth),
 		"log_level", cfg.LogLevel.String(), "log_format", string(cfg.LogFormat),
 		slog.Group("auth_secrets", "user", secretSource(getenv, envAuthUser), "password", secretSource(getenv, envAuthPassword)),
 		"base_url", cfg.BaseURL, "allowed_hosts", strings.Join(cfg.HostNames(), ","), "trusted_proxies", prefixList(cfg.TrustedProxies),

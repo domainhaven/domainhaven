@@ -181,14 +181,20 @@ Three limits keep one registrar from holding up the others:
 | Limit | Value | Ends |
 |-------|-------|------|
 | One request | 30 seconds | an account whose registrar stops answering: the first unanswered request fails the account |
-| One account | 6 minutes, plus 3 seconds for every domain that needs its own request (IONOS and OVHcloud) | an account whose registrar answers, but too slowly or with too many pauses |
+| One account | the base limit (6 minutes by default), plus 3 seconds for every domain that needs its own request (IONOS and OVHcloud) | an account whose registrar answers, but too slowly or with too many pauses |
 | One pause after `429` or `503` | 5 minutes | an account whose registrar asks for a longer `Retry-After` |
 
 Requests of one account are at least 500 ms apart, so 1000 domains at IONOS
-or OVHcloud take at least 8 minutes; their limit is 56 minutes. The 6 minutes
-cover the sign-in, the lists and one pause of the longest allowed length. An
+or OVHcloud take at least 8 minutes; their limit is 56 minutes. The base of
+6 minutes
+covers the sign-in, the lists and one pause of the longest allowed length. An
 adapter that sends one request per domain announces them with
 `registrar.ExpectRequests` as soon as it knows their number.
+
+The base limit is `account_time_limit` (`DOMAINHAVEN_ACCOUNT_TIME_LIMIT`),
+from `1m` to `1h`, one value for all accounts. With less than 5 minutes a
+long pause no longer fits, and the account fails at once. The request limit,
+the longest pause and the 3 seconds per domain are fixed.
 
 Before a pause the client checks that it fits (`registrar.CheckWait`). If it
 is longer than 5 minutes, or than the time the account has left, the account
@@ -1767,6 +1773,7 @@ error, so typos do not go unnoticed. Environment variables override the file:
 | `log_level` | `DOMAINHAVEN_LOG_LEVEL` | `warn`; `debug` with `DOMAINHAVEN_ENV=dev` |
 | `log_format` | `DOMAINHAVEN_LOG_FORMAT` | `text`; `json` writes one JSON object per line |
 | `sync_interval` | `DOMAINHAVEN_SYNC_INTERVAL` | `6h` (at least `1m`); a Go duration |
+| `account_time_limit` | `DOMAINHAVEN_ACCOUNT_TIME_LIMIT` | `6m` (`1m` to `1h`); a Go duration, see [Time limits](#time-limits) |
 | `rdap_enabled` | `DOMAINHAVEN_RDAP_ENABLED` | `true`; `false` switches RDAP lookups off, for manual domains and for filling registrar gaps |
 | `price_history` | `DOMAINHAVEN_PRICE_HISTORY` | `true`; `false` records only `added` and `renewed` prices, see [Price history](#price-history) |
 | `prices_with_vat` | `DOMAINHAVEN_PRICES_WITH_VAT` | `true`; `false` asks registrar APIs for net prices where they distinguish (INWX: `vat` parameter of `domain.getPrices`) |
@@ -2089,7 +2096,7 @@ and therefore in the log at the `prod` default too.
 
 | Event | Level | Message and fields |
 |-------|-------|--------------------|
-| Start | `INFO` | `starting` (always written, see above): `env`, `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
+| Start | `INFO` | `starting` (always written, see above): `env`, `version`, `commit`, `addr`, `data_dir`, `auth`, `accounts`, `sync`, `sync_interval`, `account_time_limit`, `rdap`, `log_level`, `log_format`; then `account configured` per account with `account`, `adapter`, `endpoint`, `origin` |
 | Detected accounts | `INFO`, `WARN` | `account detected from environment` (`account`, `adapter`, `variables`: names only); `incomplete credentials` (`missing`) and `variable not recognised` (`variable`, `similar`: the nearest name that would have been detected) at `WARN`; `detected credentials ignored; config.json takes precedence` (`config_account`, `reason`). Logged by `serve` and `sync` |
 | Unknown variables | `WARN` | `unknown variable; it has no effect, check the name`: `variable`, `similar` (the nearest known setting), `known`; one line per set variable with the prefix `DOMAINHAVEN_` that nothing reads, names only, never the value (see [Detected accounts](#detected-accounts)) |
 | Sign-in off | `WARN` | `AUTHENTICATION IS OFF ...` at every start with `DOMAINHAVEN_AUTH=none` |
