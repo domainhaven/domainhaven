@@ -137,7 +137,10 @@ One sync covers the accounts in a fixed order, first those from
    `archived_at` to a fetched record only when the stored one has no
    `lost_at`: a domain the sync archived comes back by itself when the
    registrar lists it again, one the user archived stays archived;
-   restoring through `SetArchived` clears `lost_at`. A failing
+   restoring through `SetArchived` clears `lost_at`. This is intended:
+   a registrar answer cut short without an error (fewer domains than
+   before) archives the missing ones as lost, and the next complete answer
+   restores them; both steps appear in the change history. A failing
    account keeps its records unchanged. So does an account that lists no
    domains at all although it had active ones: the sync records
    `sync.ErrNoDomainsListed` as its error instead of archiving everything.

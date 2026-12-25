@@ -288,6 +288,15 @@ func TestRunMarksADomainItArchivedAsLostAndRestoresItWhenListedAgain(t *testing.
 			t.Errorf("%s still archived: %+v", d.Name, d)
 		}
 	}
+	// Der Änderungsverlauf nennt beides: archiviert, als die Domain fehlte,
+	// und wiederhergestellt, als der Registrar sie wieder nannte
+	var events []model.ChangeEvent
+	for _, c := range ds.Changes["left.example"] {
+		events = append(events, c.Event)
+	}
+	if !slices.Equal(events, []model.ChangeEvent{model.ChangeArchived, model.ChangeRestored}) {
+		t.Errorf("changes of left.example = %+v", ds.Changes["left.example"])
+	}
 }
 
 func TestRunKeepsADomainTheUserArchivedArchivedWhenItIsListedAgainOrLost(t *testing.T) {
