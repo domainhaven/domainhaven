@@ -1458,7 +1458,8 @@ by hand on the **Add domain** page:
    `www.portfolio.example`), checks the domains of each registrar account with an
    API from its last sync to see whether it already manages the domain, and
    asks RDAP what the registry knows. Nothing is saved.
-2. **Save** it with the account (for example `Hetzner`) and, if you like, the
+2. **Save** it (the form appears after the look-up and already holds the
+   name) with the account (for example `Hetzner`) and, if you like, the
    expiry date, the yearly renewal cost and notes.
 
 At every sync DomainHaven asks RDAP again and shows the registrar, status,
