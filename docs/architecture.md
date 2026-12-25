@@ -180,7 +180,11 @@ session: `account.login`, `account.unlock` with a TOTP code if the account
 uses two-factor authentication, `domain.list` page by page,
 `domain.getPrices` once for the top-level domains of the account, and
 `account.logout`. The client has an allowlist of exactly these methods and
-calls nothing else.
+calls nothing else. An answer with the reason `Error_2faSetupRequired` (INWX
+wants two-factor authentication that the user has not set up) unwraps to
+`inwx.ErrTwoFactorSetupRequired`, and its hint names the `totp_secret`
+instead of user and password; a rejected `account.unlock` says that the
+seed no longer matches the one registered at INWX.
 
 From `domain.list` it reads the ASCII name (`domain-ace`), `status`,
 `exDate`, `crDate`, `transferLock` (lock status) and `renewalMode`
