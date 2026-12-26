@@ -165,16 +165,21 @@ func ParseDays(s string) ([]int, error) {
 }
 
 // MinPublicTopicLength ist die Länge, ab der ein Topic auf dem öffentlichen
-// ntfy-Server ohne Zugriffstoken als lang genug gilt. Darunter warnt serve
-// beim Start.
+// ntfy-Server als lang genug gilt, auch wenn es ohne Anmeldung lesbar ist.
 const MinPublicTopicLength = 16
 
 // ShortPublicTopic meldet, ob Benachrichtigungen an den öffentlichen
 // Standard-Server gehen und das Topic kürzer als MinPublicTopicLength ist.
-// Ob ein Zugriffstoken gesetzt ist, weiß erst, wer verschickt: mit Token
-// schützt der Server das Topic, und die Länge spielt keine Rolle.
+// Das ist die Ersatzregel, wenn sich der Server nicht fragen lässt.
 func (n Notify) ShortPublicTopic() bool {
 	return n.Enabled() && n.public() && len(n.Topic) < MinPublicTopicLength
+}
+
+// OpenTopicWarns meldet, ob ein ohne Anmeldung lesbares Topic eine Warnung
+// verdient: auf dem öffentlichen Server nur ein kurzes, dort ist ein langer
+// zufälliger Name der übliche Schutz; auf jedem anderen Server immer.
+func (n Notify) OpenTopicWarns() bool {
+	return n.Enabled() && (!n.public() || len(n.Topic) < MinPublicTopicLength)
 }
 
 // public meldet, ob NtfyURL der öffentliche Standard-Server ist, ohne

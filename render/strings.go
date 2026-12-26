@@ -1081,6 +1081,9 @@ type NotifyText struct {
 	// %d: Alter in Tagen. Text %s: Datum des Commits
 	OldBuildTitle string
 	OldBuildBody  string
+	// Das ntfy-Topic ist ohne Anmeldung lesbar
+	OpenTopicTitle string
+	OpenTopicBody  string
 }
 
 // notifyEnGB sind die Texte der Benachrichtigungen in British English.
@@ -1125,6 +1128,8 @@ var notifyEnGB = NotifyText{
 	SecurityKnownUpTo:     "Known vulnerabilities as of %s, when this image was built.",
 	OldBuildTitle:         "This %s build of DomainHaven is %d days old",
 	OldBuildBody:          "Its code is from %s. A build without a version number does not check for updates or security notices. Pull the current image and start the container again, or switch to a released version.",
+	OpenTopicTitle:        "Your ntfy topic is open",
+	OpenTopicBody:         "Anyone who can reach the ntfy server and knows the topic name can read your notifications without signing in. Protect it with access rules on your own server, a reserved topic on ntfy.sh, or at least a long random topic.",
 }
 
 // Notifications liefert die Texte der Benachrichtigungen.

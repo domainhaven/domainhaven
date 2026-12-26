@@ -91,13 +91,6 @@ func logStartup(w io.Writer, log *slog.Logger, cfg config.Config, build update.B
 		logAlways(context.Background(), log, "notifications on", "channel", "ntfy", "server", cfg.Notify.NtfyURL, "days", days,
 			"token", token,
 			"links", cfg.BaseURL != "")
-		if cfg.Notify.ShortPublicTopic() && !token {
-			log.Warn("the ntfy topic is short for the public server: there, anyone who knows a topic name can read it; "+
-				"use a long random topic, an access token or your own ntfy server",
-				"server", cfg.Notify.NtfyURL, "min_length", config.MinPublicTopicLength,
-				"fix", fmt.Sprintf("set %s to at least %d random characters, or set %s, or use your own server with %s",
-					config.EnvNtfyTopic, config.MinPublicTopicLength, config.EnvNtfyToken, config.EnvNtfyURL))
-		}
 	} else {
 		log.Info("notifications off; set " + config.EnvNtfyTopic + " to send expiry reminders, sync failures, update and security notices to ntfy")
 	}

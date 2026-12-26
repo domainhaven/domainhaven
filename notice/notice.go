@@ -39,6 +39,9 @@ const (
 	KindSecurity Kind = "security"
 	// KindBuild ist der Hinweis auf einen alten Build ohne Versionsnummer.
 	KindBuild Kind = "build"
+	// KindNtfy ist der Hinweis auf ein ohne Anmeldung lesbares ntfy-Topic.
+	// Er verrät eine Schwäche der Instanz und ist deshalb nicht neutral.
+	KindNtfy Kind = "ntfy"
 )
 
 // Neutral meldet, ob ein Hinweis nichts über die Instanz selbst verrät:
@@ -135,6 +138,9 @@ type Service struct {
 	// Build sind die Build-Infos für den Hinweis auf einen alten Build ohne
 	// Versionsnummer; der Nullwert gibt keinen Hinweis
 	Build update.Build
+	// OpenTopic meldet, ob der ntfy-Server das Topic ohne Anmeldung lesen
+	// lässt; optional
+	OpenTopic func() bool
 	// Days sind die Schwellen der Erinnerungen an Abläufe wie bei ntfy;
 	// leer heißt keine
 	Days       []int
@@ -233,6 +239,12 @@ func (s *Service) current(ctx context.Context) ([]Notice, error) {
 	}
 	if s.Visibility.Allows(KindSecurity) {
 		out = append(out, s.security()...)
+	}
+	if s.OpenTopic != nil && s.Visibility.Allows(KindNtfy) && s.OpenTopic() {
+		t := render.Notifications()
+		// Die Kennung nennt weder Server noch Topic; weggeklickt bleibt der
+		// Hinweis weg
+		out = append(out, Notice{ID: "ntfy:open", Kind: KindNtfy, Level: LevelSoon, Title: t.OpenTopicTitle, Body: t.OpenTopicBody})
 	}
 	if s.Visibility.Allows(KindBuild) {
 		if n, ok := s.oldBuild(); ok {

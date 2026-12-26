@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +22,9 @@ const (
 	DefaultAttempts = 3
 	DefaultBackoff  = time.Second
 	maxResponseBody = 4 << 10
+	// accessTimeout begrenzt die Frage, ob ein Topic offen ist; sie läuft
+	// neben dem Start her, und ohne Antwort gilt die Ersatzregel
+	accessTimeout = 10 * time.Second
 )
 
 // ErrStatus meldet eine Antwort von ntfy mit einem Fehlerstatus.
@@ -117,6 +121,63 @@ func (n *Ntfy) post(ctx context.Context, body []byte) (retry bool, err error) {
 		return true, fmt.Errorf("%w %s", ErrStatus, resp.Status)
 	}
 	return false, fmt.Errorf("%w %s%s", ErrStatus, resp.Status, statusHint(resp.StatusCode))
+}
+
+// Access sagt, ob sich ein Topic ohne Anmeldung lesen lässt.
+type Access int
+
+const (
+	// AccessUnknown heißt, der Server ließ sich nicht fragen.
+	AccessUnknown Access = iota
+	// AccessOpen heißt, jeder, der den Topic-Namen kennt, kann mitlesen.
+	AccessOpen
+	// AccessProtected heißt, der Server verlangt zum Lesen eine Anmeldung.
+	AccessProtected
+)
+
+// Access fragt den Server mit GET /<topic>/auth, ob sich das Topic ohne
+// Anmeldung lesen lässt: {"success":true} heißt ja, 401 und 403 heißen nein.
+// Die Anfrage geht bewusst ohne Token hinaus, folgt keiner Weiterleitung und
+// wird nicht wiederholt. Geprüft wird nur das Lesen. Der Fehler steht nur bei
+// AccessUnknown und nennt nie die Adresse, denn in ihr steht das Topic.
+func (n *Ntfy) Access(ctx context.Context) (Access, error) {
+	ctx, cancel := context.WithTimeout(ctx, accessTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL(n.URL)+url.PathEscape(n.Topic)+"/auth", nil)
+	if err != nil {
+		return AccessUnknown, fmt.Errorf("ntfy: %w", withoutURL(err))
+	}
+	client := *n.Client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	if err != nil {
+		return AccessUnknown, fmt.Errorf("ntfy: %w", withoutURL(err))
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return AccessProtected, nil
+	case resp.StatusCode != http.StatusOK:
+		return AccessUnknown, fmt.Errorf("%w %d", ErrStatus, resp.StatusCode)
+	}
+	// Ein 200 allein genügt nicht: eine Anmeldeseite oder ein anderer Dienst
+	// antwortet auch so
+	var answer struct {
+		Success bool `json:"success"`
+	}
+	if err != nil || json.Unmarshal(body, &answer) != nil || !answer.Success {
+		return AccessUnknown, errors.New("ntfy: unexpected answer to the access check")
+	}
+	return AccessOpen, nil
+}
+
+// withoutURL nimmt einem Fehler des HTTP-Clients die Adresse.
+func withoutURL(err error) error {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
+		return ue.Err
+	}
+	return err
 }
 
 // baseURL ist die URL zum Veröffentlichen: die Basis-URL mit Schrägstrich am

@@ -562,3 +562,28 @@ func TestImageFindingCanBeDismissed(t *testing.T) {
 		t.Fatalf("Dismiss = %v, %v", ids(rest), err)
 	}
 }
+
+func TestOpenNtfyTopicGetsANoticeThatStaysDismissed(t *testing.T) {
+	// Arrange
+	s, _ := service(VisibilityAll)
+	s.OpenTopic = func() bool { return true }
+
+	// Act
+	before, errBefore := s.List(context.Background())
+	after, errAfter := s.Dismiss(context.Background(), []string{"ntfy:open"})
+	s.Visibility = VisibilityNeutral
+	neutral, errNeutral := s.List(context.Background())
+
+	// Assert
+	if errBefore != nil || errAfter != nil || errNeutral != nil {
+		t.Fatal(errBefore, errAfter, errNeutral)
+	}
+	isTopic := func(n Notice) bool { return n.Kind == KindNtfy }
+	i := slices.IndexFunc(before, isTopic)
+	if i < 0 || before[i].ID != "ntfy:open" || before[i].Level != LevelSoon || before[i].Title == "" || before[i].Body == "" {
+		t.Fatalf("notices = %+v", before)
+	}
+	if slices.ContainsFunc(after, isTopic) || slices.ContainsFunc(neutral, isTopic) {
+		t.Fatalf("after dismiss = %+v, neutral = %+v", after, neutral)
+	}
+}
