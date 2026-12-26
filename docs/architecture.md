@@ -940,7 +940,8 @@ with the standard library in `calendar/`:
   `DESCRIPTION` is the text of the ntfy reminder (`render.NotifyText`);
   `URL` links the detail page when `base_url` is set; `TRANSP:TRANSPARENT`
   keeps the day free. Events are sorted by date and name, so the feed is the
-  same for the same portfolio.
+  same for the same portfolio. Without any event, the calendar holds a UTC
+  `VTIMEZONE`, because RFC 5545 asks for at least one component.
 - **Reminders:** one `VALARM` (`ACTION:DISPLAY`) per day of `notify_days`
   (`notify.DefaultDays` without the setting, none with `none`). The trigger
   is relative to the start of the event at midnight and lands at 09:00 the
