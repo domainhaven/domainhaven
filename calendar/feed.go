@@ -65,11 +65,28 @@ func Build(domains []model.Domain, o Options) []byte {
 	w.line("REFRESH-INTERVAL;VALUE=DURATION", refreshInterval)
 	w.line("X-PUBLISHED-TTL", refreshInterval)
 	stamp := formatDateTime(o.Now)
-	for _, e := range entries(domains) {
+	list := entries(domains)
+	for _, e := range list {
 		writeEvent(&w, e, o, stamp)
+	}
+	if len(list) == 0 {
+		writeUTCZone(&w)
 	}
 	w.line("END", "VCALENDAR")
 	return w.b.Bytes()
+}
+
+// writeUTCZone füllt einen Kalender ohne Termine: RFC 5545 3.6 verlangt
+// mindestens eine Komponente, und eine Zeitzone zeigt keine App an.
+func writeUTCZone(w *writer) {
+	w.line("BEGIN", "VTIMEZONE")
+	w.line("TZID", "Etc/UTC")
+	w.line("BEGIN", "STANDARD")
+	w.line("DTSTART", "19700101T000000")
+	w.line("TZOFFSETFROM", "+0000")
+	w.line("TZOFFSETTO", "+0000")
+	w.line("END", "STANDARD")
+	w.line("END", "VTIMEZONE")
 }
 
 // entries sind die aktiven Domains mit Ablaufdatum, sortiert nach Datum
