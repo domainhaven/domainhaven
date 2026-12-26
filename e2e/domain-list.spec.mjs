@@ -1,5 +1,5 @@
 // domain-list.js: Suche, Filter, Sortierung, Ansicht und URL-Zustand
-import { test, expect } from './test.mjs';
+import { test, expect, expectAccessible } from './test.mjs';
 
 const row = (page, name) => page.getByRole('row').filter({ hasText: name });
 
@@ -39,6 +39,7 @@ test('filters by registrar account and by lock state', async ({ page }) => {
 	await expect(row(page, 'media.example')).toBeVisible();
 	await expect(row(page, 'portfolio.example')).toBeHidden();
 	await expect(page).toHaveURL(/account=inwx-demo.*status=unlocked/);
+	await expectAccessible(page, 'filters open and set');
 });
 
 test('sorts by a column in both directions', async ({ page }) => {
@@ -60,10 +61,12 @@ test('remembers the compact view', async ({ page }) => {
 	const compact = page.getByRole('button', { name: 'compact', exact: true });
 	await compact.click();
 	await expect(compact).toHaveAttribute('aria-pressed', 'true');
+	await expectAccessible(page, 'compact view');
 
 	await page.goto('/?page=domains');
 
 	await expect(compact).toHaveAttribute('aria-pressed', 'true');
+	await expectAccessible(page, 'compact view');
 });
 
 test('the slash key jumps to the search field', async ({ page }) => {
@@ -83,6 +86,7 @@ test('a search without matches hides the table with its frame and brings it back
 
 	await expect(page.locator('.dh-list-none')).toBeVisible();
 	await expect(frame).toBeHidden();
+	await expectAccessible(page, 'no match');
 
 	await search.fill('');
 

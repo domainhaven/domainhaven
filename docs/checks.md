@@ -25,7 +25,7 @@ scripts/check.sh workflows image    # several checks
 | `js` | `node --test` | failing JavaScript tests, syntax errors in `web/`, less than 100 % coverage of `web/assets/js/core*.js` |
 | `biome` | [Biome](https://biomejs.dev/) | lint findings, warnings included, and unformatted files among the scripts of the UI; configured in [`biome.jsonc`](../biome.jsonc) |
 | `types` | `tsc --noEmit` with `checkJs` | type errors in `web/assets/js/`; configured in [`tsconfig.json`](../tsconfig.json) |
-| `e2e` | [Playwright](https://playwright.dev/) | not in the default run: failing browser tests of the UI in Chromium, Firefox and WebKit, see [UI tooling](architecture.md#ui-tooling); `BROWSERS=firefox` picks one |
+| `e2e` | [Playwright](https://playwright.dev/) | not in the default run: failing browser tests of the UI in Chromium, Firefox and WebKit, each state also checked with [axe-core](https://github.com/dequelabs/axe-core) against WCAG 2.2 AA, see [UI tooling](architecture.md#ui-tooling); `BROWSERS=firefox` picks one |
 | `vuln` | [govulncheck](https://go.dev/doc/security/vuln/) | known vulnerabilities in the Go standard library and modules that the code actually calls |
 | `vendored` | `sha256sum` | a file under `web/lib/` that differs from its checksum in `web/vendored.txt` or is not listed there (see [Embedded libraries](#embedded-libraries)) |
 | `advisories` | [OSV](https://osv.dev/), GitHub API | published advisories for the library versions in `web/vendored.txt` that are not listed as known; needs network, not part of the default run |

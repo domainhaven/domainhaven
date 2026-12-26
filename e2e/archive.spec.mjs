@@ -1,5 +1,5 @@
 // archive.js: Domain archivieren und wiederherstellen
-import { test, expect } from './test.mjs';
+import { test, expect, expectAccessible } from './test.mjs';
 
 // Die Statuszeile mit der Meldung; sie bekommt den Fokus
 const announced = (page, text) => page.getByRole('status').filter({ hasText: text });
@@ -13,6 +13,7 @@ test('archives a domain and restores it', async ({ page }) => {
 	const restore = page.getByRole('button', { name: 'Restore domain' });
 	await expect(restore).toBeVisible();
 	await expect(announced(page, 'Domain archived.')).toBeFocused();
+	await expectAccessible(page, 'domain archived');
 
 	await restore.click();
 	// Der Abschnitt bleibt offen, damit die Meldung zu sehen ist
@@ -35,5 +36,6 @@ test('archives all domains of an account that is no longer configured', async ({
 	await button.click();
 
 	await expect(announced(page, '2 domains archived.')).toBeFocused();
+	await expectAccessible(page, 'account archived');
 	await expect(button).toHaveCount(0);
 });

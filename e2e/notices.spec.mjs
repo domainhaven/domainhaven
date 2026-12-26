@@ -1,6 +1,6 @@
 // notices.js und updated.js: Hinweise in Kopfzeile und Übersicht. Die
 // Beispieldaten enthalten mehrere abgelaufene Domains.
-import { test, expect } from './test.mjs';
+import { test, expect, expectAccessible } from './test.mjs';
 
 test('counts, dismisses one and dismisses all notices', async ({ page }) => {
 	await page.goto('/');
@@ -11,6 +11,7 @@ test('counts, dismisses one and dismisses all notices', async ({ page }) => {
 	const total = await dismiss.count();
 	expect(total).toBeGreaterThan(1);
 	await expect(header).toContainText(total + ' notices');
+	await expectAccessible(page, 'notices shown');
 
 	await dismiss.first().click();
 	await expect(dismiss).toHaveCount(total - 1);

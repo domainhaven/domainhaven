@@ -1,6 +1,6 @@
 // add-domain.js: Domain abfragen und anlegen. Die Abfrage beantwortet der
 // Test selbst, weil sie sonst RDAP fragt.
-import { test, expect } from './test.mjs';
+import { test, expect, expectAccessible } from './test.mjs';
 
 test('looks a domain up and saves it', async ({ page }) => {
 	await page.route('**/api/domains/lookup', (route) =>
@@ -15,6 +15,7 @@ test('looks a domain up and saves it', async ({ page }) => {
 	await page.getByRole('button', { name: 'Look up' }).click();
 	await expect(page.getByRole('heading', { name: 'neu-beispiel.de' })).toBeVisible();
 	await expect(account).toBeFocused();
+	await expectAccessible(page, 'look-up result and save step');
 
 	await account.fill('Hetzner');
 	await page.getByRole('button', { name: 'Save domain' }).click();
@@ -32,4 +33,5 @@ test('shows the error of the server', async ({ page }) => {
 	await page.getByRole('button', { name: 'Look up' }).click();
 
 	await expect(page.getByRole('status').filter({ hasText: 'This is not a domain name.' })).toBeVisible();
+	await expectAccessible(page, 'look-up error');
 });

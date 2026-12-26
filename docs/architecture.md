@@ -654,7 +654,10 @@ nothing of them goes into the binary or the image.
   Firefox and WebKit against the built program with the data of
   `examples/preview/`, without sign-in, sync or RDAP (`e2e/server.sh`). Each
   browser gets a fresh instance. The specs find elements by role and name,
-  and every test fails on an uncaught script error.
+  and every test fails on an uncaught script error. `expectAccessible` in
+  `e2e/test.mjs` runs axe-core (a development dependency only; the page
+  never loads it) on the state a test has reached, with the WCAG 2.0–2.2
+  A and AA rules.
 
 ### Transfer size
 
