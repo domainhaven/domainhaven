@@ -157,7 +157,7 @@ func writeAttention(b *bytes.Buffer, attention []overviewRow, failed, accounts [
 		if st.NotConfigured {
 			tag, hint = msg.TagNotConfigured, fmt.Sprintf(msg.HintNotConfigured, countDomains(st.Domains), PageRegistrars)
 		}
-		fmt.Fprintf(b, "<li class=\"dh-row dh-row-problem\" data-dh-notice=\"sync:%s:\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p>",
+		fmt.Fprintf(b, "<li class=\"dh-row dh-row-problem\" data-dh-notice=\"sync:%s:\"><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span>%s<span class=\"dh-visually-hidden\">, </span><span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p>",
 			Text(st.ID), accountLink(st), mark("problem", "✕", tag), meta, hint)
 		writeArchiveAccount(b, st, domains)
 		b.WriteString("</li>\n")
@@ -185,7 +185,7 @@ func writeGood(b *bytes.Buffer, good []overviewRow, accounts []model.AccountStat
 		"<span data-dh-good-date>"+date(&next.deadline.Expires)+"</span>")
 	b.WriteString("</summary>\n<ul class=\"dh-rows dh-rows-plain\">\n")
 	for _, row := range good {
-		fmt.Fprintf(b, "<li class=\"dh-row\" data-dh-good=\"%s\" data-dh-name=\"%s\" data-dh-date=\"%s\"><div class=\"dh-row-line\">%s<span class=\"dh-row-meta\">%s · %s · %s</span></div></li>\n",
+		fmt.Fprintf(b, "<li class=\"dh-row\" data-dh-good=\"%s\" data-dh-name=\"%s\" data-dh-date=\"%s\"><div class=\"dh-row-line\">%s<span class=\"dh-visually-hidden\">, </span><span class=\"dh-row-meta\">%s · %s · %s</span></div></li>\n",
 			Text(row.domain.Name), Text(DisplayName(row.domain.Name)), date(&row.deadline.Expires),
 			domainLink(row.domain.Name), mono(date(&row.deadline.Expires)),
 			mono(fmt.Sprintf(msg.DaysLeft, countDays(row.deadline.DaysLeft))), accountRef(row.domain.Account, accounts))
@@ -289,7 +289,7 @@ func writeAttentionRow(b *bytes.Buffer, row overviewRow, accounts []model.Accoun
 	}
 	meta = append(meta, accountRef(d.Account, accounts))
 
-	fmt.Fprintf(b, "<li class=\"dh-row dh-row-%s\" data-dh-notice=\"expiry:%s:\"><div class=\"dh-row-line\">%s%s<span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
+	fmt.Fprintf(b, "<li class=\"dh-row dh-row-%s\" data-dh-notice=\"expiry:%s:\"><div class=\"dh-row-line\">%s%s<span class=\"dh-visually-hidden\">, </span><span class=\"dh-row-meta\">%s</span></div><p class=\"dh-hint\">%s</p></li>\n",
 		role, Text(d.Name), domainLink(d.Name), tag, strings.Join(meta, " · "), hint)
 }
 

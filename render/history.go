@@ -42,7 +42,7 @@ func writeHistory(b *bytes.Buffer, ds model.Dataset, name string) {
 	body.WriteString("<ul class=\"dh-rows dh-rows-plain dh-history\">\n")
 	for _, e := range entries {
 		at := e.At()
-		fmt.Fprintf(&body, "<li class=\"dh-row\"><div class=\"dh-row-line\"><span>%s</span><span class=\"dh-row-meta\">%s</span></div></li>\n",
+		fmt.Fprintf(&body, "<li class=\"dh-row\"><div class=\"dh-row-line\"><span>%s</span><span class=\"dh-visually-hidden\">, </span><span class=\"dh-row-meta\">%s</span></div></li>\n",
 			historyText(e, ds.Accounts), historyMeta(e, at, ds.Accounts))
 	}
 	body.WriteString("</ul>\n\n")
@@ -76,7 +76,7 @@ func writeRecentChanges(b *bytes.Buffer, ds model.Dataset, now time.Time) {
 		if listed[e.Domain] {
 			name = domainLink(e.Domain)
 		}
-		fmt.Fprintf(b, "<li class=\"dh-row\"><div class=\"dh-row-line\">%s<span>%s</span><span class=\"dh-row-meta\">%s</span></div></li>\n",
+		fmt.Fprintf(b, "<li class=\"dh-row\"><div class=\"dh-row-line\">%s<span>%s</span><span class=\"dh-visually-hidden\">, </span><span class=\"dh-row-meta\">%s</span></div></li>\n",
 			name, historyText(e, ds.Accounts), mono(date(&at)))
 	}
 	b.WriteString("</ul>\n\n")

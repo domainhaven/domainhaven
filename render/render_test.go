@@ -558,3 +558,33 @@ func TestOverviewSummaryNamesFailedAccountsInsteadOfAllFine(t *testing.T) {
 		t.Errorf("overview says all is fine above a row:\n%s", page)
 	}
 }
+
+// Ohne Trenner liest ein Screenreader Text und Metadaten in Flex-Zeilen
+// zusammen, etwa "statusupdated" (#142).
+func TestMetadataIsSpokenApartFromTheTextBeforeIt(t *testing.T) {
+	// Arrange
+	pages := Pages(sampleDataset(), fixedNow)
+	sep := `<span class="dh-visually-hidden">, </span>`
+
+	// Act & Assert
+	seen := 0
+	for name, body := range pages {
+		page := string(body)
+		for _, class := range []string{`<span class="dh-row-meta">`, `<span class="dh-command-meta"`} {
+			for i := strings.Index(page, class); i >= 0; {
+				seen++
+				if !strings.HasSuffix(page[:i], sep) {
+					t.Errorf("%s: %s without spoken separator", name, class)
+				}
+				next := strings.Index(page[i+1:], class)
+				if next < 0 {
+					break
+				}
+				i += 1 + next
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no metadata found in the sample pages")
+	}
+}
