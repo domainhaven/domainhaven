@@ -59,6 +59,10 @@ func TestBuildWritesAValidCalendarFrame(t *testing.T) {
 	if strings.Contains(feed, "BEGIN:VEVENT") {
 		t.Error("empty portfolio has events")
 	}
+	// Ein VCALENDAR ohne Komponente wäre ungültig (RFC 5545 3.6)
+	if !strings.Contains(feed, "BEGIN:VTIMEZONE\r\nTZID:Etc/UTC\r\n") {
+		t.Error("empty calendar has no component")
+	}
 }
 
 func TestBuildHasNoVersionInformation(t *testing.T) {

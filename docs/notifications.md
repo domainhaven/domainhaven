@@ -98,12 +98,15 @@ ntfy; with sign-in off in `prod` it appears in the log only.
 
 - **ntfy.sh**, the public server run by the ntfy project. Nothing to install;
   free use has a daily message limit that DomainHaven stays well below. Anyone
-  who knows a topic name can read and post to it unless you reserve it with
-  an account.
+  who knows a topic name can read and post to it. Reserving a topic for your
+  account needs a paid plan.
 - **Your own ntfy server**, for example in the same Docker host as
   DomainHaven. You decide who may read and post. Follow the
   [ntfy installation guide](https://docs.ntfy.sh/install/) and put the
-  server behind TLS, as you would for DomainHaven itself.
+  server behind TLS, as you would for DomainHaven itself. For the iOS app,
+  also set `upstream-base-url: "https://ntfy.sh"` in its `server.yml`;
+  without it, messages can arrive hours late (see
+  [iOS instant notifications](https://docs.ntfy.sh/config/#ios-instant-notifications)).
 
 ### 2. Choose a topic
 
@@ -156,8 +159,10 @@ ntfy user add <you>
 ntfy access <you> domainhaven-<your topic> read
 ```
 
-**ntfy.sh.** Sign in to the ntfy web app, reserve the topic for your account
-in the account settings and create an access token there.
+**ntfy.sh.** A token protects a topic only if the topic is reserved for your
+account, which needs a paid plan: sign in to the ntfy web app, reserve the
+topic in the account settings and create an access token there. With a free
+account, leave the token out and rely on a long random topic name (step 2).
 
 Tokens start with `tk_`. Keep the token secret, like a password. Pass it as
 `DOMAINHAVEN_NTFY_TOKEN`, or better as a file with
@@ -259,7 +264,7 @@ sign-in (see [Environment: prod and dev](../README.md#environment-prod-and-dev))
 | Symptom | What to check |
 | --- | --- |
 | `notify-test` says `notifications are off` | `DOMAINHAVEN_NTFY_TOPIC` is not set in the container. Check with `docker exec domainhaven env` that the variable reached it |
-| `notify-test` fails with `401` or `403` | The token is wrong, expired or may not write to the topic. On a self-hosted server check `ntfy access`; on ntfy.sh check that the topic is reserved for the account that owns the token |
+| `notify-test` fails with `401` or `403` | The token is wrong, expired or may not write to the topic. On a self-hosted server check `ntfy access`; on ntfy.sh, if the topic is reserved, the token must belong to the account that reserved it |
 | `notify-test` fails with `404` | The server address is wrong, for example a missing path behind a reverse proxy |
 | `notify-test` fails with `429` | The server limits the messages per day or per visitor. Wait, or use your own server |
 | The start fails with `must start with https://` | Use the `https://` address of the server, or `DOMAINHAVEN_ENV=dev` on your own machine only |
