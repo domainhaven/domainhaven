@@ -829,12 +829,21 @@ read and discarded. An optional token is sent as `Authorization: Bearer` and
 comes from `DOMAINHAVEN_NTFY_TOKEN` or its `_FILE` variant like any secret.
 At start, `serve` writes `notifications on` with the server, the reminder
 days and whether a token and links are set, at every log level, so the log
-always says where the messages go; the topic is never logged. When the
-server is the default (`config.DefaultNtfyURL`, compared by host), no
-token is set and the topic is shorter than `config.MinPublicTopicLength`
-(16) characters, `config.Notify.ShortPublicTopic` is true and `serve` adds
-one line at `WARN` that names the server and the minimum length, never the
-topic or its length.
+always says where the messages go; the topic is never logged.
+
+**Open topics.** `serve` calls `notify.Ntfy.Access` once, in a goroutine
+beside the start: `GET /<topic>/auth` without the token, with a limit of
+10 s, no retry and no redirects. `200` with `{"success":true}` means the
+topic can be read without signing in, `401` and `403` mean it cannot, and
+anything else (network error, other status, another body) means unknown.
+The request is part of the ntfy server but not of its documentation; its
+answers were checked against ntfy 2.39.0 with and without access control.
+An open topic warns (`config.Notify.OpenTopicWarns`: always on another
+server, on the default server only below `config.MinPublicTopicLength`, 16
+characters) and becomes the notice `ntfy:open`. When the answer is unknown,
+`config.Notify.ShortPublicTopic` decides, for the log only. Errors are
+stripped of the URL, which contains the topic.
+
 The texts are plain British English in `render/strings.go`
 (`render.NotifyText`), next to the texts of the pages, so a translation
 covers both. With `base_url`, `click` opens the detail page of the domain,
@@ -876,6 +885,7 @@ the dismissed ones.
 | `update` | `update:<version>` | `info` |
 | `security` | `security:<advisory or vulnerability id>` | `alarm` |
 | `build` | `build:<commit date>:<age in whole periods of 30 days>` | `soon` |
+| `ntfy` | `ntfy:open` | `soon` |
 
 Expiry notices use the thresholds of `notify_days` and the same rules as
 the ntfy reminders (earliest record per name, archived names left out,
@@ -892,6 +902,11 @@ its texts are `render.Notifications().OldBuildTitle` and `OldBuildBody`,
 its link the releases of the project. The id counts the age in periods of
 30 days, so a dismissed notice is new again after the next period.
 
+The `ntfy` notice appears once the access check of the start has found an
+open topic (see **Open topics** above); its texts are `OpenTopicTitle` and
+`OpenTopicBody`. Its id names neither server nor topic, so a dismissed
+notice stays dismissed; the log repeats the warning at every start.
+
 **Visibility.** `notice.VisibilityFor(cfg)` asks
 `config.Config.ShowsInstanceDetails`, the same method that decides about the
 version in the footer: with sign-in, or in `dev`, every kind is allowed;
@@ -906,7 +921,7 @@ records each id that belongs to a notice currently shown, with the time, in
 `notices.json` (schema version 1, written atomically). Ids that belong to no
 shown notice are ignored; if none belongs to one, the answer is `404`.
 Recorded ids that no longer occur are forgotten after 400 days; every id
-carries a date or a version, so they do not come back. The answer is the
+but `ntfy:open` carries a date or a version, so they do not come back. The answer is the
 remaining list, in the same form as `GET /api/notices`.
 
 **UI.** The list `// needs a look` on the generated overview is a
@@ -2136,8 +2151,8 @@ format the banner is left out, so every line stays one JSON object. `sync`,
 `notify-test`, `healthcheck` and `version` print no banner.
 
 `notifications on` is written the same way, so the log names the ntfy
-server at every level. The warnings of the start (an unknown variable, a
-short topic on the public server, an old build, sign-in off, trusted
+server at every level. The warnings of the start (an unknown variable, an
+open or short ntfy topic, an old build, sign-in off, trusted
 proxies for every address or very large networks) are `WARN`
 and therefore in the log at the `prod` default too.
 

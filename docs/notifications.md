@@ -66,7 +66,9 @@ dismissed notice comes back only when something new happens:
 - a sync notice when the account fails again after a successful sync;
 - an update notice for the next version;
 - a security notice for a new advisory or vulnerability;
-- the notice about an old build after another 30 days.
+- the notice about an old build after another 30 days;
+- the notice about an open ntfy topic not at all. The log warns again at
+  every start for as long as the topic is open.
 
 Which notices are dismissed is kept in `notices.json` in the data directory.
 Delete the file to see every notice again. The notices themselves are worked
@@ -75,13 +77,14 @@ for them, so they are always current and need no extra storage.
 
 ### Who sees which notices
 
-Update and security notices and the notice about an old build tell a reader
-which version runs and where it is weak. DomainHaven therefore shows them
+Update and security notices, the notice about an old build and the notice
+about an open ntfy topic tell a reader which version runs or where the
+instance is weak. DomainHaven therefore shows them
 only to those who may know that. The server decides this, in one place, for
 every request; a notice that is not allowed never leaves the server, neither
 in the generated pages nor in the JSON of `/api/notices`.
 
-| Sign-in | `DOMAINHAVEN_ENV` | Expiry soon, sync failed | Update available, security notice, old build, version |
+| Sign-in | `DOMAINHAVEN_ENV` | Expiry soon, sync failed | Update available, security notice, old build, open ntfy topic, version |
 | --- | --- | --- | --- |
 | On (`DOMAINHAVEN_AUTH=basic`, the default) | `prod` or `dev` | Shown | Shown |
 | Off (`DOMAINHAVEN_AUTH=none`) | `prod` (default) | Shown | Not shown anywhere |
@@ -121,15 +124,46 @@ echo "domainhaven-$(openssl rand -hex 16)"
 ```
 
 Keep the topic name secret, like a password. DomainHaven keeps it out of
-the log. If the topic on `ntfy.sh` is shorter than 16 characters and no
-access token is set, DomainHaven warns at start:
+the log.
+
+#### What protects a topic
+
+- **Your own ntfy server:** access rules. Deny access by default
+  (`auth-default-access: "deny-all"`), add a user for DomainHaven with write
+  access to the topic and a user for your devices with read access, and give
+  each a token (step 3).
+- **ntfy.sh:** a reserved topic, which only your account may read and post to
+  (paid plan).
+- **Without either:** only the name. A long random topic is hard to guess, but
+  anyone who learns it can read and post.
+
+An access token protects nothing by itself: it only tells the server who is
+asking. The access rules or the reservation do the protecting.
+
+#### The warning about an open topic
+
+At start, DomainHaven asks the configured server once whether the topic can
+be read without signing in (ntfy's access check, `GET /<topic>/auth`, sent
+without the token). The start does not wait for the answer, and the check
+gives up after 10 seconds.
+
+| Answer | What DomainHaven does |
+| --- | --- |
+| Open, on your own server | Warns in the log and shows the notice **Your ntfy topic is open** |
+| Open, on ntfy.sh, topic shorter than 16 characters | The same |
+| Open, on ntfy.sh, topic of 16 characters or more | Nothing: a long random name is the usual protection there |
+| Protected | Nothing, whatever the length of the topic |
+| No answer or an unexpected one | Writes an `INFO` line. For a topic shorter than 16 characters on ntfy.sh it also warns that the topic is short |
 
 ```text
-level=WARN msg="the ntfy topic is short for the public server: there, anyone who knows a topic name can read it; use a long random topic, an access token or your own ntfy server" server=https://ntfy.sh min_length=16 fix="set DOMAINHAVEN_NTFY_TOPIC to at least 16 random characters, or set DOMAINHAVEN_NTFY_TOKEN, or use your own server with DOMAINHAVEN_NTFY_URL"
+level=WARN msg="the ntfy topic can be read without signing in: anyone who can reach the server and knows the topic name can read these notifications, and publish to it unless the server forbids that" server=https://ntfy.example.com fix="..."
 ```
 
-The warning names neither the topic nor its length. It does not come with a
-token (step 3) or with your own server.
+The warning names neither the topic nor its length. The check covers reading
+only: a topic that everyone may post to but not read counts as protected. The
+notice follows the rules in
+[Who sees which notices](#who-sees-which-notices). Restart DomainHaven after
+you change the access rules, so that it asks again.
 
 ### 3. Protect the topic with an access token
 
@@ -268,6 +302,7 @@ sign-in (see [Environment: prod and dev](../README.md#environment-prod-and-dev))
 | `notify-test` fails with `404` | The server address is wrong, for example a missing path behind a reverse proxy |
 | `notify-test` fails with `429` | The server limits the messages per day or per visitor. Wait, or use your own server |
 | The start fails with `must start with https://` | Use the `https://` address of the server, or `DOMAINHAVEN_ENV=dev` on your own machine only |
+| The notice or a `WARN` line says that the topic is open | The server lets anyone read the topic. See [What protects a topic](#what-protects-a-topic), then restart DomainHaven |
 | The test message arrives, reminders do not | Reminders come once per reminder day and expiry date, after a sync. Check `DOMAINHAVEN_NOTIFY_DAYS` (not `none`), that the domain has an expiry date and is not archived, and the log lines `expiry reminder sent` or `not sent` (at `DOMAINHAVEN_LOG_LEVEL=info`) |
 | A tap on a notification opens nothing | Set `DOMAINHAVEN_BASE_URL` to the address of the UI |
 | No update or security notices | Only release images check for them; edge and source builds do not. Check that `DOMAINHAVEN_UPDATE_CHECK` is `version`, `security` or `all` (the default is `off`) and that `api.github.com` is reachable |

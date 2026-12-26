@@ -35,6 +35,10 @@ func (f *fakeNtfy) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL.Host != "ntfy.test" {
 		f.t.Errorf("unexpected request to %s", req.URL)
 	}
+	// Die Frage beim Start, ob das Topic offen ist: geschützt, nicht gezählt
+	if req.Method == http.MethodGet {
+		return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader("{}")), Header: http.Header{}, Request: req}, nil
+	}
 	var body map[string]any
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		f.t.Error(err)

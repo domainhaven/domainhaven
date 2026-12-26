@@ -188,6 +188,30 @@ func TestParseNtfyURLNamesDevForPlainHTTPInProd(t *testing.T) {
 	}
 }
 
+func TestOpenTopicWarns(t *testing.T) {
+	cases := map[string]struct {
+		n    Notify
+		want bool
+	}{
+		"off":               {Notify{NtfyURL: DefaultNtfyURL}, false},
+		"public, short":     {Notify{NtfyURL: DefaultNtfyURL, Topic: "short"}, true},
+		"public, 16 chars":  {Notify{NtfyURL: DefaultNtfyURL, Topic: "0123456789abcdef"}, false},
+		"own server, short": {Notify{NtfyURL: "https://ntfy.portfolio.test", Topic: "short"}, true},
+		"own server, long":  {Notify{NtfyURL: "https://ntfy.portfolio.test", Topic: "0123456789abcdef"}, true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Act
+			got := tc.n.OpenTopicWarns()
+
+			// Assert
+			if got != tc.want {
+				t.Errorf("OpenTopicWarns = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestShortPublicTopic(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

@@ -132,18 +132,15 @@ func TestServeWarnsAboutEveryUnknownVariableAtTheDefaultLevel(t *testing.T) {
 	}
 }
 
-func TestServeNamesTheNtfyServerAtTheDefaultLevelAndWarnsAboutAShortTopic(t *testing.T) {
-	const shortTopic, longTopic = "dh-short-topic", "dh-k8x2q7wz-4m9p1r"
+func TestServeNamesTheNtfyServerAtTheDefaultLevel(t *testing.T) {
+	const topic = "dh-short-topic"
 	cases := map[string]struct {
 		vars       map[string]string
 		wantServer string // leer: keine Zeile "notifications on"
-		wantWarn   bool
 	}{
-		"off":                     {nil, "", false},
-		"short topic":             {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": shortTopic}, "https://ntfy.sh", true},
-		"short topic with token":  {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": shortTopic, "DOMAINHAVEN_NTFY_TOKEN": "tk_test-only-token"}, "https://ntfy.sh", false},
-		"long topic":              {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": longTopic}, "https://ntfy.sh", false},
-		"short topic, own server": {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": shortTopic, "DOMAINHAVEN_NTFY_URL": "https://ntfy.portfolio.test"}, "https://ntfy.portfolio.test", false},
+		"off":        {nil, ""},
+		"public":     {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": topic, "DOMAINHAVEN_NTFY_TOKEN": "tk_test-only-token"}, "https://ntfy.sh"},
+		"own server": {map[string]string{"DOMAINHAVEN_NTFY_TOPIC": topic, "DOMAINHAVEN_NTFY_URL": "https://ntfy.portfolio.test"}, "https://ntfy.portfolio.test"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -166,13 +163,7 @@ func TestServeNamesTheNtfyServerAtTheDefaultLevelAndWarnsAboutAShortTopic(t *tes
 			if got := strings.Contains(out, "notifications on"); got != (tc.wantServer != "") || (got && !strings.Contains(out, on)) {
 				t.Errorf("want the line %q (if a server is named):\n%s", on, out)
 			}
-			if got := strings.Contains(out, "level=WARN msg=\"the ntfy topic is short for the public server"); got != tc.wantWarn {
-				t.Errorf("warning about the short topic = %v, want %v:\n%s", got, tc.wantWarn, out)
-			}
-			if tc.wantWarn && !strings.Contains(out, "min_length=16") {
-				t.Errorf("warning lacks min_length=16:\n%s", out)
-			}
-			for _, leak := range []string{shortTopic, longTopic, "tk_test-only-token"} {
+			for _, leak := range []string{topic, "tk_test-only-token"} {
 				if strings.Contains(out, leak) {
 					t.Errorf("log contains %q:\n%s", leak, out)
 				}

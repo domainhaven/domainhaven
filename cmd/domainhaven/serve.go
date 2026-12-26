@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/domainhaven/domainhaven/accounts"
@@ -67,6 +68,11 @@ func serve(ctx context.Context, args []string, e env) error {
 		return fmt.Errorf("pages directory: %w", err)
 	}
 
+	// Wahr, sobald die Frage beim ntfy-Server ein offenes Topic bestätigt
+	var openTopic atomic.Bool
+	notices := newNotices(a, build, checker)
+	notices.OpenTopic = openTopic.Load
+
 	opts := httpapi.Options{
 		Store:    a.store,
 		Auth:     auth,
@@ -76,7 +82,7 @@ func serve(ctx context.Context, args []string, e env) error {
 		Archive:  a.archiver,
 		Calendar: a.calendar,
 		Summary:  a.summary,
-		Notices:  newNotices(a, build, checker),
+		Notices:  notices,
 		Logger:   a.log,
 		// Unter anderen Namen als diesen, einer IP-Adresse oder localhost
 		// antwortet der Server mit 421
@@ -141,6 +147,10 @@ func serve(ctx context.Context, args []string, e env) error {
 	defer cancel()
 	var wg sync.WaitGroup
 	warnOldBuild(ctx, &wg, a.log, build, a.now)
+	// Neben dem Start her, damit ein langsamer Server nichts aufhält
+	if ntfy, ok := a.notifier.(topicAccess); ok {
+		wg.Go(func() { checkTopicAccess(ctx, a.log, a.cfg.Notify, ntfy, &openTopic) })
+	}
 	if scheduler != nil {
 		wg.Go(func() { scheduler.Run(ctx) })
 	}
