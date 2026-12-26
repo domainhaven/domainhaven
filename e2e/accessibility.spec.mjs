@@ -1,7 +1,7 @@
 // Barrierefreiheit (#136): billige Prüfungen je Seite, die eine Durchsicht mit
 // Tastatur, Screenreader und 200 % Zoom nicht ersetzen, aber Rückschritte
 // melden: Struktur, Namen, Verweise, sichtbarer Fokus, Umbruch bei 320 px.
-import { test, expect } from './test.mjs';
+import { test, expect, expectAccessible } from './test.mjs';
 
 const pages = ['overview', 'domains', 'deadlines', 'manual', 'stats', 'registrars', 'add-domain', 'account-inwx-demo', 'domain-portfolio.example'];
 
@@ -65,6 +65,10 @@ for (const name of pages) {
 		// 320 px breit ohne waagerechtes Scrollen der Seite (SC 1.4.10)
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollWidth)).toBeLessThanOrEqual(320);
+		// Ohne Fokus: der gezeigte Sprunglink liegt sonst über dem Logo, und
+		// axe meldet das Logo als verdeckt; das gilt nur, solange er den Fokus hat
+		await page.evaluate(() => document.activeElement.blur());
+		await expectAccessible(page, name + ' at 320 px');
 	});
 }
 
@@ -79,6 +83,7 @@ test('the enlarged table is a dialog that Escape closes, with focus back on its 
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+	await expectAccessible(page, 'enlarged table');
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 	await expect(enlarge).toBeFocused();

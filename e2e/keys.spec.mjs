@@ -1,5 +1,5 @@
 // keys.js: Kalender-Link und Dashboard-Schlüssel
-import { test, expect } from './test.mjs';
+import { test, expect, expectAccessible } from './test.mjs';
 
 const KINDS = [
 	{ name: 'calendar link', page: 'deadlines', field: 'Calendar link', create: 'Create link', reset: 'Create new link', copy: 'Copy link' },
@@ -17,6 +17,7 @@ for (const kind of KINDS) {
 		// Ob das Kopieren gelingt, entscheidet der Browser; beides wird gemeldet
 		await page.getByRole('button', { name: kind.copy }).click();
 		await expect(page.getByRole('status').filter({ hasText: /copied\.|Copying did not work/ })).toBeVisible();
+		await expectAccessible(page, kind.name + ' created and copied');
 
 		page.once('dialog', (dialog) => dialog.dismiss());
 		await page.getByRole('button', { name: kind.reset }).click();

@@ -3,8 +3,11 @@
 (function () {
 	'use strict';
 
+	// Scrollt sie seitlich, erreicht sie die Tastatur (SC 2.1.1)
 	function check(scroll) {
-		scroll.parentNode.classList.toggle('dh-overflows', scroll.scrollWidth > scroll.clientWidth + 1);
+		var wide = scroll.scrollWidth > scroll.clientWidth + 1;
+		scroll.parentNode.classList.toggle('dh-overflows', wide);
+		scroll.tabIndex = wide ? 0 : -1;
 	}
 
 	// Beobachtet Hülle und Tabelle: Fensterbreite, Filter, Ansicht und das

@@ -429,7 +429,8 @@ link as the first tab stop, one `h1` and no skipped heading levels. Every
 control has a name; icon buttons carry `aria-label`. The focus ring is a
 3px outline (it survives forced colours), never hidden behind the top bar.
 Pages reflow at 320 px and at 200 % zoom without sideways scrolling; wide
-tables scroll inside their own frame and can be enlarged in a dialog
+tables scroll inside their own frame, which then takes keyboard focus, and
+can be enlarged in a dialog
 (Escape closes it, focus goes back to its button). Results, counts and
 errors are announced through `role="status"` regions that exist before
 their first text; confirmations use the browser's own dialog. Archiving and
@@ -439,7 +440,10 @@ of the domain's `// archive` section, or one at the top of the page after
 *Archive N domains*). Charts are
 hidden from screen readers and come with a table.
 
-`e2e/accessibility.spec.mjs` checks the parts that are cheap to check on
+axe-core checks every page and the states the browser tests open (filters,
+compact view, no match, dialogs, notices, form errors, results) in three
+browsers against WCAG 2.2 AA; a violation fails the run, and no rule is
+turned off. `e2e/accessibility.spec.mjs` checks the parts that are cheap to check on
 every page in three browsers. A screen reader pass with NVDA or VoiceOver
 is not automated.
 

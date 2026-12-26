@@ -1,5 +1,5 @@
 // registrars.js: Konto anlegen, ändern und entfernen
-import { test, expect } from './test.mjs';
+import { test, expect, expectAccessible } from './test.mjs';
 
 test('adds, edits and removes an account', async ({ page }) => {
 	await page.goto('/?page=registrars');
@@ -11,10 +11,12 @@ test('adds, edits and removes an account', async ({ page }) => {
 	await id.fill('Not Valid');
 	await page.getByRole('button', { name: 'Save account' }).click();
 	await expect(id).toHaveAttribute('aria-invalid', 'true');
+	await expectAccessible(page, 'add account with an error');
 
 	await id.fill('inwx-test');
 	await page.getByRole('button', { name: 'Save account' }).click();
 	await expect(result).toContainText('Saved inwx-test to config.json.');
+	await expectAccessible(page, 'account saved');
 
 	await page.getByRole('button', { name: 'edit inwx-test' }).click();
 	await page.getByRole('textbox', { name: 'Label' }).fill('Second account');
