@@ -438,14 +438,17 @@ restoring reload the page: the script keeps the result in `sessionStorage`,
 writes it into a status line after the reload and moves focus there (the line
 of the domain's `// archive` section, or one at the top of the page after
 *Archive N domains*). Charts are
-hidden from screen readers and come with a table.
+hidden from screen readers and come with a table. Row and command-line
+metadata start with a hidden comma, so screen readers keep it apart from
+the text before it (Chromium drops the space between flex items).
 
 axe-core checks every page and the states the browser tests open (filters,
 compact view, no match, dialogs, notices, form errors, results) in three
 browsers against WCAG 2.2 AA; a violation fails the run, and no rule is
 turned off. `e2e/accessibility.spec.mjs` checks the parts that are cheap to check on
 every page in three browsers. A screen reader pass with NVDA or VoiceOver
-is not automated.
+is not automated; an NVDA pass (2026-12-26, Edge) is recorded in issue
+#142.
 
 ## Tone of the UI copy
 

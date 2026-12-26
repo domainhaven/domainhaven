@@ -24,7 +24,7 @@ import (
 // eine Überschrift der Seite, aus der markdown-pages.js auch den Seitentitel
 // nimmt. Die Zeit der letzten Aktualisierung füllt updated.js (updatedPage).
 func writeCommand(b *bytes.Buffer, title, command string) {
-	fmt.Fprintf(b, "<p class=\"dh-command\" data-dh-days-ui=\"%s\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">%s</span> <span class=\"dh-command-meta\" data-dh-updated></span></p>\n\n",
+	fmt.Fprintf(b, "<p class=\"dh-command\" data-dh-days-ui=\"%s\"><span class=\"dh-prompt\" aria-hidden=\"true\">$</span> <span class=\"dh-command-text\">%s</span> <span class=\"dh-visually-hidden\">, </span><span class=\"dh-command-meta\" data-dh-updated></span></p>\n\n",
 		daysTexts(), command)
 	fmt.Fprintf(b, "<h1>%s</h1>\n\n", title)
 }
@@ -276,7 +276,7 @@ func writeManualRow(b *bytes.Buffer, d model.Domain, ds model.Dataset) {
 	if expires != nil {
 		suffix = expirySource(src)
 	}
-	fmt.Fprintf(b, "<li class=\"dh-row\" data-dh-days-row><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span> <span>%s</span> <span>%s%s</span> %s <span class=\"dh-row-meta\">%s</span></div>\n",
+	fmt.Fprintf(b, "<li class=\"dh-row\" data-dh-days-row><div class=\"dh-row-line\"><span class=\"dh-domain\">%s</span> <span>%s</span> <span>%s%s</span> %s <span class=\"dh-visually-hidden\">, </span><span class=\"dh-row-meta\">%s</span></div>\n",
 		name, accountRef(d.Account, ds.Accounts), mono(date(expires)), suffix, daysLeft(d), rdapResult(d.RDAP))
 	fmt.Fprintf(b, "<details class=\"dh-collapsed\"><summary>%s</summary>\n<table class=\"dh-detail-table\"><tbody>\n", msg.ShowDetails)
 	row := func(label, value string) {
@@ -613,6 +613,11 @@ func mono(s string) string {
 	}
 	return "<span class=\"dh-mono\">" + s + "</span>"
 }
+
+// Vor dh-row-meta und dh-command-meta steht ein unsichtbares Komma: die
+// Zeilen sind Flex-Container, und Chromium lässt den Leerraum zwischen
+// Flex-Elementen aus dem Barrierefreiheitsbaum weg; NVDA las sonst
+// "statusupdated" und "ago20 Nov" (#142).
 
 // mark ist eine Statusmarke mit Zeichen und Wort, damit der Status nicht
 // nur an der Farbe hängt. role ist soon, problem oder tip.
